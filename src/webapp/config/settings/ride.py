@@ -62,5 +62,13 @@ RIDE_NOTIFICATION_ADDRESS_BOOK_EMAIL = env('RIDE_NOTIFICATION_ADDRESS_BOOK_EMAIL
 RIDE_NOTIFICATION_SUBJECT_PREFIX = env('RIDE_NOTIFICATION_SUBJECT_PREFIX', default='')  # e.g. '[DEV] '
 RIDE_SUPPORT_EMAIL = env('RIDE_SUPPORT_EMAIL', default='ride.support@gov.bc.ca')
 
-# Public DriveBC site for "View on DriveBC" links; omitted from emails when empty
+# "To" options for camera service requests. Kept out of the frontend, whose files are public.
+SERVICE_REQUEST_RECIPIENTS = [
+    {'name': 'Camera Program', 'email': 'cameraprogram@gov.bc.ca'},
+    {'name': 'DriveBC Support', 'email': 'DriveBC.Support@gov.bc.ca'},
+    {'name': 'ITS Operations Team', 'email': 'ELECITSO@Victoria1.gov.bc.ca'},
+]
+
+# Public DriveBC site for "View on DriveBC" links: https://dev.drivebc.ca/ on dev, https://tst.drivebc.ca/ on test.
+# When empty, emails omit the link and camera reports link to production
 DRIVEBC_BASE_URL = env('DRIVEBC_BASE_URL', default='')

@@ -16,6 +16,7 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.response import Response
+from rest_framework.permissions import AllowAny
 
 from apps.organizations.models import Organization, ServiceArea
 from apps.shared.models import SiteSettings
@@ -88,11 +89,7 @@ class RIDEUserAPIView(ModelViewSet):
         # Approver role handling
         is_approver = request.data.get('is_approver', None)
         content_type = ContentType.objects.get(app_label='users', model='rideuser')
-        perm, _ = Permission.objects.get_or_create(
-            codename='approve_ride_events',
-            content_type=content_type,
-            name='Can approve ride events'
-        )
+        perm = Permission.objects.get(codename='approve_ride_events', content_type=content_type)
 
         if is_approver is not None:
             if is_approver:
@@ -100,6 +97,9 @@ class RIDEUserAPIView(ModelViewSet):
             else:
                 user.user_permissions.remove(perm)
             user.save()
+
+        if 'camera_roles' in request.data:
+            user.set_camera_roles(request.data['camera_roles'])
 
         response = super().update(request, *args, **kwargs)
         user.refresh_from_db()

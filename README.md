@@ -412,6 +412,12 @@ start script runs.
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | yes | PostGIS connection |
 | `REDIS_HOST`, `REDIS_PORT` | yes | Huey broker |
 | `KEYCLOAK_URL`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_SECRET` | yes | OpenID Connect provider for IDIR and BCeID |
+| `FIELD_ENCRYPTION_KEYS` | for cameras | Comma-separated Fernet keys that encrypt camera passwords. New passwords use the first key, and any key can decrypt. To rotate, add the new key in front and keep the old one: a password whose key is gone can't be recovered. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+| `OPERATIONS_EMAIL_RECIPIENTS` | for cameras | Comma-separated addresses that are emailed a camera's new password when someone generates one. When it's empty, the password still changes but nobody is emailed |
+| `INTERNAL_API_TOKEN` | for cameras | Shared secret that lets other systems read `/api/drivebc/cameras/` and `/api/imageingestion/cameras/` without a login. They send it in the `X-Internal-Token` header. When it's empty, only camera admins can read them |
+| `DRIVEBC_TIMELAPSE_API_ROOT`, `DRIVEBC_TIMELAPSE_API_KEY` | for cameras | DriveBC timelapse API. RIDE calls `<root>/<webcam id>/timelapse/`, so leave out the trailing slash. Timelapses show an error without them |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `DATAVERSE_URL` | for cameras | MOCA (Microsoft Dataverse) access for the nightly update of camera type, IP, MAC and serial number, and of modem details. `DATAVERSE_URL` looks like `https://moca-dev.crm3.dynamics.com`. The update fails every night without them |
+| `LEGACY_SQL_SERVER_HOST`, `LEGACY_SQL_SERVER_USER`, `LEGACY_SQL_SERVER_PASSWORD`, `LEGACY_SQL_SERVER_DB` | camera import only | Old camera control panel database that `import_legacy_cameras` reads. `LEGACY_SQL_SERVER_DB` defaults to the test database, `WEBCAM_TST` |
 | `FRONTEND_BASE_URL` | no | Where to go after login and logout. Default `http://localhost:5173/` |
 | `ALLOW_LOCAL_ACCOUNTS` | no | Allow Django username and password accounts. Default `False` |
 | `SHOW_DEBUG_TOOLBAR` | no | Turn on django-debug-toolbar. It's read as text, so any value turns it on, even `False`. Leave it empty to keep it off. Running the tests with it on fails with `KeyError: 'djdt'` |
@@ -425,7 +431,7 @@ start script runs.
 | `RIDE_NOTIFICATION_ADDRESS_BOOK_EMAIL` | no | Address subscribers are asked to add to their address book. Defaults to `RIDE_NOTIFICATION_FROM_EMAIL_DEFAULT` |
 | `RIDE_NOTIFICATION_SUBJECT_PREFIX` | no | Text put in front of notification subjects, such as `[DEV] `. Default empty |
 | `RIDE_SUPPORT_EMAIL` | no | Support address shown in notification emails. Default `ride.support@gov.bc.ca` |
-| `DRIVEBC_BASE_URL` | no | Public DriveBC site, for the "View on DriveBC" link in notification emails. The link is left out when it's empty |
+| `DRIVEBC_BASE_URL` | no | Public DriveBC site, for the "View on DriveBC" link in notification emails and the Camera URL column in camera reports. `https://dev.drivebc.ca/` on dev, `https://tst.drivebc.ca/` on test. When it's empty, emails leave the link out and reports link to production |
 | `DISABLE_EVENT_NOTIFICATIONS` | no | Stop queuing and sending event notification emails. Default `False`. Nothing is queued or sent under test either way |
 | `RIDE_USERS_STRING`, `RIDE_ORGS_STRING` | no | Pipe-delimited input for `import_dit_users` |
 | `RIDE_ADMIN_IDIRS` | no | Comma-separated IDIRs that `seed_data` makes superusers (see [Sample data](#sample-data)). PR previews and local stacks only |
@@ -454,7 +460,7 @@ image is built once and configured per environment.
 | `DEBUG`, `SHOW_DEBUG_CONTROL` | Debug output and the in-app debug control |
 | `EVENT_POLLING_REFRESH` | How often the event list polls |
 | `CLEARING_TIMEOUT` | Milliseconds before a cleared event drops off the list. Default 900000 (15 minutes) |
-| `ENVIRONMENT` | Header badge for `dev`, `test` and `uat`. On localhost it says `local` |
+| `ENVIRONMENT` | Header badge for `dev`, `test` and `uat`. On localhost it says `local`. Also picks which DriveBC site the camera pages link to: `dev.drivebc.ca`, `tst.drivebc.ca`, otherwise production |
 | `DEPLOYMENT_TAG`, `RELEASE`, `BRANCH` | Shown in the UI and set by the deployment |
 
 ## Backend notes
