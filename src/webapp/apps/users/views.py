@@ -11,6 +11,7 @@ from rest_framework.decorators import api_view
 from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.response import Response
+from rest_framework.permissions import AllowAny
 
 from apps.organizations.models import Organization
 from apps.shared.models import SiteSettings
@@ -146,6 +147,9 @@ class RIDEGroupAPIView(ModelViewSet):
 
 
 class session(APIView):
+
+    permission_classes = [AllowAny]
+    
     def get(self, request, format=None):
         flags = SiteSettings.objects.values('enable_map_setup').first() or {}
 
