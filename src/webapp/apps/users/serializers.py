@@ -20,6 +20,9 @@ class RIDEUserSerializer(serializers.ModelSerializer):
     social_username = serializers.SerializerMethodField()
     social_provider = serializers.SerializerMethodField()
     is_approver = serializers.SerializerMethodField()
+    is_camera_role = serializers.SerializerMethodField()
+    is_camera_admin = serializers.SerializerMethodField()
+    camera_roles = serializers.ReadOnlyField()
     service_areas = serializers.SerializerMethodField()
     request_organization = serializers.SerializerMethodField()
     requested_organization = serializers.SerializerMethodField()  # DBC22-6697
@@ -68,6 +71,12 @@ class RIDEUserSerializer(serializers.ModelSerializer):
     def get_is_approver(self, obj):
         return obj.is_approver
 
+    def get_is_camera_role(self, obj):
+        return obj.is_camera_role
+
+    def get_is_camera_admin(self, obj):
+        return obj.is_camera_admin
+
     def get_service_areas(self, obj):
         # uses prefetched organizations__service_areas where available
         return sorted(get_user_notification_area_ids(obj))
@@ -103,6 +112,7 @@ class SessionUserSerializer(RIDEUserSerializer):
     ''' DBC22-7325: the signed-in user; notification settings load from their own endpoint '''
 
     email_subscription = None
+    camera_roles = None
     is_verified = serializers.SerializerMethodField()  # DBC22-8073
 
     def get_is_verified(self, obj):

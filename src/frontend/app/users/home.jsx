@@ -10,7 +10,7 @@ import { AlertContext, AuthContext } from "../contexts.js";
 import RIDEDropdown from '../components/shared/dropdown';
 import RIDETextInput from '../components/shared/textinput';
 import RIDEModal from "../components/shared/modal";
-import EditUserForm from "./forms/editUser";
+import EditUserForm, { CAMERA_ROLES } from "./forms/editUser";
 import OrgForm from "./forms/orgForm";
 import Spinner from "../components/shared/spinner.jsx";
 import { rememberReturnPath } from "../shared/helpers";
@@ -142,11 +142,12 @@ export default function Home() {
   };
 
   const getUserRole = (user) => {
-    if (user.is_superuser) {
-      return 'Approver (admin)';
-    }
+    const roles = [
+      user.is_superuser || user.is_approver ? 'Approver' : 'Submitter',
+      ...CAMERA_ROLES.filter(role => user.camera_roles.includes(role.id)).map(role => role.name),
+    ].join(', ');
 
-    return user.is_approver ? 'Approver' : 'Submitter';
+    return user.is_superuser ? `${roles} (admin)` : roles;
   }
 
   const getUserOrganizationName = (user) => {
@@ -492,7 +493,7 @@ export default function Home() {
                 <p>{user.social_username || user.username}</p>
                 <p>{user.email}</p>
                 <p>{getUserOrganizationName(user)}</p>
-                <p>{getUserRole(user)}</p>
+                <p className='role'>{getUserRole(user)}</p>
                 <p>{formatDate(user.date_joined)}</p>
                 <p>{formatDate(user.last_login)}</p>
 
