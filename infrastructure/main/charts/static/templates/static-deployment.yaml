@@ -6,11 +6,6 @@ kind: Deployment
 metadata:
   name: {{ template "app.fullname" . }}
   labels: {{ include "app.labels" . | nindent 4 }}
-{{- if .Values.prometheus.enabled }}
-annotations:
-  prometheus.io/scrape: 'true'
-  prometheus.io/port: '5173'
-{{- end }}
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
@@ -37,6 +32,11 @@ spec:
         vault.hashicorp.com/auth-path: {{ .Values.vault.authPath }}
         vault.hashicorp.com/namespace: platform-services
         vault.hashicorp.com/role: {{ .Values.global.vault.licenceplate }}-{{ .Values.global.vault.environment}}
+        {{- if .Values.prometheus.enabled }}
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '2019'
+        prometheus.io/path: /metrics
+        {{- end }}
     spec:
       volumes:
         - name: shared-config
@@ -97,7 +97,7 @@ spec:
               value: {{ $value | quote }}
             {{- end }}
           ports:
-            - containerPort: 5173
+            - containerPort: 3000
               protocol: TCP
           imagePullPolicy: IfNotPresent
           terminationMessagePolicy: File
@@ -105,20 +105,16 @@ spec:
             {{ .Values.image.repository  }}:{{ .Values.global.image.tag  }}
           volumeMounts:
             - name: shared-config
-              mountPath: /usr/share/nginx/html
+              mountPath: /usr/share/caddy/html
               readOnly: true
             - name: shared-config
-              mountPath: /etc/nginx/conf.d/default.conf
-              subPath: default.conf
-              readOnly: true
-            - name: shared-config
-              mountPath: /etc/nginx/conf.d/security_headers.conf
-              subPath: security_headers.conf
+              mountPath: /etc/caddy/Caddyfile
+              subPath: Caddyfile
               readOnly: true
           livenessProbe:
             httpGet:
               path: /healthz
-              port: 5173
+              port: 3000
               scheme: HTTP
             initialDelaySeconds: 5
             timeoutSeconds: 1
@@ -128,7 +124,7 @@ spec:
           readinessProbe:
             httpGet:
               path: /healthz
-              port: 5173
+              port: 3000
               scheme: HTTP
             initialDelaySeconds: 5
             timeoutSeconds: 1
