@@ -2,7 +2,7 @@ from django.contrib.gis.db import models
 
 from apps.organizations.models import ServiceArea
 from apps.segments.enums import Direction
-from apps.shared.models import BaseModel, VersionedModel
+from apps.shared.models import BaseModel, OrderedListField, VersionedModel
 from config import settings
 
 
@@ -43,4 +43,32 @@ class Segment(SegmentBase):
 class ChainUp(SegmentBase):
     area = models.ForeignKey(ServiceArea, on_delete=models.CASCADE)
     direction = models.CharField(max_length=10, choices=Direction.choices, null=True, blank=True)
+
+
+class AvalancheArea(VersionedModel):
+    '''
+    DBC22-7831: a stretch of road that often gets avalanche deposits, set up
+    by superusers in Map Setup.
+
+    `points` holds the start point, any midpoints in road order, and the end
+    point.  Each is `{ id, name, description, location }`, where `location`
+    has the same shape as an event's start or end, so a later avalanche event
+    can be built from any two points.
+    '''
+
+    name = models.CharField(max_length=90)
+    route = models.ForeignKey(Route, on_delete=models.SET_NULL, null=True, blank=True)
+    area = models.ForeignKey(ServiceArea, on_delete=models.CASCADE)
+    points = OrderedListField(default=list)
+    geometry = models.LineStringField()
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def road_name(self):
+        ''' The road all points are on, as an event's start name ("Highway 97") '''
+
+        location = (self.points[0].get('location') or {}) if self.points else {}
+        return (location.get('name') or '').replace('Hwy ', 'Highway ')
 

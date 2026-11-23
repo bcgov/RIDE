@@ -5,7 +5,7 @@ from django.contrib.gis.measure import D
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
-from rest_framework import permissions
+from rest_framework import permissions, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -14,8 +14,15 @@ from rest_framework.viewsets import ModelViewSet
 from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.organizations.models import ServiceArea
-from apps.segments.models import Segment, Route, ChainUp
-from apps.segments.serializers import SegmentSerializer, RouteSerializer, ChainUpSerializer
+from apps.segments.models import AvalancheArea, Segment, Route, ChainUp
+from apps.segments.serializers import (
+    AvalancheAreaSerializer,
+    ChainUpSerializer,
+    RouteSerializer,
+    SegmentSerializer,
+    has_active_events,
+)
+from apps.shared.serializers import ReadOnly
 from apps.users.permissions import IsApprover
 
 
@@ -175,6 +182,48 @@ class ChainUpAPIView(ModelViewSet):
 
         events.update(chainup=chainup)
         return Response(self.get_serializer(chainup).data)
+
+
+class AvalancheAreaAPIView(ModelViewSet):
+    '''
+    DBC22-7831: avalanche areas, readable by any signed-in user and managed by
+    superusers in Map Setup.  An area can't be changed or deleted while it has
+    active avalanche events on it.
+    '''
+
+    serializer_class = AvalancheAreaSerializer
+    permission_classes = [permissions.IsAdminUser | (permissions.IsAuthenticated & ReadOnly)]
+    lookup_field = 'id'
+
+    def get_queryset(self):
+        return AvalancheArea.current.select_related('area', 'user').order_by('name')
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    def update(self, request, *args, **kwargs):
+        if has_active_events(self.get_object()):
+            return Response({'error': 'has_active_events'}, status=status.HTTP_400_BAD_REQUEST)
+
+        return super().update(request, *args, **kwargs)
+
+    def perform_update(self, serializer):
+        serializer.save(user=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+
+        if has_active_events(instance):
+            return Response({'error': 'has_active_events'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # VersionedModel.delete() saves a new, deleted version
+        instance.user = request.user
+        self.perform_destroy(instance)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def route_sort_key(route):

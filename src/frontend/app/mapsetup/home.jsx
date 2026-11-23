@@ -1,9 +1,9 @@
 // React
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 // Navigation
 import { useNavigate } from 'react-router';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 // External imports
 import { faPencil, faPlus, faTrash } from '@fortawesome/pro-regular-svg-icons';
@@ -19,15 +19,25 @@ import Map from '../components/Map';
 import { SetupAvalancheAreasLayer, SetupChainUpsLayer, SetupSegmentsLayer } from '../components/Map/layers';
 import { chainupFeature } from '../components/Map/layers/SetupChainUps';
 import { AlertContext, AuthContext, MapContext } from '../contexts';
-import { Drag, selectFeature } from '../components/Map/helpers.js';
+import { Drag, g2ll, selectFeature } from '../components/Map/helpers.js';
 import RideFeature from '../components/Map/feature.js';
 import ContextMenu from '../events/ContextMenu';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
-import EditChainUp, { areaLabel, DIRECTIONS } from './EditChainUp';
+import AvalancheAreaForm from './AvalancheAreaForm';
+import EditChainUp, { areaAt, areaLabel, DIRECTIONS } from './EditChainUp';
 import Filters from './Filters';
 import MapCallout, { placeCallout } from './MapCallout';
+import {
+  LOCKED_MESSAGE, MIDPOINT_MESSAGE, MIDPOINT_TOLERANCE_METRES,
+  distanceFromRoute, getReferences, getRoadName, isFindingRoad, isMidpoint, orderPoints,
+} from './helpers';
+import editorReducer, { getInitialEditor } from './reducer';
 import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
-import { selectDistrictById } from '../slices/districts';
+import {
+  addOrUpdateAvalancheArea, refreshAvalancheAreas, selectAllAvalancheAreas,
+} from '../slices/avalancheAreas';
+import { selectAllDistricts, selectDistrictById } from '../slices/districts';
+import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 import { getServiceAreas } from '../shared/data/organizations';
 import { getRoutes } from '../shared/data/segments';
 
@@ -43,7 +53,40 @@ const LAYERS = [
 // earlier versions saved the label, e.g. 'Avalanche Areas'
 function storedLayer() {
   const stored = String(JSON.parse(localStorage.getItem('mapsetupLayer'))).toLowerCase();
-  return LAYERS.find((l) => l.key === stored || l.name.toLowerCase() === stored)?.key || 'chainups';
+  return LAYERS.find((l) => l.key === stored || l.name.toLowerCase() === stored)?.key || 'avalanche';
+}
+
+// reference location fields kept with a saved avalanche area point
+const REFERENCE_FIELDS = ['id', 'phrase', 'source', 'coords', 'distance', 'direction', 'class', 'km_post'];
+
+/* An avalanche area point as saved: its location without the lookups used
+ * while editing, keeping its nearest reference locations for the pin tooltip
+ */
+function toSavedPoint(point) {
+  const {
+    candidates, pending, nearbyPending, nearbyError, search, searched, retrieved, // eslint-disable-line no-unused-vars
+    ...location
+  } = point.location;
+
+  const nearby = getReferences(point.location).map((reference) => Object.fromEntries(
+    REFERENCE_FIELDS.filter((field) => reference[field] !== undefined).map((field) => [field, reference[field]])
+  ));
+
+  return {
+    id: point.id,
+    name: point.name.trim(),
+    description: point.description.trim(),
+    location: { ...location, nearby },
+  };
+}
+
+/* The first message in a DRF error response, e.g. { points: ['...'] } */
+function firstErrorMessage(data) {
+  if (!data) { return null; }
+  if (typeof data === 'string') { return data; }
+  if (Array.isArray(data)) { return firstErrorMessage(data[0]); }
+  if (typeof data === 'object') { return firstErrorMessage(Object.values(data)[0]); }
+  return null;
 }
 
 export function meta() {
@@ -54,6 +97,7 @@ export function meta() {
 
 export default function Home() {
   const navigate = useNavigate();
+  const storeDispatch = useDispatch();
   const { authContext } = useContext(AuthContext);
   const { setAlertContext } = useContext(AlertContext);
   const [ map, setMap ] = useState(null);
@@ -77,8 +121,16 @@ export default function Home() {
   const menuRef = useRef();
   const filtersRef = useRef();
 
+  // the avalanche area being created or edited
+  const [ editor, dispatch ] = useReducer(editorReducer, getInitialEditor());
+  const [ saving, setSaving ] = useState(false);
+  const [ closing, setClosing ] = useState(null); // { saved }, held while the panel leaves
+  const avalancheAreas = useSelector(selectAllAvalancheAreas);
+  const districts = useSelector(selectAllDistricts);
+  const serviceAreaBoundaries = useSelector(selectAllServiceAreaBoundaries);
+
   // a side panel is open
-  const busy = !!(editing || creating?.panel);
+  const busy = !!(editing || creating?.panel || editor.mode === 'open');
 
   // map handlers are bound once; read current values through refs
   const busyRef = useRef();
@@ -87,6 +139,8 @@ export default function Home() {
   activeRef.current = activeChainups;
   const creatingRef = useRef();
   creatingRef.current = creating;
+  const editorRef = useRef();
+  editorRef.current = editor;
 
   const [ selectedLayer, setSelectedLayer ] = useState(storedLayer);
   const [ selectedRoute, setSelectedRoute ] = useState(JSON.parse(localStorage.getItem('mapsetupRoute')) || 'All roads');
@@ -114,7 +168,8 @@ export default function Home() {
     getChainUpEvents().then((events) => setActiveChainups(
       new Set(events.filter((e) => e.status === 'Active').map((e) => e.chainup))
     ));
-  }, []);
+    storeDispatch(refreshAvalancheAreas());
+  }, [storeDispatch]);
 
   // highlights the feature and points the callout at it; null clears both
   const select = (map, feature, coordinate) => {
@@ -226,13 +281,27 @@ export default function Home() {
       }]);
     };
 
+    // the layer picks its rows by its own mode, also while its panel is open
+    const avalancheMenu = (e) => {
+      const items = e.map.get('avalancheAreas').contextMenu?.(e) || [];
+      setContextMenu(items.map((item) => ({
+        ...item,
+        action: () => {
+          setContextMenu([]);
+          item.action();
+        },
+      })));
+    };
+
     map.on('contextmenu', (e) => {
       e.preventDefault();
       hideCallout(overlay);
       menuRef.current.style.left = (e.pixel[0] + 4) + 'px';
       menuRef.current.style.top = (e.pixel[1] + 4) + 'px';
 
-      if (layerRef.current === 'chainups' && !busyRef.current) {
+      if (layerRef.current === 'avalanche') {
+        avalancheMenu(e);
+      } else if (layerRef.current === 'chainups' && !busyRef.current) {
         chainupMenu(e);
       } else {
         setContextMenu([]);
@@ -291,7 +360,8 @@ export default function Home() {
 
   // bound once by Map, so only use e.map, refs and state setters here
   const clickHandler = (e) => {
-    if (busyRef.current) { return; }
+    // also while an avalanche area start waits for its end
+    if (busyRef.current || editorRef.current.mode) { return; }
 
     // clicking away discards an unconfirmed draft pin
     if (creatingRef.current) {
@@ -300,7 +370,7 @@ export default function Home() {
     }
 
     const feature = e.map.getFeaturesAtPixel(e.pixel, {
-      layerFilter: (layer) => layer === e.map.get('chainups'),
+      layerFilter: (layer) => layer === e.map.get('chainups') || layer === e.map.get('avalancheAreas'),
     })[0];
 
     select(e.map, feature || null, e.coordinate);
@@ -329,6 +399,7 @@ export default function Home() {
         map.get('draft').getSource().clear();
         setCreating(null);
       }
+      if (editorRef.current.mode === 'start') { dispatch({ type: 'close' }); }
     };
 
     document.addEventListener('keydown', keydown);
@@ -346,9 +417,10 @@ export default function Home() {
   const filterRef = useRef();
   filterRef.current = filter;
 
-  // draft pins belong to the chain-up layer
+  // draft pins belong to the chain-up layer, a lone start to avalanche areas
   useEffect(() => {
     if (creating && !creating.panel && selectedLayer !== 'chainups') { finishCreate(null); }
+    if (editor.mode === 'start' && selectedLayer !== 'avalanche') { dispatch({ type: 'close' }); }
   }, [selectedLayer]);
 
   // drop selection when filters hide it
@@ -359,7 +431,12 @@ export default function Home() {
 
   const chainup = selected?.feature.get('raw');
   const active = !!chainup && activeChainups.has(chainup.uuid);
-  const area = chainup && serviceAreas.find(sa => sa.id === chainup.area);
+  // current copy, so active events stay up to date
+  const avalancheArea = selected && avalancheAreas.find(
+    (aa) => aa.id === selected.feature.get('avalancheArea')?.id
+  );
+  const item = chainup || avalancheArea;
+  const area = item && serviceAreas.find(sa => sa.id === item.area);
   // service_areas API excludes districts
   const district = useSelector(state => area && selectDistrictById(state, area.parent));
 
@@ -371,6 +448,114 @@ export default function Home() {
   const displayedRoutes = !areaIds ? routes : routes.filter(r => r.id === selectedRoute.id || serviceAreas.some(
     sa => areaIds.has(sa.id) && sa.routes && sa.routes.includes(r.id)
   ));
+
+  // district, service area and highway of the avalanche area being edited,
+  // from its start point
+  const details = useMemo(() => {
+    const start = editor.points.start?.location;
+    if (!start?.coords) { return {}; }
+
+    const startArea = serviceAreas.find((sa) => sa.id === areaAt(serviceAreaBoundaries, start.coords)?.id);
+    const startDistrict = districts.find((candidate) => candidate.id === startArea?.parent);
+
+    return {
+      district: areaLabel(startDistrict),
+      serviceArea: areaLabel(startArea),
+      highway: getRoadName(start),
+    };
+  }, [editor.points.start, serviceAreaBoundaries, serviceAreas, districts]);
+
+  const validate = (route) => {
+    const errors = { points: {} };
+
+    if (!editor.name.trim()) {
+      errors.name = 'Avalanche area name is required';
+    }
+
+    editor.order.forEach((key) => {
+      const point = editor.points[key];
+      if (!point.name.trim()) {
+        errors.points[key] = 'Point name is required';
+      }
+      if (isFindingRoad(point.location) || !point.location.coords) {
+        errors.form = 'Wait for the pins to finish loading';
+      }
+    });
+
+    if (route.length < 2) {
+      errors.form = errors.form || 'The road between the start and end points is still loading';
+    } else {
+      editor.order.filter(isMidpoint).forEach((key) => {
+        const coords = editor.points[key].location.coords;
+        if (coords && distanceFromRoute(coords, route) > MIDPOINT_TOLERANCE_METRES) {
+          errors.points[key] = MIDPOINT_MESSAGE;
+          errors.form = MIDPOINT_MESSAGE;
+        }
+      });
+    }
+
+    if (!errors.name && !errors.form && Object.keys(errors.points).length === 0) {
+      return null;
+    }
+    if (!errors.form) {
+      errors.form = 'Required fields are missing';
+    }
+    return errors;
+  };
+
+  const saveAvalancheArea = () => {
+    // the route drawn between the start and end pins, as the event form does
+    const route = map.route.getGeometry().getCoordinates().map((pair) => g2ll(pair));
+
+    const errors = validate(route);
+    dispatch({ type: 'update errors', value: errors || {} });
+    if (errors) { return; }
+
+    const payload = {
+      id: editor.id,
+      name: editor.name.trim(),
+      points: orderPoints(editor, route).map((key) => toSavedPoint(editor.points[key])),
+      geometry: { type: 'LineString', coordinates: route },
+    };
+
+    setSaving(true);
+    storeDispatch(addOrUpdateAvalancheArea(payload)).then((result) => {
+      if (result.error) {
+        throw result;
+      }
+
+      setAlertContext({
+        type: 'success',
+        message: `Avalanche area successfully ${editor.id ? 'updated' : 'created'}`,
+      });
+      setClosing({ saved: result.payload });
+
+    }).catch((error) => {
+      if (error.payload?.data?.error === 'has_active_events') {
+        setAlertContext({ message: LOCKED_MESSAGE });
+        storeDispatch(refreshAvalancheAreas());
+        setClosing({});
+      } else {
+        console.error(error);
+        setAlertContext({
+          message: firstErrorMessage(error.payload?.data) || 'Avalanche area save unsuccessful.',
+        });
+      }
+
+    }).finally(() => setSaving(false));
+  };
+
+  // the panel has gone: close the editor, then select the area just saved
+  const finishAvalancheArea = () => {
+    const saved = closing?.saved;
+    dispatch({ type: 'close' });
+    setClosing(null);
+
+    const feature = saved && map.get('avalancheAreas').getSource().getFeatures().find(
+      (f) => f.get('avalancheArea')?.id === saved.id
+    );
+    if (feature?.get('visible')) { select(map, feature, feature.getGeometry().getCoordinateAt(0.5)); }
+  };
 
   // 'All roads' and 'All service areas' are also the saved markers
   const filterSections = [{
@@ -437,11 +622,31 @@ export default function Home() {
             onClose={finishCreate} />
         }
 
+        { editor.mode === 'open' &&
+          <AvalancheAreaForm
+            editor={editor}
+            dispatch={dispatch}
+            details={details}
+            saving={saving}
+            closing={!!closing}
+            onSave={saveAvalancheArea}
+            onCancel={() => setClosing({})}
+            onClosed={finishAvalancheArea} />
+        }
+
         <MapContext.Provider value={{ map, setMap }}>
           <Map clickHandler={clickHandler} hideSearch>
             <SetupChainUpsLayer filter={filter} visible={selectedLayer === 'chainups'} />
             <SetupSegmentsLayer visible={selectedLayer === 'segments'} />
-            <SetupAvalancheAreasLayer visible={selectedLayer === 'avalanche'} />
+            <SetupAvalancheAreasLayer
+              areas={avalancheAreas}
+              editor={editor}
+              dispatch={dispatch}
+              filter={filter}
+              visible={selectedLayer === 'avalanche'}
+              canEdit={!!authContext.is_superuser}
+              closing={!!closing}
+              onSelect={setSelected} />
             <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
             <Filters ref={filtersRef} sections={filterSections} />
           </Map>
@@ -469,6 +674,17 @@ export default function Home() {
             { label: 'Service area', value: areaLabel(area) },
             { label: 'Direction', value: DIRECTIONS[chainup.direction] || '' },
             { label: 'Active chain-up', value: active ? 'Yes' : 'No', chip: active },
+          ]} />
+      }
+
+      { callout && avalancheArea && !editorOpen &&
+        <MapCallout
+          overlay={callout}
+          title={avalancheArea.name}
+          rows={[
+            { label: 'District', value: areaLabel(district) },
+            { label: 'Service area', value: areaLabel(area) },
+            { label: 'Active events', value: avalancheArea.has_active_events ? 'Yes' : 'No' },
           ]} />
       }
     </div>

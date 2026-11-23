@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 
 import {
+  avalancheAreas,
   conditions,
   debugging,
   districts,
@@ -20,6 +21,7 @@ import {
 
 export default configureStore({
   reducer: {
+    avalancheAreas,
     conditions,
     debugging,
     districts,

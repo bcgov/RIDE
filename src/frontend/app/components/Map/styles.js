@@ -90,6 +90,37 @@ export const pinStartActiveStyle = new Style({
   }),
 });
 
+// DBC22-7831: avalanche area midpoints
+export const pinMidNormalStyle = new Style({
+  image: new Icon({
+    src:'/pin-mid.svg',
+    width: 24,
+    height: 24,
+    opacity: 1,
+    displacement: [0, 0],
+  }),
+});
+
+export const pinMidHoverStyle = new Style({
+  image: new Icon({
+    src:'/pin-mid.svg',
+    width: 28,
+    height: 28,
+    opacity: 1,
+    displacement: [0, 0],
+  }),
+});
+
+export const pinMidActiveStyle = new Style({
+  image: new Icon({
+    src:'/pin-mid.svg',
+    width: 26,
+    height: 26,
+    opacity: 1,
+    displacement: [0, 0],
+  }),
+});
+
 export const pinLocationNormalStyle = new Style({
   image: new Icon({
     src:'/pin-location.svg',
@@ -350,6 +381,48 @@ export const intersectionStyles = {
 }
 
 
+/* DBC22-7831: a hover label for avalanche area pins, in the same style as the reference
+ * location labels above; lines are separated with '\n'
+ */
+export function labelStyle(text, offsetX = 0, offsetY = -20) {
+  return new Style({
+    text: new Text({
+      font: '13px BC Sans',
+      fill: new Fill({ color: [ 255, 255, 255, 1], }),
+      backgroundFill: new Fill({ color: [ 0, 0, 0, 0.75], }),
+      padding: [3, 5, 1, 6],
+      text,
+      offsetX,
+      offsetY,
+      textAlign: 'left',
+      justify: 'left',
+      textBaseline: 'bottom',
+    }),
+  });
+}
+
+// DBC22-7831: avalanche area lines on the Map Setup page
+export const avalancheAreaStyles = {
+  static: new Style({
+    stroke: new Stroke({
+      color: [111, 66, 193, 0.6],
+      width: 8,
+    })
+  }),
+  hover: new Style({
+    stroke: new Stroke({
+      color: [111, 66, 193, 0.85],
+      width: 10,
+    })
+  }),
+  active: new Style({
+    stroke: new Stroke({
+      color: [111, 66, 193, 1],
+      width: 10,
+    })
+  }),
+};
+
 export default {
   pin: {
     start: {
@@ -357,6 +430,9 @@ export default {
     },
     end: {
       normal: pinEndNormalStyle, active: pinEndActiveStyle, hover: pinEndHoverStyle,
+    },
+    mid: {
+      normal: pinMidNormalStyle, active: pinMidActiveStyle, hover: pinMidHoverStyle,
     },
     location: {
       normal: pinLocationNormalStyle, active: pinLocationActiveStyle, hover: pinLocationHoverStyle,
