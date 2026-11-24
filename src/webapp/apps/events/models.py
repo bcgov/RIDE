@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import logging
 import os
+from pprint import pprint
 import sys
 from time import strftime, strptime
 
@@ -199,7 +200,15 @@ class Event(VersionedModel):
     start = LocationField(default=dict)
     end = LocationField(default=dict, null=True)
     geometry = gis.GeometryCollectionField(blank=True, null=True)
+    '''
+    An ordered set of one or more points from start to end
+
+    Optionally, may include a LineString describing the route followed by points
+    '''
+
     tlids = ArrayField(models.IntegerField(), default=list, blank=True, null=True)
+    ''' The Transport Line ID from the ITN for the segments denoted by geometry '''
+
 
     # detail
     direction = models.CharField(blank=True, null=True)
@@ -220,9 +229,16 @@ class Event(VersionedModel):
     delay_unit = models.CharField(default='minutes')
 
     next_update = models.DateTimeField(null=True)
+    ''' Expected or due time of next update to event '''
+
     start_time = models.DateTimeField(null=True)
+    ''' Planned, anticipated, or actual start time of event '''
+
     end_time = models.DateTimeField(null=True)
+    ''' Planned, anticipated, or actual end time of event '''
+
     last_inactivated = models.DateTimeField(null=True)
+    ''' The last time the event was marked inactive as of this version '''
 
     additional = models.TextField(blank=True, null=True)
     link = models.URLField(max_length=None, blank=True, null=True)
@@ -231,6 +247,7 @@ class Event(VersionedModel):
     # polling endpoints (/events, /pending) don't rebuild them per request.
     description = models.TextField(blank=True, default='')
     ivr = models.TextField(blank=True, default='')
+
     polygon = models.JSONField(null=True, blank=True)
 
     # for sorting along a highway
@@ -258,7 +275,7 @@ class Event(VersionedModel):
         with transaction.atomic():
             self.latest_approved = self.approved
             if self.approved:
-                Event.objects\
+                type(self).objects\
                     .filter(id=self.id, latest_approved=True)\
                     .update(latest_approved=False)
 
@@ -302,16 +319,18 @@ class Event(VersionedModel):
             self.route_projection = get_route_projection(self)
 
             # Precompute derived values
-            self.description = build_event_description(self)
-            self.ivr = build_event_description(self, ivr=True)
-            self.polygon = self._build_polygon()
+            if not kwargs.get('skip_precompute'):
+                self.description = build_event_description(self)
+                self.ivr = build_event_description(self, ivr=True)
+                self.polygon = self._build_polygon()
 
             super().save(*args, **kwargs)
 
             # Do not sync if chain-up or sync disabled or forced update
             skip_sync = (_is_sync_disabled()
                          or self.event_type == EventType.CHAIN_UP
-                         or kwargs.get('force_update'))
+                         or kwargs.get('force_update')
+                         or kwargs.get('skip_sync'))
 
             if not skip_sync:
                 sync_open511_data(self)
@@ -388,6 +407,176 @@ class Event(VersionedModel):
 
         self.tlids = list(tlids)
         self.save(force_update=True)
+
+
+class ExportedEvent(VersionedModel):
+    '''
+    An event in denormalized form for export to data warehouse
+
+    Annoyingly, this cannot be a subclass of the Event model for two reasons:
+
+        1. Django doesn't allow overriding fields of non-abstract models, so
+           user can't be changed to a CharField, because...
+        2. Django uses multi-table inheritance and doesn't allow for a
+           standalone table, in order to take advantage of inherited methods
+
+    This table is mainly for the purposes of the bulk import of Open511 data,
+    but does describe the base form of an Event in the data warehouse.  Future
+    work done to sync RIDE events to the data warehouse may find this useful;
+    there should be no long-term storage of data here, but it could be used as
+    short term parking while syncing is being handled in a queue-like fashion.
+
+    The following fields are dropped from the event model as they are
+    presentation conveniences, not essential data:
+
+        tlids (segment IDs for consumption by router/On Route)
+        polygon (the prebuilt buffered shape of a road condition)
+        route_projection (for sorting along a highway)
+
+    Syncing to Open511 is also removed.
+    '''
+
+    user = models.CharField()
+    ''' A username or other identifier, overriding the base ForeignKey field'''
+
+    last_updated = models.DateTimeField()
+    ''' override to disable auto_now '''
+
+    meta = models.JSONField(default=dict)
+    from_bulk = models.BooleanField(default=False)
+    event_type = models.CharField(blank=True, null=True)
+    status = models.CharField(default='Active')
+    approved = models.BooleanField(default=False)
+    latest_approved = models.BooleanField(default=False)
+
+    start = LocationField(default=dict)
+    end = LocationField(default=dict, null=True)
+    geometry = gis.GeometryCollectionField(blank=True, null=True)
+    '''
+    An ordered set of one or more points from start to end
+
+    Optionally, may include a LineString describing the route followed by points
+    '''
+
+    # detail
+    direction = models.CharField(blank=True, null=True)
+    severity = models.CharField(blank=True, null=True)
+    category = models.CharField(blank=True, null=True)
+    situation = models.CharField(blank=True, null=True)
+
+    impacts = OrderedListField(default=list)
+    restrictions = OrderedListField(default=list)
+    conditions = OrderedListField(default=list)
+    schedules = OrderedListField(default=list, diff=schedule_diff)
+
+    # segment = ForeignKey(Segment, on_delete=models.CASCADE, blank=True, null=True)
+    # chainup = ForeignKey(ChainUp, on_delete=models.CASCADE, blank=True, null=True)
+    service_area = models.PositiveIntegerField(default=0)
+
+    delay_amount = models.PositiveIntegerField(default=0)
+    delay_unit = models.CharField(default='minutes')
+
+    next_update = models.DateTimeField(null=True)
+    ''' Expected or due time of next update to event '''
+
+    start_time = models.DateTimeField(null=True)
+    ''' Planned, anticipated, or actual start time of event '''
+
+    end_time = models.DateTimeField(null=True)
+    ''' Planned, anticipated, or actual end time of event '''
+
+    additional = models.TextField(blank=True, null=True)
+    link = models.URLField(max_length=None, blank=True, null=True)
+
+    description = models.TextField(blank=True, default='')
+    ivr = models.TextField(blank=True, default='')
+
+    def save(self, *args, **kwargs):
+        '''
+        Overriding save for maintaining the `latest_approved` field.
+
+        `latest_approved` is a convenience field to allow easy querying
+        of the last approved version of a VersionedModel (thus avoiding
+        an aggregation query).  Basically just setting `latest_approved`
+        to `False` for all the other approved instances in the history.
+        '''
+
+        with transaction.atomic():
+            self.latest_approved = self.approved
+            if self.approved:
+                type(self).objects\
+                    .filter(id=self.id, latest_approved=True)\
+                    .update(latest_approved=False)
+
+            # Update non-rc/chain-ups segments reference
+            if self.event_type not in [EventType.ROAD_CONDITION, EventType.CHAIN_UP] and self.geometry:
+                event_start = self.start if self.start else {}
+                event_start_location = event_start.get('name', '').replace('Hwy ', 'Highway ')
+
+                # Filter event_route by start location name first to avoid overlapping segments
+                event_route = Route.objects.filter(name=event_start_location).first()
+                if event_route:
+                    event_srid = self.geometry.srid or 4326
+                    buffered_geometry = self.geometry.transform(3005, clone=True).buffer(150)
+                    buffered_geometry.transform(event_srid)
+                    segment = Segment.objects.filter(geometry__intersects=buffered_geometry, route=event_route).first()
+                    # self.segment = segment
+
+            # Bulk RCs always derive geometry from the segment. Event-form saves
+            # can otherwise replace the LineString with a start Point (bulk ends
+            # have coords but no name), which clears the map polygon.
+            if (
+                self.event_type == EventType.ROAD_CONDITION
+                and self.from_bulk
+                and segment
+                and segment.geometry
+            ):
+                self.geometry = GeometryCollection(self.segment.geometry.clone())
+                if segment.primary_point:
+                    start = dict(self.start or {})
+                    start['coords'] = list(segment.primary_point.coords)
+                    self.start = start
+                if segment.secondary_point:
+                    end = dict(self.end or {})
+                    end['coords'] = list(segment.secondary_point.coords)
+                    self.end = end
+
+            self._simplify_coords()
+            # if self.id == '-1316':
+            # pprint(self.id)
+            # pprint(kwargs)
+            super().save(*args, **kwargs)
+
+
+    def _simplify_coords(self):
+        # lines ~10m, all coords to 5 places (~1m)
+        for field in ('start', 'end'):
+            location = getattr(self, field)
+            if location and location.get('coords'):
+                setattr(self, field, {**location, 'coords': _round_coords(location['coords'])})
+
+        if not self.geometry:
+            return
+
+        geometries = []
+        for geometry in self.geometry:
+            if geometry.geom_type == 'LineString' and geometry.num_points > 2:
+                geometry = geometry.simplify(.0001)
+
+            if geometry.geom_type in ('Point', 'LineString'):
+                geometry = type(geometry)(_round_coords(geometry.coords), srid=geometry.srid)
+
+            geometries.append(geometry)
+
+        self.geometry = GeometryCollection(*geometries, srid=self.geometry.srid)
+
+    def get_ignored_fields(self):
+        ignored = super().get_ignored_fields().copy()
+        ignored.extend(self.ignored_fields)
+        return ignored
+
+    def __str__(self):
+        return f'{self.id} v{self.version}'
 
 
 class Note(VersionedModel):
