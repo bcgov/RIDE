@@ -68,7 +68,7 @@ export default function Layout() {
       // Set new close alert timer to reference
       timeout.current = setTimeout(() => {
         setAlertContext(null);
-      }, 5000);
+      }, 10000);
     }
 
   }, [alertContext]);

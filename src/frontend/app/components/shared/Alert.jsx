@@ -19,7 +19,7 @@ export default function Alert() {
   // States
   const [visible, setVisible] = useState(false);
   const [renderedAlert, setRenderedAlert] = useState(alertContext);
-  const [seconds, setSeconds] = useState(5);
+  const [seconds, setSeconds] = useState(10);
 
   // Effects
   useEffect(() => {
@@ -27,7 +27,7 @@ export default function Alert() {
     if (alertContext) {
       setVisible(true);
       setRenderedAlert(alertContext);
-      setSeconds(5);
+      setSeconds(10);
 
     } else {
       setVisible(false);
