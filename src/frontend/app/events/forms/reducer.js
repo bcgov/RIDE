@@ -11,6 +11,9 @@ function ensurePendingSet(point) {
 }
 
 function convertToTimezone(time, timezone) {
+  // times may be ISO strings rather than Dates, e.g., when editing an event
+  // using the saved copy returned by the API after an update
+  time = new Date(time);
   return new TZDate(
     time.getFullYear(), time.getMonth(), time.getDate(), time.getHours(), time.getMinutes(),
     timezone
