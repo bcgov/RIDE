@@ -29,7 +29,7 @@ export function getTz(datetime, timeZone) {
 export function tzUnaware(datestring, timezone) {
   if (!datestring) { return ''; }
   const datetime = new Date(datestring);
-  if (Number(datetime) === 0 || isNaN(datetime.valueOf())) { return ''; }
+  if (Number(datetime) === 0 || Number.isNaN(datetime.valueOf())) { return ''; }
   if (timezone) {
     return format(datetime, "yyyy-MM-dd'T'HH:mm", { in: tz(timezone) });
   }
