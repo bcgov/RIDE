@@ -14,14 +14,24 @@ const SKIP_WORDS = [
 
 export const TZ_SWITCH = new Date(2026, 10, 1);
 
-function titleCaseWord(word) {
-  word = word.toLowerCase();
-  if (SKIP_WORDS.includes(word)) { return word; }
+function capitalize(word) {
   return word.charAt(0).toUpperCase() + word.substr(1);
 }
 
+function titleCaseWord(word) {
+  word = word.toLowerCase();
+  if (SKIP_WORDS.includes(word)) { return word; }
+
+  // Only capitalize after an apostrophe for name prefixes like O', D' and L'
+  // (e.g., "O'Brien", "D'Oreille"); everything else stays lowercase after it
+  // (e.g., "Hudson's", "Ksi Mat'in")
+  const match = word.match(/^([odl])(['’])(\w{2,})$/);
+  if (match) { return match[1].toUpperCase() + match[2] + capitalize(match[3]); }
+  return capitalize(word);
+}
+
 export function titleCase(text) {
-  text = text.replace(/\w+/g, titleCaseWord);
+  text = text.replace(/\w+(?:['’]\w+)*/g, titleCaseWord);
   // ensure first letter of text is capitalized (e.g., if text starts with
   // a word in the SKIP_WORDS list)
   if (text.charAt(0) !== text.charAt(0).toUpperCase()) {
