@@ -78,7 +78,8 @@
     background: white;
     overflow: hidden;
 
-    &.selected {
+    &.selected,
+    &:focus-visible {
       outline: solid 2px $Focus;
     }
 
