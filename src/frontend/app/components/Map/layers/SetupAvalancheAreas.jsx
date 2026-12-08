@@ -1,6 +1,6 @@
 // React
 import { use, useEffect, useRef, useState } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 // External imports
 import { faLocationDot, faPencil, faPlus, faTrash, faXmark } from '@fortawesome/pro-regular-svg-icons';
@@ -25,11 +25,13 @@ import ConfirmDialog from '../../shared/ConfirmDialog';
 import { ROAD_ABBREVIATIONS } from '../../shared/helper';
 import {
   DELETED_MESSAGE, LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
-  NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, getReferences, getRoadName, isMidpoint, midpointMessage,
-  orderPoints, pointKey, pointTitle, positionOnRoute, routeProblem, withoutError,
+  NO_ROAD_MESSAGE, NO_SERVICE_AREA_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, getReferences, getRoadName,
+  isMidpoint, midpointMessage, orderPoints, pointKey, pointTitle, positionOnRoute, routeProblem, withoutError,
 } from '../../../mapsetup/helpers';
+import { areaAt } from '../../../mapsetup/EditChainUp';
 import MapCallout, { PointMarker, placeCallout } from '../../../mapsetup/MapCallout';
 import { deleteAvalancheArea, fetchAvalancheArea } from '../../../slices/avalancheAreas';
+import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries';
 import RideFeature from '../feature';
 import {
   coordsMatch, featuresAtPixel, g2ll, getDRA, getDRASegments, ll2g, selectFeature, snapToRoad,
@@ -199,6 +201,7 @@ export default function SetupAvalancheAreasLayer({
   const { setAlertContext, setHint } = use(AlertContext);
   const { map } = use(MapContext);
   const storeDispatch = useDispatch();
+  const boundaries = useSelector(selectAllServiceAreaBoundaries);
 
   const [ deleting, setDeleting ] = useState(null);
   // the pin under the pointer, by editor key, and whether a pin is pressed or
@@ -218,11 +221,13 @@ export default function SetupAvalancheAreasLayer({
   const activeRef = useRef(visible && canEdit);
   const onSelectRef = useRef(onSelect);
   const closingRef = useRef(closing);
+  const boundariesRef = useRef(boundaries);
   editorRef.current = editor;
   dispatchRef.current = dispatch;
   activeRef.current = visible && canEdit;
   onSelectRef.current = onSelect;
   closingRef.current = closing;
+  boundariesRef.current = boundaries;
 
   const featuresRef = useRef({});  // area features by area id
   const pinsRef = useRef({});  // pins by editor key
@@ -439,9 +444,14 @@ export default function SetupAvalancheAreasLayer({
     setAlertContext(withoutError);
   };
 
-  /* Check a placed pin: on a road, on the same road as the other points, and
-   * for midpoints, on the route between start and end.  Shows a toast and
-   * returns false when it isn't.
+  // the server needs the start in a service area; not checked until the areas load
+  const inServiceArea = (location) => (
+    !Object.keys(boundariesRef.current).length || !!areaAt(boundariesRef.current, location.coords)
+  );
+
+  /* Check a placed pin: on a road, on the same road as the other points, a
+   * start in a service area, and for midpoints, on the route between start
+   * and end.  Shows a toast and returns false when it isn't.
    */
   const isValidPlacement = (key, location) => {
     const { points, route: line } = editorRef.current;
@@ -463,6 +473,10 @@ export default function SetupAvalancheAreasLayer({
     }
     if (!sameRoad) {
       setAlertContext({ message: SAME_ROAD_MESSAGE });
+      return false;
+    }
+    if (key === 'start' && !inServiceArea(location)) {
+      setAlertContext({ message: NO_SERVICE_AREA_MESSAGE });
       return false;
     }
     return true;
@@ -739,7 +753,9 @@ export default function SetupAvalancheAreasLayer({
     const pin = addPin('start', coordinate);
 
     const lookup = locate('start', coordinate);
-    const placed = lookup.then((found) => (hasRoad(found?.location) ? found.location : null), () => null);
+    const placed = lookup.then((found) => (
+      hasRoad(found?.location) && inServiceArea(found.location) ? found.location : null
+    ), () => null);
     startRef.current = placed;
 
     try {
