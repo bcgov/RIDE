@@ -129,7 +129,7 @@ class TestAvalancheAreas(TestCase):
             serializer = AvalancheAreaSerializer(data=data)
             self.assertTrue(serializer.is_valid(), serializer.errors)
             self.assertEqual(area.user, creator)
-            self.assertTrue(area.user.is_superuser)
+            self.assertTrue(area.user.is_approver)
             self.assertTrue(area.road_name.startswith('Highway '))
 
     def test_areas_anywhere_by_user_without_organizations(self):
@@ -174,9 +174,9 @@ class TestAvalancheAreas(TestCase):
         self.assertFalse(get_user_model().objects.filter(username__startswith=SAMPLE_USER_PREFIX).exists())
         self.assertIn('), 2 avalanche areas, ', command.stdout.getvalue())
 
-    def test_user_who_is_not_superuser_without_organizations(self):
+    def test_user_who_is_not_approver_without_organizations(self):
         get_user_model().objects.create_user(username='submitter')
 
-        with self.assertRaisesMessage(CommandError, "submitter is not a superuser, so can't set up avalanche areas"):
+        with self.assertRaisesMessage(CommandError, "submitter is not an approver, so can't set up avalanche areas"):
             call_command('seed_data', '--organizations', '0', '--chain-ups', '0', '--user', 'submitter',
                          stdout=StringIO())

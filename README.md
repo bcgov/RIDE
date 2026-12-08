@@ -325,7 +325,7 @@ published.
 |--------|--------------|
 | `-n`, `--count` | Number of events (default 100) |
 | `--pending` | Number of events awaiting approval (default 10% of the count) |
-| `--road-conditions`, `--chain-ups`, `--avalanche-areas` | How many of each (default 30, 10 and 5). Without sample organizations, avalanche areas need a superuser `--user` |
+| `--road-conditions`, `--chain-ups`, `--avalanche-areas` | How many of each (default 30, 10 and 5). Without sample organizations, avalanche areas need an approver `--user` |
 | `--organizations` | Number of sample organizations (default 6). With 0, events can go anywhere and are created by `--user` and `--submitter` |
 | `--user-orgs` | How many organizations `--user` joins (default 2) |
 | `--user`, `--submitter` | Who joins the organizations, and, with `--organizations 0`, the non-approver who submits the pending events |

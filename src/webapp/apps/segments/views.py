@@ -22,8 +22,7 @@ from apps.segments.serializers import (
     SegmentSerializer,
     has_active_events,
 )
-from apps.shared.serializers import ReadOnly
-from apps.users.permissions import IsApprover, IsSuperuser
+from apps.users.permissions import IsApprover
 
 
 def get_user_segments(user):
@@ -178,13 +177,13 @@ class ChainUpAPIView(ModelViewSet):
 
 class AvalancheAreaAPIView(ModelViewSet):
     '''
-    DBC22-7831: avalanche areas, readable by any signed-in user and managed by
-    superusers in Map Setup.  An area can't be changed or deleted while it has
-    active avalanche events on it.
+    DBC22-7831: avalanche areas, managed by approvers in Map Setup, as chain-ups
+    are.  An area can't be changed or deleted while it has active avalanche
+    events on it.
     '''
 
     serializer_class = AvalancheAreaSerializer
-    permission_classes = [IsSuperuser | (permissions.IsAuthenticated & ReadOnly)]
+    permission_classes = [IsApprover]
     lookup_field = 'id'
 
     def get_queryset(self):

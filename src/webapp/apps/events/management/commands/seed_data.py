@@ -309,9 +309,9 @@ class Command(BaseCommand):
         if not organization_count and options['chain_ups'] and not user.is_approver:
             raise CommandError(f'{user.username} is not an approver, so can\'t switch on chain-ups; '
                                'pass --chain-ups 0 or an approver --user')
-        if not organization_count and options['avalanche_areas'] and not user.is_superuser:
-            raise CommandError(f'{user.username} is not a superuser, so can\'t set up avalanche areas; '
-                               'pass --avalanche-areas 0 or a superuser --user')
+        if not organization_count and options['avalanche_areas'] and not user.is_approver:
+            raise CommandError(f'{user.username} is not an approver, so can\'t set up avalanche areas; '
+                               'pass --avalanche-areas 0 or an approver --user')
 
         segments = self.get_segments()
         impacts = list(TrafficImpact.objects.filter(deleted=False)

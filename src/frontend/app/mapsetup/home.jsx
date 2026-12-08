@@ -698,7 +698,7 @@ export default function Home() {
               dispatch={dispatch}
               filter={filter}
               visible={selectedLayer === 'avalanche'}
-              canEdit={!!authContext.is_superuser}
+              canEdit={!!authContext.is_approver}
               closing={closing}
               onSelect={setSelected} />
             <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />

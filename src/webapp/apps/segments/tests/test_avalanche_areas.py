@@ -36,7 +36,7 @@ def point(point_id, name, coords, road=ROAD, description=''):
 class AvalancheAreaTestCase(TestCase):
     '''
     DBC22-7831: a stretch of road inside a service area from the fixture loaded
-    by migrations, a superuser who manages avalanche areas and a regular user.
+    by migrations, a superuser, an approver, a staff user and a regular user.
     '''
 
     def setUp(self):
@@ -119,34 +119,43 @@ class TestPermissions(AvalancheAreaTestCase):
     def test_anonymous_forbidden(self):
         assert self.client.get(URL).status_code == 403
 
-    def test_user_can_read_but_not_change(self):
+    def test_user_forbidden(self):
         area = self.create_area()
         self.client.force_login(self.user)
 
-        assert self.client.get(URL).status_code == 200
-        assert self.client.get(f'{URL}/{area["id"]}').status_code == 200
+        assert self.client.get(URL).status_code == 403
+        assert self.client.get(f'{URL}/{area["id"]}').status_code == 403
         assert self.client.post(URL, self.payload(), content_type='application/json').status_code == 403
         assert self.client.patch(
             f'{URL}/{area["id"]}', {'name': 'Renamed'}, content_type='application/json'
         ).status_code == 403
         assert self.client.delete(f'{URL}/{area["id"]}').status_code == 403
 
-    def test_approver_can_read_but_not_change(self):
-        area = self.create_area()
+    def test_approver_can_create_edit_and_delete(self):
         self.client.force_login(self.approver)
 
-        assert self.client.get(URL).status_code == 200
-        assert self.client.post(URL, self.payload(), content_type='application/json').status_code == 403
-        assert self.client.patch(
-            f'{URL}/{area["id"]}', {'name': 'Renamed'}, content_type='application/json'
-        ).status_code == 403
+        response = self.client.post(URL, self.payload(), content_type='application/json')
+        assert response.status_code == 201, response.content
+        area = response.json()
+        assert area['user']['id'] == self.approver.id
 
-    def test_staff_who_is_not_superuser_forbidden(self):
+        assert self.client.get(URL).status_code == 200
+        response = self.client.patch(f'{URL}/{area["id"]}', {'name': 'Renamed'}, content_type='application/json')
+        assert response.status_code == 200, response.content
+        assert self.client.delete(f'{URL}/{area["id"]}').status_code == 204
+
+    def test_staff_who_is_not_approver_forbidden(self):
         area = self.create_area()
         self.client.force_login(self.staff)
 
+        assert self.client.get(URL).status_code == 403
         assert self.client.post(URL, self.payload(), content_type='application/json').status_code == 403
         assert self.client.delete(f'{URL}/{area["id"]}').status_code == 403
+
+    def test_superuser_is_approver(self):
+        # superusers have every permission, so approve_ride_events too
+        assert self.superuser.is_approver
+        self.create_area()
 
 
 class TestCreate(AvalancheAreaTestCase):
