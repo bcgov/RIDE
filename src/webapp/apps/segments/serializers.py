@@ -28,6 +28,7 @@ NO_ROAD_MESSAGE = 'Avalanche area points must be on a road'
 SAME_ROAD_MESSAGE = 'Both start and end pin must be on the same road'
 LINE_MESSAGE = 'The avalanche area must be a line'
 MIN_LENGTH_MESSAGE = 'Place the end point at least 300m from the start point'
+NOT_MINISTRY_MESSAGE = 'Current location is not a valid Ministry road for avalanche areas'
 LINE_ENDS_MESSAGE = 'The area line must run from the start point to the end point'
 
 
@@ -263,10 +264,15 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'points': 'The start point must be in a service area'})
 
         attrs['area'] = area
-        # the nearest segment's route, preferring the one named by the road
+        # on a Ministry road, as chain-ups are; the route is the start's
+        # nearest segment's, preferring the one named by the road
         named = Route.objects.filter(name=start['name'].replace('Hwy ', 'Highway ')).first()
         segment = nearest_segment(point, named)
-        attrs['route'] = segment.route if segment else named
+        end = Point(*attrs['points'][-1]['location']['coords'], srid=4326)
+        if segment is None or nearest_segment(end, named) is None:
+            raise serializers.ValidationError({'points': NOT_MINISTRY_MESSAGE})
+
+        attrs['route'] = segment.route
         return attrs
 
     def validate_line(self, points, geometry):
