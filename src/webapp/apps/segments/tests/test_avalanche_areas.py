@@ -61,6 +61,20 @@ class AvalancheAreaTestCase(TestCase):
         self.start = (x, y)
         self.mid = (x + 0.005, y)
         self.end = (x + 0.01, y)
+        self.segment = self.add_segment((x - 0.005, y), (x + 0.015, y))
+
+    def add_segment(self, west, east):
+        ''' A Ministry segment on the road, which areas must be near '''
+        route = Route.objects.filter(name=ROAD).first() or Route.objects.create(
+            id=(Route.objects.order_by('-id').values_list('id', flat=True).first() or 0) + 1, name=ROAD,
+        )
+        segment = Segment(
+            id='avalanche-test', route=route, name=ROAD, description='', sorting_order=0,
+            primary_mp=0, primary_point=Point(west), secondary_mp=1, secondary_point=Point(east),
+            geometry=LineString(west, east), user=self.superuser,
+        )
+        segment.save()
+        return segment
 
     def payload(self, **overrides):
         data = {
@@ -143,9 +157,7 @@ class TestCreate(AvalancheAreaTestCase):
         assert area['area'] == self.service_area.id
         assert area['district'] == self.service_area.parent_id
         named = Route.objects.filter(name=ROAD).first()
-        segment = nearest_segment(Point(*self.start, srid=4326), named)
-        route = segment.route if segment else named
-        assert area['route'] == (route.id if route else None)
+        assert area['route'] == nearest_segment(Point(*self.start, srid=4326), named).route_id
         assert area['user']['id'] == self.superuser.id
         assert area['has_active_events'] is False
         assert area['geometry']['type'] == 'LineString'
@@ -226,6 +238,14 @@ class TestCreate(AvalancheAreaTestCase):
             geometry={'type': 'LineString', 'coordinates': [(-140.0, 40.0), (-140.1, 40.0)]},
         )
         assert response.json() == {'points': ['The start point must be in a service area']}
+
+    def test_on_ministry_road(self):
+        x, y = self.start
+        # each about 600m from the other point
+        for west, east in (((x + 0.008, y), (x + 0.015, y)), ((x - 0.005, y), (x + 0.002, y))):
+            Segment.objects.filter(uuid=self.segment.uuid).update(geometry=LineString(west, east, srid=4326))
+            response = self.assert_invalid()
+            assert response.json() == {'points': ['Current location is not a valid Ministry road for avalanche areas']}
 
     def test_geometry_is_line(self):
         for geometry in (
