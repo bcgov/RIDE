@@ -18,45 +18,128 @@ body {
 
   header {
     padding: 0 1rem 0.25rem 1rem;
-    flex: 0;
     color: $BC-Blue;
+  }
 
-    a {
-      display: inline-block;
-      margin-right: 2rem;
-      vertical-align: middle;
+  & > header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex: none;
+    height: 58px;
+    padding: 0 1rem;
+    border-bottom: 1px solid $Divider;
 
-      &.active {
+    a.logo {
+      position: relative;
+      div.lozenge {
+        background: $Warning;
+        color: $Info;
+        font-size: 9px;
+        line-height: 0.75rem;
         font-weight: bold;
+        text-transform: uppercase;
+        position: absolute;
+        top: 0px;
+        left: 56px;
+        vertical-align: middle;
+        border-radius: 6px;
+        height: 12px;
+        padding: 0px 5px 0 4px;
+      }
+    }
+
+    .main-nav {
+      flex: 1;
+      align-self: stretch;
+      display: flex;
+      gap: 1rem;
+      min-width: 0;
+      overflow: hidden;
+
+      // Centred by auto margins, so links that do not fit overflow at the end only
+      a:first-child {
+        margin-left: auto;
       }
 
-      &.logo {
-        position: relative;
-        div.lozenge {
-          background: $Warning;
-          color: $Info;
-          font-size: 9px;
-          line-height: 0.75rem;
+      a:last-child {
+        margin-right: auto;
+      }
+
+      a {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 0 1rem;
+        color: $Type-Primary;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        white-space: nowrap;
+        text-decoration: none;
+        box-shadow: inset 0 -2px 0 transparent;
+        transition: color 120ms ease-out, box-shadow 120ms ease-out;
+
+        @include reduced-motion {
+          transition: none;
+        }
+
+        // Reserves the bold width, so a link going bold does not shift the others
+        &::after {
+          content: attr(data-label);
+          height: 0;
+          overflow: hidden;
+          visibility: hidden;
           font-weight: bold;
-          text-transform: uppercase;
-          position: absolute;
-          top: 0px;
-          left: 56px;
-          vertical-align: middle;
-          border-radius: 6px;
-          height: 12px;
-          padding: 0px 5px 0 4px;
+        }
+
+        &:hover {
+          color: $Grey80;
+        }
+
+        &.active {
+          color: $Type-Primary;
+          font-weight: bold;
+          box-shadow: inset 0 -2px 0 $Focus;
+        }
+
+        &:focus-visible {
+          outline: 2px solid $Focus;
+          outline-offset: -2px;
+          border-radius: 4px;
         }
       }
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-left: auto;
     }
 
     &.env-dev, &.env-test, &.env-uat {
       color: $White;
 
-      a {
+      a.logo {
+        color: $White;
+      }
+
+      .main-nav a {
         color: $White;
 
-        svg { color: $White; }
+        &:hover {
+          color: rgba($White, 0.8);
+        }
+
+        &.active {
+          color: $White;
+          box-shadow: inset 0 -2px 0 $White;
+        }
+
+        &:focus-visible {
+          outline-color: $White;
+        }
       }
     }
 
@@ -70,27 +153,6 @@ body {
 
     &.env-uat {
       background-color: $Purple100;
-    }
-  }
-
-  & > header {
-    display: flex;
-    align-items: center;
-
-    padding-top: 0.25rem;
-    box-shadow: 0px 2px 5px rgba(0, 0, 0, 0.25);
-
-    div.right {
-      flex: 1;
-      text-align: right;
-
-      button {
-        cursor: pointer;
-        opacity: 0.5;
-        &.debugging {
-          opacity: 1;
-        }
-      }
     }
   }
 
