@@ -10,9 +10,11 @@ import { isMidpoint, pointKey } from './helpers';
  * `route` is the accepted line between start and end, lng/lat.  `lookups`
  * holds the lookups running: a pin's road by its key ('end' also while a new
  * end is checked) and 'route' for the line.  `midpointAdded` is set once a
- * midpoint's spot is first accepted, and stays set if it is removed.
+ * midpoint's spot is first accepted, and stays set if it is removed;
+ * `newMidpoint` is the last midpoint whose spot was first accepted.
  * `linked` is the point whose pin or side panel card has the pointer, so the
- * other one can show it too.
+ * other one can show it too.  `errors` holds the missing names: `name` and
+ * `points` by key.  Typing a name clears its error.
  *
  * Reference locations come from getNearby, so this reducer also handles the
  * actions it dispatches ('add to pending' and 'add candidates') the way the
@@ -30,6 +32,7 @@ export function getInitialEditor() {
     lookups: {},
     nextMid: 1,
     midpointAdded: false,
+    newMidpoint: null,
     linked: null,
     has_active_events: false,
     errors: {},
@@ -50,6 +53,14 @@ function updatePoint(editor, key, changes) {
   const point = editor.points[key];
   if (!point) { return editor; }
   return { ...editor, points: { ...editor.points, [key]: { ...point, ...changes } } };
+}
+
+function withoutPointError(errors, key) {
+  if (!errors.points?.[key]) { return errors; }
+
+  const points = { ...errors.points };
+  delete points[key];
+  return { ...errors, points };
 }
 
 export default function editorReducer(editor, action) {
@@ -108,6 +119,7 @@ export default function editorReducer(editor, action) {
       return {
         ...editor,
         points,
+        errors: withoutPointError(editor.errors, action.key),
         order: editor.order.filter((key) => key !== action.key),
         mode: action.key === 'end' ? 'start' : editor.mode,
         linked: editor.linked === action.key ? null : editor.linked,
@@ -117,11 +129,15 @@ export default function editorReducer(editor, action) {
     case 'update location': {
       const updated = updatePoint(editor, action.key, { location: action.value });
       if (updated === editor || !isMidpoint(action.key)) { return updated; }
-      return { ...updated, midpointAdded: true };
+
+      const placed = !!editor.points[action.key].location?.coords;
+      return { ...updated, midpointAdded: true, newMidpoint: placed ? editor.newMidpoint : action.key };
     }
 
     case 'update point': {
-      return updatePoint(editor, action.key, { [action.field]: action.value });
+      const updated = updatePoint(editor, action.key, { [action.field]: action.value });
+      if (updated === editor || action.field !== 'name') { return updated; }
+      return { ...updated, errors: withoutPointError(editor.errors, action.key) };
     }
 
     case 'update mode': {
@@ -129,7 +145,11 @@ export default function editorReducer(editor, action) {
     }
 
     case 'update name': {
-      return { ...editor, name: action.value };
+      if (!editor.errors.name) { return { ...editor, name: action.value }; }
+
+      const errors = { ...editor.errors };
+      delete errors.name;
+      return { ...editor, name: action.value, errors };
     }
 
     case 'update order': {

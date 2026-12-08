@@ -26,40 +26,6 @@
   .map-container {
     position: relative;
   }
-
-  // the event form's markup, sized to the side panel
-  .avalanche-area-form {
-    width: auto;
-    height: auto;
-    overflow: visible;
-
-    form {
-      height: auto;
-    }
-
-    .section {
-      margin: 0;
-
-      .value {
-        font-size: 1rem;
-        margin-bottom: 0.25rem;
-      }
-
-      .row.point {
-        align-items: flex-end;
-
-        .handle {
-          flex: 0 0 1.25rem;
-          padding-bottom: 0.25rem;
-          cursor: pointer;
-
-          &.inactive {
-            cursor: default;
-          }
-        }
-      }
-    }
-  }
 }
 
 // While a side panel is open the header drops its hairline and toasts centre

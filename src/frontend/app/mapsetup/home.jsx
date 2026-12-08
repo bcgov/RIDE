@@ -10,7 +10,7 @@ import { faPencil, faPlus, faTrash } from '@fortawesome/pro-regular-svg-icons';
 
 // OpenLayers
 import Overlay from 'ol/Overlay';
-import { Point } from 'ol/geom';
+import { LineString, Point } from 'ol/geom';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 
@@ -19,7 +19,7 @@ import Map from '../components/Map';
 import { SetupAvalancheAreasLayer, SetupChainUpsLayer, SetupSegmentsLayer } from '../components/Map/layers';
 import { chainupFeature } from '../components/Map/layers/SetupChainUps';
 import { AlertContext, AuthContext, MapContext } from '../contexts';
-import { Drag, featuresAtPixel, selectFeature } from '../components/Map/helpers.js';
+import { Drag, featuresAtPixel, ll2g, selectFeature } from '../components/Map/helpers.js';
 import RideFeature from '../components/Map/feature.js';
 import ContextMenu from '../events/ContextMenu';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
@@ -56,6 +56,11 @@ function storedLayer() {
   const stored = String(JSON.parse(localStorage.getItem('mapsetupLayer'))).toLowerCase();
   return LAYERS.find((l) => l.key === stored || l.name.toLowerCase() === stored)?.key || 'avalanche';
 }
+
+// the closest a new or edited avalanche area is fitted, in map units per pixel
+const FIT_MIN_RESOLUTION = 19.1;
+
+const motion = (duration) => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration;
 
 // reference location fields kept with a saved avalanche area point
 const REFERENCE_FIELDS = ['id', 'phrase', 'source', 'coords', 'distance', 'direction', 'class', 'km_post'];
@@ -490,57 +495,52 @@ export default function Home() {
     return {
       district: areaLabel(startDistrict),
       serviceArea: areaLabel(startArea),
-      highway: getRoadName(start),
+      highway: start.name || '',
     };
   }, [editor.points.start, serviceAreaBoundaries, serviceAreas, districts]);
 
+  /* Missing names, each under its field, or else the first other problem.
+   * Returns { errors, message } for a save that can't go ahead, or null
+   */
   const validate = (route) => {
     const errors = { points: {} };
 
     if (!editor.name.trim()) {
-      errors.name = 'Avalanche area name is required';
+      errors.name = 'Enter a name for the avalanche area';
     }
-
     editor.order.forEach((key) => {
-      const point = editor.points[key];
-      if (!point.name.trim()) {
-        errors.points[key] = 'Point name is required';
-      }
-      if (!point.location.coords) {
-        errors.form = 'Wait for the pins to finish loading';
+      if (!editor.points[key].name.trim()) {
+        errors.points[key] = 'Enter a name for this point';
       }
     });
-    if (isLookingUp(editor)) {
-      errors.form = 'Wait for the pins to finish loading';
+    if (errors.name || Object.keys(errors.points).length) {
+      return { errors, message: 'Some required names are missing' };
     }
 
-    if (route.length < 2) {
-      errors.form = errors.form || 'The road between the start and end points is still loading';
-    } else {
-      const message = midpointMessage(editor.points.start?.location?.name);
-      editor.order.filter(isMidpoint).forEach((key) => {
-        const coords = editor.points[key].location.coords;
-        if (coords && distanceFromRoute(coords, route) > MIDPOINT_TOLERANCE_METRES) {
-          errors.points[key] = message;
-          errors.form = message;
-        }
-      });
+    const loading = isLookingUp(editor) || route.length < 2 ||
+      editor.order.some((key) => !editor.points[key].location.coords);
+    if (loading) {
+      return { message: 'Wait for the pins to finish loading' };
     }
 
-    if (!errors.name && !errors.form && Object.keys(errors.points).length === 0) {
-      return null;
+    const offRoute = editor.order.filter(isMidpoint).some((key) => (
+      distanceFromRoute(editor.points[key].location.coords, route) > MIDPOINT_TOLERANCE_METRES
+    ));
+    if (offRoute) {
+      return { message: midpointMessage(editor.points.start?.location?.name) };
     }
-    if (!errors.form) {
-      errors.form = 'Required fields are missing';
-    }
-    return errors;
+    return null;
   };
 
+  // returns the field errors of a save that can't go ahead
   const saveAvalancheArea = () => {
     const { route } = editor;
-    const errors = validate(route);
-    dispatch({ type: 'update errors', value: errors || {} });
-    if (errors) { return; }
+    const problem = validate(route);
+    dispatch({ type: 'update errors', value: problem?.errors || {} });
+    if (problem) {
+      setAlertContext({ message: problem.message });
+      return problem.errors;
+    }
 
     const payload = {
       id: editor.id,
@@ -557,7 +557,7 @@ export default function Home() {
 
       setAlertContext({
         type: 'success',
-        message: `Avalanche area successfully ${editor.id ? 'updated' : 'created'}`,
+        message: editor.id ? `Changes to “${payload.name}” published` : `Avalanche area “${payload.name}” published`,
       });
       setClosing({ saved: result.payload });
 
@@ -577,6 +577,25 @@ export default function Home() {
       }
 
     }).finally(() => setSaving(false));
+  };
+
+  // once the panel has opened, at the map's new size
+  const fitAvalancheArea = () => {
+    const { route } = editorRef.current;
+    if (route.length < 2) { return; }
+
+    map.updateSize();
+    map.getView().fit(new LineString(route.map((pair) => ll2g(pair))).getExtent(), {
+      padding: [90, 90, 90, 90],
+      duration: motion(450),
+      minResolution: FIT_MIN_RESOLUTION,
+    });
+  };
+
+  // centred on a point's pin, keeping the zoom
+  const showAvalanchePoint = (key) => {
+    const coords = editorRef.current.points[key]?.location?.coords;
+    if (coords) { map.getView().animate({ center: ll2g(coords), duration: motion(400) }); }
   };
 
   // the panel has gone: close the editor, then select the area just saved
@@ -669,7 +688,9 @@ export default function Home() {
               setAlertContext(withoutError);
               setClosing({});
             }}
-            onClosed={finishAvalancheArea} />
+            onOpened={fitAvalancheArea}
+            onClosed={finishAvalancheArea}
+            onShowPoint={showAvalanchePoint} />
         }
 
         <MapContext.Provider value={{ map, setMap }}>
