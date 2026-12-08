@@ -135,7 +135,9 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     feature.dragEnd = (coords) => { setSnap('Manually specified'); void locate(coords); };
     void locate(originalCoords.current, creating); // edit keeps the saved spot
 
+    const lookups = lookup;
     return () => {
+      lookups.current++; // drop lookups still in flight
       tooltip.setPosition(undefined);
       tooltip.setPositioning('center-right');
       tooltip.setOffset([-16, 0]);

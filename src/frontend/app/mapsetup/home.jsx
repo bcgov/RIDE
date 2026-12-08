@@ -35,11 +35,21 @@ import '../components/shared/modal.scss';
 // Styling
 import './home.scss';
 
-const LAYERS = ['Chain-ups', 'Road segments', 'Avalanche Areas'];
+const LAYERS = [
+  { key: 'avalanche', name: 'Avalanche areas' },
+  { key: 'chainups', name: 'Chain-ups' },
+  { key: 'segments', name: 'Road segments' },
+];
+
+// earlier versions saved the label, e.g. 'Avalanche Areas'
+function storedLayer() {
+  const stored = String(JSON.parse(localStorage.getItem('mapsetupLayer'))).toLowerCase();
+  return LAYERS.find((l) => l.key === stored || l.name.toLowerCase() === stored)?.key || 'chainups';
+}
 
 export function meta() {
   return [
-    { title: 'RIDE Map Setup' },
+    { title: 'RIDE Map Settings' },
   ];
 }
 
@@ -53,9 +63,9 @@ export default function Home() {
   const [ routes, setRoutes ] = useState([]);
   const [ activeChainups, setActiveChainups ] = useState(new Set());
 
-  // chain-up tooltip
+  // chain-up tooltip and what it points at
   const [ tooltip, setTooltip ] = useState(null);
-  const [ selectedChainup, setSelectedChainup ] = useState(null);
+  const [ selected, setSelected ] = useState(null); // { feature, coordinate }
 
   // right-click menu and edit panel
   const [ contextMenu, setContextMenu ] = useState([]);
@@ -64,15 +74,18 @@ export default function Home() {
   const [ creating, setCreating ] = useState(null); // { feature: draft pin, panel: bool }
   const menuRef = useRef();
 
+  // a side panel is open
+  const busy = !!(editing || creating?.panel);
+
   // map handlers are bound once; read current values through refs
-  const editingRef = useRef();
-  editingRef.current = editing;
+  const busyRef = useRef();
+  busyRef.current = busy;
   const activeRef = useRef();
   activeRef.current = activeChainups;
   const creatingRef = useRef();
   creatingRef.current = creating;
 
-  const [ selectedLayer, setSelectedLayer ] = useState(JSON.parse(localStorage.getItem('mapsetupLayer')) || LAYERS[0]);
+  const [ selectedLayer, setSelectedLayer ] = useState(storedLayer);
   const [ selectedRoute, setSelectedRoute ] = useState(JSON.parse(localStorage.getItem('mapsetupRoute')) || 'All roads');
   const [ selectedArea, setSelectedArea ] = useState(JSON.parse(localStorage.getItem('mapsetupArea')) || 'All service areas');
   localStorage.setItem('mapsetupLayer', JSON.stringify(selectedLayer));
@@ -99,6 +112,12 @@ export default function Home() {
       new Set(events.filter((e) => e.status === 'Active').map((e) => e.chainup))
     ));
   }, []);
+
+  // highlights the feature and points the tooltip at it; null clears both
+  const select = (map, feature, coordinate) => {
+    selectFeature(map, feature);
+    setSelected(feature && { feature, coordinate: feature.getGeometry().getClosestPoint(coordinate) });
+  };
 
   useEffect(() => {
     if (!map) { return; }
@@ -127,13 +146,10 @@ export default function Home() {
     map.addInteraction(new Drag({
       menuRef,
       resetContextMenu: () => setContextMenu([]),
-      endHandler: (e, feature) => feature.dragEnd?.(feature.getGeometry().getCoordinates()),
+      endHandler: (e, feature) => feature.dragEnd?.(feature.getGeometry().getCoordinates(), e),
     }));
 
-    map.on('contextmenu', (e) => {
-      e.preventDefault();
-      if (editingRef.current || creatingRef.current?.panel) { return; }
-
+    const chainupMenu = (e) => {
       const feature = e.map.getFeaturesAtPixel(e.pixel, {
         layerFilter: (layer) => layer === e.map.get('chainups'),
       })[0];
@@ -141,18 +157,12 @@ export default function Home() {
       // any new right-click replaces an unconfirmed draft pin
       e.map.get('draft').getSource().clear();
       setCreating(null);
-      // to the right of the pointer, clear of the draft pin
-      menuRef.current.style.left = (e.pixel[0] + 23) + 'px';
-      menuRef.current.style.top = (e.pixel[1] - 1) + 'px';
 
       if (!feature) {
-        if (layerRef.current !== 'Chain-ups') { setContextMenu([]); return; }
-
         // pin snaps to road and shows landmarks while the menu is open
         const draft = new RideFeature({ style: 'start', geometry: new Point(e.coordinate) });
         e.map.get('draft').getSource().addFeature(draft);
-        selectFeature(e.map, null);
-        setSelectedChainup(null);
+        select(e.map, null);
         setCreating({ feature: draft, panel: false });
         setContextMenu([{
           label: 'Create chain-up',
@@ -175,14 +185,26 @@ export default function Home() {
       setContextMenu([{
         label: 'Edit chain-up',
         action: unlessActive(() => {
-          selectFeature(e.map, feature);
-          setSelectedChainup(feature);
+          select(e.map, feature, e.coordinate);
           setEditing(feature);
         }),
       }, {
         label: 'Delete chain-up',
         action: unlessActive(() => setDeleting(feature)),
       }]);
+    };
+
+    map.on('contextmenu', (e) => {
+      e.preventDefault();
+      // to the right of the pointer, clear of the draft pin
+      menuRef.current.style.left = (e.pixel[0] + 23) + 'px';
+      menuRef.current.style.top = (e.pixel[1] - 1) + 'px';
+
+      if (layerRef.current === 'chainups' && !busyRef.current) {
+        chainupMenu(e);
+      } else {
+        setContextMenu([]);
+      }
     });
   }, [map]);
 
@@ -192,8 +214,7 @@ export default function Home() {
       source.removeFeature(editing);
       addChainup(updated);
     }
-    selectFeature(map, null);
-    setSelectedChainup(null);
+    select(map, null);
     setEditing(null);
   };
 
@@ -205,7 +226,7 @@ export default function Home() {
 
   const addChainup = (cu) => {
     const feature = chainupFeature(cu);
-    feature.set('visible', filter(cu));
+    feature.set('visible', filterRef.current(cu)); // current filter, also for Undo
     map.get('chainups').getSource().addFeature(feature);
   };
 
@@ -216,8 +237,7 @@ export default function Home() {
 
     deleteChainUp(uuid).then(() => {
       map.get('chainups').getSource().removeFeature(feature);
-      selectFeature(map, null);
-      setSelectedChainup(null);
+      select(map, null);
       setAlertContext({
         type: 'success',
         message: 'Chain-up deleted',
@@ -231,7 +251,7 @@ export default function Home() {
 
   // bound once by Map, so only use e.map, refs and state setters here
   const clickHandler = (e) => {
-    if (editingRef.current || creatingRef.current?.panel) { return; }
+    if (busyRef.current) { return; }
 
     // clicking away discards an unconfirmed draft pin
     if (creatingRef.current) {
@@ -243,13 +263,32 @@ export default function Home() {
       layerFilter: (layer) => layer === e.map.get('chainups'),
     })[0];
 
-    selectFeature(e.map, feature || null);
-    setSelectedChainup(feature || null);
+    select(e.map, feature || null, e.coordinate);
   };
 
   useEffect(() => {
-    tooltip?.setPosition(selectedChainup?.getGeometry().getCoordinates());
-  }, [tooltip, selectedChainup]);
+    tooltip?.setPosition(selected?.coordinate);
+  }, [tooltip, selected]);
+
+  // one thing per press: the right-click menu and dialogs take theirs first
+  useEffect(() => {
+    if (!map || !tooltip) { return; }
+
+    const keydown = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) { return; }
+      // a side panel keeps its pin tooltip
+      if (busyRef.current) { return; }
+
+      tooltip.setPosition(undefined); // the selection stays
+      if (creatingRef.current) {
+        map.get('draft').getSource().clear();
+        setCreating(null);
+      }
+    };
+
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, [map, tooltip]);
 
   // selected area plus its sub-areas
   const areaIds = useMemo(() => selectedArea === 'All service areas' ? null : new Set(
@@ -259,20 +298,21 @@ export default function Home() {
   const filter = useMemo(() => (cu) => (
     (selectedRoute === 'All roads' || cu.route === selectedRoute.id) && (!areaIds || areaIds.has(cu.area))
   ), [selectedRoute, areaIds]);
+  const filterRef = useRef();
+  filterRef.current = filter;
 
   // draft pins belong to the chain-up layer
   useEffect(() => {
-    if (creating && !creating.panel && selectedLayer !== 'Chain-ups') { finishCreate(null); }
+    if (creating && !creating.panel && selectedLayer !== 'chainups') { finishCreate(null); }
   }, [selectedLayer]);
 
   // drop selection when filters hide it
   useEffect(() => {
-    if (!map || editing) { return; }
-    selectFeature(map, null);
-    setSelectedChainup(null);
+    if (!map || busy) { return; }
+    select(map, null);
   }, [filter, selectedLayer]);
 
-  const chainup = selectedChainup?.get('raw');
+  const chainup = selected?.feature.get('raw');
   const area = chainup && serviceAreas.find(sa => sa.id === chainup.area);
   // service_areas API excludes districts
   const district = useSelector(state => area && selectDistrictById(state, area.parent));
@@ -294,8 +334,8 @@ export default function Home() {
             label={''}
             extraClasses={'extra-margin-right open-right'}
             items={LAYERS}
-            handler={(layer) => setSelectedLayer(layer)}
-            value={selectedLayer} />
+            handler={(layer) => setSelectedLayer(layer.key)}
+            value={LAYERS.find((l) => l.key === selectedLayer)} />
 
           <RIDEDropdown
             label={''}
@@ -315,9 +355,9 @@ export default function Home() {
 
       <MapContext.Provider value={{ map, setMap }}>
         <Map clickHandler={clickHandler} hideSearch>
-          <SetupChainUpsLayer filter={filter} visible={selectedLayer === 'Chain-ups'} />
-          <SetupSegmentsLayer visible={selectedLayer === 'Road segments'} />
-          <SetupAvalancheAreasLayer visible={selectedLayer === 'Avalanche Areas'} />
+          <SetupChainUpsLayer filter={filter} visible={selectedLayer === 'chainups'} />
+          <SetupSegmentsLayer visible={selectedLayer === 'segments'} />
+          <SetupAvalancheAreasLayer visible={selectedLayer === 'avalanche'} />
           <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
 
           { editing && tooltip &&
@@ -373,7 +413,7 @@ export default function Home() {
         </div>
       }
 
-      { tooltip && chainup && !editing && createPortal(
+      { tooltip && chainup && !busy && createPortal(
         <>
           <strong>{chainup.name}</strong>
           <div>District: {areaLabel(district)}</div>
