@@ -6,8 +6,7 @@ import { useNavigate } from 'react-router';
 import { useSelector } from 'react-redux';
 
 // External imports
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheckCircle, faXmark } from '@fortawesome/pro-regular-svg-icons';
+import { faPencil, faPlus, faTrash } from '@fortawesome/pro-regular-svg-icons';
 
 // OpenLayers
 import Overlay from 'ol/Overlay';
@@ -23,6 +22,7 @@ import { AlertContext, AuthContext, MapContext } from '../contexts';
 import { Drag, selectFeature } from '../components/Map/helpers.js';
 import RideFeature from '../components/Map/feature.js';
 import ContextMenu from '../events/ContextMenu';
+import ConfirmDialog from '../components/shared/ConfirmDialog';
 import EditChainUp, { areaLabel, DIRECTIONS } from './EditChainUp';
 import Filters from './Filters';
 import MapCallout, { placeCallout } from './MapCallout';
@@ -30,7 +30,6 @@ import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/
 import { selectDistrictById } from '../slices/districts';
 import { getServiceAreas } from '../shared/data/organizations';
 import { getRoutes } from '../shared/data/segments';
-import '../components/shared/modal.scss';
 
 // Styling
 import './home.scss';
@@ -71,6 +70,9 @@ export default function Home() {
   const [ contextMenu, setContextMenu ] = useState([]);
   const [ editing, setEditing ] = useState(null);
   const [ deleting, setDeleting ] = useState(null);
+  // kept after closing, so the dialog text holds
+  const deletedRef = useRef();
+  if (deleting) { deletedRef.current = deleting; }
   const [ creating, setCreating ] = useState(null); // { feature: draft pin, panel: bool }
   const menuRef = useRef();
   const filtersRef = useRef();
@@ -189,8 +191,11 @@ export default function Home() {
         e.map.get('draft').getSource().addFeature(draft);
         select(e.map, null);
         setCreating({ feature: draft, panel: false });
+        // clear of the draft pin
+        menuRef.current.style.left = (e.pixel[0] + 24) + 'px';
         setContextMenu([{
           label: 'Create chain-up',
+          icon: faPlus,
           action: () => {
             setContextMenu([]);
             setCreating({ feature: draft, panel: true });
@@ -209,12 +214,14 @@ export default function Home() {
 
       setContextMenu([{
         label: 'Edit chain-up',
+        icon: faPencil,
         action: unlessActive(() => {
           select(e.map, feature, e.coordinate);
           setEditing(feature);
         }),
       }, {
         label: 'Delete chain-up',
+        icon: faTrash,
         action: unlessActive(() => setDeleting(feature)),
       }]);
     };
@@ -222,9 +229,8 @@ export default function Home() {
     map.on('contextmenu', (e) => {
       e.preventDefault();
       hideCallout(overlay);
-      // to the right of the pointer, clear of the draft pin
-      menuRef.current.style.left = (e.pixel[0] + 23) + 'px';
-      menuRef.current.style.top = (e.pixel[1] - 1) + 'px';
+      menuRef.current.style.left = (e.pixel[0] + 4) + 'px';
+      menuRef.current.style.top = (e.pixel[1] + 4) + 'px';
 
       if (layerRef.current === 'chainups' && !busyRef.current) {
         chainupMenu(e);
@@ -442,35 +448,17 @@ export default function Home() {
         </MapContext.Provider>
       </div>
 
-      { deleting &&
-        <div className='modal-root confirm-delete'>
-          <div className='modal-dialog'>
-            <div className='modal-backdrop' />
-
-            <div className='modal-outer'>
-              <div className='modal-center'>
-                <dialog open className='modal-panel' aria-modal='true'>
-                  <div className='modal-content'>
-                    <div className='modal-header'>
-                      <div className='modal-title-container'>
-                        <p className='modal-title'>Are you sure you want to delete this Chain-up location?</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className='modal-actions'>
-                    <button type='button' className='modal-deactivate-btn' onClick={confirmDelete}>
-                      <FontAwesomeIcon icon={faCheckCircle} /> Yes
-                    </button>
-                    <button type='button' className='modal-cancel-btn' onClick={() => setDeleting(null)}>
-                      <FontAwesomeIcon icon={faXmark} /> No
-                    </button>
-                  </div>
-                </dialog>
-              </div>
-            </div>
-          </div>
-        </div>
-      }
+      <ConfirmDialog
+        open={!!deleting}
+        title='Delete chain-up?'
+        confirmLabel='Delete'
+        confirmIcon={faTrash}
+        danger
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      >
+        Are you sure you want to delete {deletedRef.current?.get('raw').name}?
+      </ConfirmDialog>
 
       { callout && chainup && !editorOpen &&
         <MapCallout
