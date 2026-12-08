@@ -7,6 +7,7 @@ import { SNAP_SOURCES, roadLabel } from './EditChainUp';
 export const LOCKED_MESSAGE = 'Avalanche areas can not be changed with active control measures';
 export const SAME_ROAD_MESSAGE = 'Both start and end pin must be on the same road';
 export const NO_ROAD_MESSAGE = 'Avalanche area points must be on a road';
+export const NO_SERVICE_AREA_MESSAGE = 'The start point must be in a service area';
 export const LOOKUP_FAILED_MESSAGE = 'The road could not be checked. Try again.';
 export const MIN_LENGTH_MESSAGE = 'Place the end point at least 300m from the start point';
 export const DELETED_MESSAGE = 'This avalanche area has already been deleted';
