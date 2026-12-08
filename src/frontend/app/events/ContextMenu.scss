@@ -1,0 +1,87 @@
+@use "../styles/variables.scss" as *;
+
+// The square box that callers position. The flyout look is on the list inside,
+// so a pointer that starts 1-2px in from the corner is over the menu and a
+// menu that closes on mouse leave still does
+.context-menu {
+  position: absolute;
+  top: 10rem;
+  left: 10rem;
+  z-index: 1000;
+  width: max-content;
+  visibility: hidden;
+  cursor: default;
+
+  &.open {
+    visibility: visible;
+  }
+
+  // The last rows stay up for the close motion, then the box hides
+  &.closing {
+    pointer-events: none;
+    transition: visibility 0s linear 120ms;
+
+    .context-menu-list {
+      animation: flyout-out 120ms ease-in forwards;
+    }
+
+    @include reduced-motion {
+      transition: none;
+
+      .context-menu-list {
+        animation: none;
+      }
+    }
+  }
+
+  .context-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px;
+    transform-origin: top left;
+    @include flyout-surface;
+  }
+
+  .context-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    color: $Type-Primary;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+
+    svg {
+      flex: none;
+      width: 16px;
+      height: 16px;
+    }
+
+    &.debugging {
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      color: #0066cc;
+    }
+
+    &:hover, &:focus-visible {
+      background: $Blue10;
+      color: $BC-Blue;
+      outline: none;
+    }
+
+    // Not the disabled attribute: a disabled row still closes the menu
+    &[aria-disabled="true"] {
+      color: $Type-Disabled;
+      cursor: default;
+
+      &:hover {
+        background: none;
+      }
+    }
+  }
+}
