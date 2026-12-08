@@ -74,16 +74,16 @@ export default function Alert() {
 
   /* Main rendering function */
   return (
-    <div className="alerts" role="status">
+    <output className="alerts">
       {hintRef.current &&
-        <div className={`alert ${hintVisible ? '' : 'hidden'}`}>
+        <span className={`alert ${hintVisible ? '' : 'hidden'}`}>
           <FontAwesomeIcon icon={faCircleInfo} />
           <span className="alert-text">{hintRef.current}</span>
-        </div>
+        </span>
       }
 
       {renderedAlert &&
-        <div className={`alert ${visible ? '' : 'hidden'}`} key={shownRef.current}>
+        <span className={`alert ${visible ? '' : 'hidden'}`} key={shownRef.current}>
           <FontAwesomeIcon icon={getIcon(renderedAlert.type)} />
           <span className="alert-text">{renderedAlert.message}</span>
 
@@ -109,8 +109,8 @@ export default function Alert() {
             onClick={() => setAlertContext(null)}>
             <FontAwesomeIcon icon={faXmark} />
           </button>
-        </div>
+        </span>
       }
-    </div>
+    </output>
   );
 }
