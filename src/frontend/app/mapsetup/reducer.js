@@ -11,6 +11,8 @@ import { isMidpoint, pointKey } from './helpers';
  * holds the lookups running: a pin's road by its key ('end' also while a new
  * end is checked) and 'route' for the line.  `midpointAdded` is set once a
  * midpoint's spot is first accepted, and stays set if it is removed.
+ * `linked` is the point whose pin or side panel card has the pointer, so the
+ * other one can show it too.
  *
  * Reference locations come from getNearby, so this reducer also handles the
  * actions it dispatches ('add to pending' and 'add candidates') the way the
@@ -28,6 +30,7 @@ export function getInitialEditor() {
     lookups: {},
     nextMid: 1,
     midpointAdded: false,
+    linked: null,
     has_active_events: false,
     errors: {},
   };
@@ -107,6 +110,7 @@ export default function editorReducer(editor, action) {
         points,
         order: editor.order.filter((key) => key !== action.key),
         mode: action.key === 'end' ? 'start' : editor.mode,
+        linked: editor.linked === action.key ? null : editor.linked,
       };
     }
 
@@ -138,6 +142,13 @@ export default function editorReducer(editor, action) {
 
     case 'update lookup': {
       return { ...editor, lookups: { ...editor.lookups, [action.key]: action.value } };
+    }
+
+    // value: whether the pointer is on the point's pin or card.  Leaving a
+    // point unlinks only that point, not one linked since
+    case 'update linked': {
+      if (action.value) { return editor.linked === action.key ? editor : { ...editor, linked: action.key }; }
+      return editor.linked === action.key ? { ...editor, linked: null } : editor;
     }
 
     case 'update errors': {
