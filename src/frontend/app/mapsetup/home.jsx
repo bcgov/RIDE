@@ -141,7 +141,8 @@ export default function Home() {
       // any new right-click replaces an unconfirmed draft pin
       e.map.get('draft').getSource().clear();
       setCreating(null);
-      menuRef.current.style.left = (e.pixel[0] - 1) + 'px';
+      // to the right of the pointer, clear of the draft pin
+      menuRef.current.style.left = (e.pixel[0] + 23) + 'px';
       menuRef.current.style.top = (e.pixel[1] - 1) + 'px';
 
       if (!feature) {
@@ -258,18 +259,6 @@ export default function Home() {
   const filter = useMemo(() => (cu) => (
     (selectedRoute === 'All roads' || cu.route === selectedRoute.id) && (!areaIds || areaIds.has(cu.area))
   ), [selectedRoute, areaIds]);
-
-  // menu stays open until a left-click outside it; right-clicks reopen it elsewhere
-  useEffect(() => {
-    if (!contextMenu.length) { return; }
-
-    const close = (e) => {
-      if (e.button === 0 && !menuRef.current?.contains(e.target)) { setContextMenu([]); }
-    };
-
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [contextMenu]);
 
   // draft pins belong to the chain-up layer
   useEffect(() => {
