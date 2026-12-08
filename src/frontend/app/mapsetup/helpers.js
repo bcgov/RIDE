@@ -42,8 +42,8 @@ export function pointTitle(key, number) {
   return `Mid point ${number}`;
 }
 
-// alert updater that drops an error toast and keeps any other
-export const withoutError = (alert) => (alert && !['success', 'info'].includes(alert.type) ? null : alert);
+// alert updater that drops a toast, unless it offers Undo
+export const withoutToast = (alert) => (alert?.undoHandler ? alert : null);
 
 function isUsableReference(reference) {
   return reference?.phrase &&
