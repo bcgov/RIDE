@@ -37,7 +37,8 @@ export const areaLabel = (area) => area ? `${area.sortingOrder} - ${area.name}` 
 
 export function roadLabel(road) {
   if (!road) { return 'Custom location'; }
-  return road.alias ? `${road.name} (${road.alias})` : road.name;
+  // an alias that only repeats the name adds nothing
+  return road.alias && road.alias !== road.name ? `${road.name} (${road.alias})` : road.name;
 }
 
 export function areaAt(boundaries, lnglat) {
