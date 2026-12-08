@@ -55,17 +55,6 @@
     }
   }
 
-  .context-menu {
-    padding: 10px;
-    margin-left: 24px;
-
-    .context-option {
-      font-size: 12px;
-      line-height: 24px;
-      font-weight: 700;
-    }
-  }
-
   .modal-root.confirm-delete .modal-dialog .modal-outer .modal-center .modal-panel {
     width: 320px;
     border: none; // reset native <dialog> chrome
