@@ -1,6 +1,5 @@
 // React
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 // Navigation
 import { useNavigate } from 'react-router';
@@ -25,6 +24,7 @@ import { Drag, selectFeature } from '../components/Map/helpers.js';
 import RideFeature from '../components/Map/feature.js';
 import ContextMenu from '../events/ContextMenu';
 import EditChainUp, { areaLabel, DIRECTIONS } from './EditChainUp';
+import MapCallout, { placeCallout } from './MapCallout';
 import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
 import { selectDistrictById } from '../slices/districts';
 import { getServiceAreas } from '../shared/data/organizations';
@@ -63,8 +63,8 @@ export default function Home() {
   const [ routes, setRoutes ] = useState([]);
   const [ activeChainups, setActiveChainups ] = useState(new Set());
 
-  // chain-up tooltip and what it points at
-  const [ tooltip, setTooltip ] = useState(null);
+  // the map's one callout and what it points at
+  const [ callout, setCallout ] = useState(null);
   const [ selected, setSelected ] = useState(null); // { feature, coordinate }
 
   // right-click menu and edit panel
@@ -113,10 +113,16 @@ export default function Home() {
     ));
   }, []);
 
-  // highlights the feature and points the tooltip at it; null clears both
+  // highlights the feature and points the callout at it; null clears both
   const select = (map, feature, coordinate) => {
     selectFeature(map, feature);
     setSelected(feature && { feature, coordinate: feature.getGeometry().getClosestPoint(coordinate) });
+  };
+
+  // the click callout hides and the selection stays; an editor's pin tooltip
+  // only moves with its pin
+  const hideCallout = (overlay) => {
+    if (!busyRef.current && !creatingRef.current) { overlay.setPosition(undefined); }
   };
 
   useEffect(() => {
@@ -124,13 +130,31 @@ export default function Home() {
 
     const overlay = new Overlay({
       element: document.createElement('div'),
-      positioning: 'center-right',
-      offset: [-16, 0],
-      stopEvent: true, // clicks inside tooltip don't reach map, so it stays open
+      stopEvent: true, // clicks inside the callout don't reach map, so it stays open
     });
-    overlay.getElement().className = 'chainup-tooltip';
+    overlay.getElement().className = 'mapsetup-callout';
+    // a right-click on the card (to copy its text) is not a right-click on the map
+    const stopContextMenu = (e) => e.stopPropagation();
+    overlay.getElement().addEventListener('contextmenu', stopContextMenu);
     map.addOverlay(overlay);
-    setTooltip(overlay);
+    setCallout(overlay);
+
+    // keep it beside its point as the map resizes or moves, or the content changes
+    const replace = () => {
+      if (overlay.getPosition()) { placeCallout(map, overlay, overlay.getPosition(), overlay.calloutSide); }
+    };
+    map.on(['change:size', 'moveend'], replace);
+    const resizeObserver = new ResizeObserver(replace);
+    resizeObserver.observe(overlay.getElement());
+
+    // drag-pan and zoom; not movestart, which the side panel's resize fires.
+    // A drag that starts in the card selects its text: the map gets no
+    // pointerdown for presses inside a stopEvent overlay
+    let pressOnMap = false;
+    map.on('pointerdown', () => { pressOnMap = true; });
+    map.on('pointerup', () => { pressOnMap = false; });
+    map.on('pointerdrag', () => { if (pressOnMap) { hideCallout(overlay); } });
+    map.getView().on('change:resolution', () => hideCallout(overlay));
 
     // draft pin for a new chain-up; own layer so chain-up filters never see it
     const draftLayer = new VectorLayer({
@@ -196,6 +220,7 @@ export default function Home() {
 
     map.on('contextmenu', (e) => {
       e.preventDefault();
+      hideCallout(overlay);
       // to the right of the pointer, clear of the draft pin
       menuRef.current.style.left = (e.pixel[0] + 23) + 'px';
       menuRef.current.style.top = (e.pixel[1] - 1) + 'px';
@@ -206,6 +231,11 @@ export default function Home() {
         setContextMenu([]);
       }
     });
+
+    return () => {
+      resizeObserver.disconnect();
+      overlay.getElement().removeEventListener('contextmenu', stopContextMenu);
+    };
   }, [map]);
 
   const finishEdit = (updated) => {
@@ -266,20 +296,24 @@ export default function Home() {
     select(e.map, feature || null, e.coordinate);
   };
 
+  // an editor places its own pin tooltip
+  const editorOpen = !!(editing || creating);
+
   useEffect(() => {
-    tooltip?.setPosition(selected?.coordinate);
-  }, [tooltip, selected]);
+    if (!callout || editorOpen) { return; }
+    placeCallout(map, callout, selected?.coordinate);
+  }, [map, callout, selected, editorOpen]);
 
   // one thing per press: the right-click menu and dialogs take theirs first
   useEffect(() => {
-    if (!map || !tooltip) { return; }
+    if (!map || !callout) { return; }
 
     const keydown = (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) { return; }
       // a side panel keeps its pin tooltip
       if (busyRef.current) { return; }
 
-      tooltip.setPosition(undefined); // the selection stays
+      hideCallout(callout);
       if (creatingRef.current) {
         map.get('draft').getSource().clear();
         setCreating(null);
@@ -288,7 +322,7 @@ export default function Home() {
 
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, [map, tooltip]);
+  }, [map, callout]);
 
   // selected area plus its sub-areas
   const areaIds = useMemo(() => selectedArea === 'All service areas' ? null : new Set(
@@ -313,6 +347,7 @@ export default function Home() {
   }, [filter, selectedLayer]);
 
   const chainup = selected?.feature.get('raw');
+  const active = !!chainup && activeChainups.has(chainup.uuid);
   const area = chainup && serviceAreas.find(sa => sa.id === chainup.area);
   // service_areas API excludes districts
   const district = useSelector(state => area && selectDistrictById(state, area.parent));
@@ -354,23 +389,23 @@ export default function Home() {
       </div>
 
       <div className='mapsetup-body'>
-        { editing && tooltip &&
+        { editing && callout &&
           <EditChainUp
             key={editing.ol_uid}
             map={map}
             feature={editing}
             serviceAreas={serviceAreas}
-            tooltip={tooltip}
+            callout={callout}
             onClose={finishEdit} />
         }
 
-        { creating && tooltip &&
+        { creating && callout &&
           <EditChainUp
             key={creating.feature.ol_uid}
             map={map}
             feature={creating.feature}
             serviceAreas={serviceAreas}
-            tooltip={tooltip}
+            callout={callout}
             showPanel={creating.panel}
             onClose={finishCreate} />
         }
@@ -415,16 +450,17 @@ export default function Home() {
         </div>
       }
 
-      { tooltip && chainup && !busy && createPortal(
-        <>
-          <strong>{chainup.name}</strong>
-          <div>District: {areaLabel(district)}</div>
-          <div>Service area: {areaLabel(area)}</div>
-          <div>Direction: {DIRECTIONS[chainup.direction] || ''}</div>
-          <div>Active chain-up: {activeChainups.has(chainup.uuid) ? 'Yes' : 'No'}</div>
-        </>,
-        tooltip.getElement()
-      )}
+      { callout && chainup && !editorOpen &&
+        <MapCallout
+          overlay={callout}
+          title={chainup.name}
+          rows={[
+            { label: 'District', value: areaLabel(district) },
+            { label: 'Service area', value: areaLabel(area) },
+            { label: 'Direction', value: DIRECTIONS[chainup.direction] || '' },
+            { label: 'Active chain-up', value: active ? 'Yes' : 'No', chip: active },
+          ]} />
+      }
     </div>
   );
 }
