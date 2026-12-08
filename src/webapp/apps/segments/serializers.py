@@ -30,6 +30,13 @@ LINE_MESSAGE = 'The avalanche area must be a line'
 MIN_LENGTH_MESSAGE = 'Place the end point at least 300m from the start point'
 NOT_MINISTRY_MESSAGE = 'Current location is not a valid Ministry road for avalanche areas'
 LINE_ENDS_MESSAGE = 'The area line must run from the start point to the end point'
+OVERLAP_MESSAGE = 'An avalanche area already exists at this location'
+
+# DBC22-7831: within 10m is the same spot, as for chain-ups; areas overlap when
+# more than 50m of another's line is that close, which ends that touch (about
+# 10m) and roads that cross (about 20m) stay under
+OVERLAP_TOLERANCE_METRES = 10
+OVERLAP_MIN_SHARED_METRES = 50
 
 
 class SegmentSerializer(serializers.ModelSerializer):
@@ -252,6 +259,7 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
         if not points:
             raise serializers.ValidationError({'points': 'An avalanche area needs a start and an end point'})
         self.validate_line(points, geometry)
+        self.validate_overlap(geometry)
 
         if 'points' not in attrs:
             return attrs
@@ -303,6 +311,20 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'points': f'Midpoints must be on {road} between the start and end points',
             })
+
+    def validate_overlap(self, geometry):
+        ''' The line doesn't share a stretch of road with another area's '''
+
+        buffered = geometry.transform(3005, clone=True).buffer(OVERLAP_TOLERANCE_METRES)
+        nearby = buffered.transform(geometry.srid, clone=True)
+        others = AvalancheArea.current.filter(geometry__intersects=nearby).only('geometry')
+        if self.instance is not None:
+            others = others.exclude(id=self.instance.id)
+
+        for other in others:
+            shared = other.geometry.transform(3005, clone=True).intersection(buffered)
+            if shared.length > OVERLAP_MIN_SHARED_METRES:
+                raise serializers.ValidationError({'geometry': OVERLAP_MESSAGE})
 
 
 class RouteSerializer(serializers.ModelSerializer):
