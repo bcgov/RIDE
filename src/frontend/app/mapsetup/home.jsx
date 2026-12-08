@@ -30,7 +30,7 @@ import MapCallout, { AreaMarker, placeCallout } from './MapCallout';
 import {
   DELETED_MESSAGE, LOCKED_MESSAGE, MIDPOINT_TOLERANCE_METRES,
   distanceFromRoute, getReferences, getRoadName, isLookingUp, isMidpoint, midpointMessage, orderPoints,
-  withoutError,
+  withoutToast,
 } from './helpers';
 import editorReducer, { getInitialEditor } from './reducer';
 import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
@@ -422,7 +422,7 @@ export default function Home() {
         setCreating(null);
       }
       if (editorRef.current.mode === 'start') {
-        setAlertContext(withoutError);
+        setAlertContext(withoutToast);
         dispatch({ type: 'close' });
       }
     };
@@ -446,7 +446,7 @@ export default function Home() {
   useEffect(() => {
     if (creating && !creating.panel && selectedLayer !== 'chainups') { finishCreate(null); }
     if (editor.mode === 'start' && selectedLayer !== 'avalanche') {
-      setAlertContext(withoutError);
+      setAlertContext(withoutToast);
       dispatch({ type: 'close' });
     }
   }, [selectedLayer]);
@@ -685,7 +685,7 @@ export default function Home() {
             closing={!!closing}
             onSave={saveAvalancheArea}
             onCancel={() => {
-              setAlertContext(withoutError);
+              setAlertContext(withoutToast);
               setClosing({});
             }}
             onOpened={fitAvalancheArea}

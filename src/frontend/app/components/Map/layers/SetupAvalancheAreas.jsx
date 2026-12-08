@@ -26,7 +26,7 @@ import { ROAD_ABBREVIATIONS } from '../../shared/helper';
 import {
   DELETED_MESSAGE, LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
   NO_ROAD_MESSAGE, NO_SERVICE_AREA_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, getReferences, getRoadName,
-  isMidpoint, midpointMessage, orderPoints, pointKey, pointTitle, positionOnRoute, routeProblem, withoutError,
+  isMidpoint, midpointMessage, orderPoints, pointKey, pointTitle, positionOnRoute, routeProblem, withoutToast,
 } from '../../../mapsetup/helpers';
 import { areaAt } from '../../../mapsetup/EditChainUp';
 import MapCallout, { PointMarker, placeCallout } from '../../../mapsetup/MapCallout';
@@ -427,7 +427,7 @@ export default function SetupAvalancheAreasLayer({
   // the pin's new spot, once it has passed the checks; the start stays put
   // while an end is checked
   const accept = (key, pin, { location, coordinate }) => {
-    clearError();
+    clearToast();
     pin.getGeometry().setCoordinates(coordinate);
     setDraggable(pin, !(key === 'start' && endCheckRef.current));
     dispatchRef.current({ type: 'update location', key, value: location });
@@ -439,9 +439,9 @@ export default function SetupAvalancheAreasLayer({
     setAlertContext({ message: LOOKUP_FAILED_MESSAGE });
   };
 
-  // a step that worked clears an error toast left from one that didn't
-  const clearError = () => {
-    setAlertContext(withoutError);
+  // a step that worked clears the toast left from an earlier one
+  const clearToast = () => {
+    setAlertContext(withoutToast);
   };
 
   // the server needs the start in a service area; not checked until the areas load
@@ -748,7 +748,7 @@ export default function SetupAvalancheAreasLayer({
   /* Context menu actions */
   const newStart = async (coordinate) => {
     selectArea(null);
-    clearError();
+    clearToast();
     dispatchRef.current({ type: 'new' });
     const pin = addPin('start', coordinate);
 
@@ -813,7 +813,7 @@ export default function SetupAvalancheAreasLayer({
         return;
       }
 
-      clearError();
+      clearToast();
       dispatchRef.current({ type: 'add point', key: 'end', location: found.location });
       dispatchRef.current({ type: 'update route', value: line });
       dispatchRef.current({ type: 'update mode', value: 'open' });
@@ -863,7 +863,7 @@ export default function SetupAvalancheAreasLayer({
   };
 
   const cancelNew = () => {
-    clearError();
+    clearToast();
     dispatchRef.current({ type: 'close' });
   };
 
@@ -897,7 +897,7 @@ export default function SetupAvalancheAreasLayer({
     const area = await currentArea(saved);
     if (!area) { return; }
 
-    clearError();
+    clearToast();
     selectArea(null);
     dispatchRef.current({ type: 'edit', value: area });
     area.points.forEach((point, ii) => {
