@@ -5,12 +5,10 @@ import { handleFormSubmit } from "../../shared/handlers";
 
 // External imports
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronDown } from '@fortawesome/pro-regular-svg-icons';
-import { faCircleUser, faUserShield } from '@fortawesome/pro-solid-svg-icons';
-import { Menu, MenuButton, MenuItems } from '@headlessui/react'
+import { faChevronDown, faCircleUser, faUserShield } from '@fortawesome/pro-solid-svg-icons';
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 
 // Styling
-import './dropdown.scss';
 import './UserNavigation.scss';
 
 // https://headlessui.com/react/menu
@@ -19,32 +17,35 @@ export default function UserNavigation(props) {
   // props
   const { authContext } = props;
 
+  const release = `${DEPLOYMENT_TAG || ''}${RELEASE || ''}`;
+
   /* Rendering */
   // Main Component
   return authContext?.username && (
-    <Menu as="div" className={`ride-dropdown user-nav`}>
-      <MenuButton className="ride-dropdown-button user-nav-btn" aria-label="Account settings">
-        <FontAwesomeIcon id="user-icon" icon={faUserShield} aria-hidden="true" />
-        <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className="ride-dropdown-icon" />
+    <Menu as="div" className="user-nav">
+      <MenuButton className="user-nav-btn" aria-label="Account settings">
+        <FontAwesomeIcon icon={faUserShield} aria-hidden="true" className="user-nav-shield" />
+        <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className="user-nav-chevron" />
       </MenuButton>
 
-      <MenuItems transition className={`ride-dropdown-menu user-nav-dropdown`}>
-        <div id="user-menu-header">
-          <FontAwesomeIcon id="user-icon" icon={faCircleUser} />
-          <p id="user-email">{authContext.email}</p>
+      {/* Not modal, so a click on another header control closes the menu and still lands */}
+      <MenuItems transition modal={false} className="user-nav-dropdown">
+        <div className="user-nav-head">
+          <FontAwesomeIcon icon={faCircleUser} aria-hidden="true" className="user-nav-avatar" />
+          <p className="user-nav-email">{authContext.email}</p>
 
-          <form id="signout-link" className="nav-link" method='post' action={`${API_HOST}/accounts/logout/`} onSubmit={handleFormSubmit}>
+          <form method='post' action={`${API_HOST}/accounts/logout/`} onSubmit={handleFormSubmit}>
             <input type='hidden' name='csrfmiddlewaretoken' value={getCookie('csrftoken')} />
-            <button type='submit' className="btn" autoFocus={true}>Sign out</button>
+            {/* A menu item, so the arrow keys reach it and Enter or Space signs out */}
+            <MenuItem>
+              <button type='submit' className="user-nav-signout">Sign out</button>
+            </MenuItem>
           </form>
         </div>
 
-        <div className={'menu-items'}>
-          <div className='release-tag'>
-            { DEPLOYMENT_TAG || '' }
-            { RELEASE || '' }
-          </div>
-        </div>
+        {release &&
+          <div className="user-nav-release">{release}</div>
+        }
       </MenuItems>
     </Menu>
   )

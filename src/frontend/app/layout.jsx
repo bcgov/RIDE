@@ -10,6 +10,7 @@ import { faBug } from '@fortawesome/pro-solid-svg-icons';
 // Internal imports
 import { AlertContext, AuthContext, DebuggingContext } from './contexts';
 import { API_HOST, ENVIRONMENT, SHOW_DEBUG_CONTROL } from './env.js';
+import AdminNavigation from "./components/shared/AdminNavigation";
 import Alert from "./components/shared/Alert";
 import UserNavigation from "./components/shared/UserNavigation";
 
@@ -143,20 +144,12 @@ export default function Layout() {
           <nav className="main-nav" aria-label="Main">
             <NavLink to="/events/" data-label="Events">Events</NavLink>
 
-            { showUsersLink &&
-              <NavLink to="/users/" data-label="Users">Users</NavLink>
-            }
-
             { showRoadConditionsLink &&
               <NavLink to="/segments/" data-label="Road conditions">Road conditions</NavLink>
             }
 
             { showChainUpsLink &&
               <NavLink to="/chainups/" data-label="Chain-ups">Chain-ups</NavLink>
-            }
-
-            { showChainUpsLink && authContext.enable_map_setup &&
-              <NavLink to="/mapsetup/" data-label="Map setup">Map setup</NavLink>
             }
           </nav>
         }
@@ -171,6 +164,11 @@ export default function Layout() {
               ><FontAwesomeIcon icon={faBug} /></button>
             </div>
           }
+
+          <AdminNavigation
+            showUsers={showUsersLink}
+            showMapSettings={showChainUpsLink && authContext.enable_map_setup}
+          />
 
           <UserNavigation authContext={authContext} />
         </div>
