@@ -1,4 +1,4 @@
-import { Component, createRef } from 'react';
+import { Component } from 'react';
 import { connect } from 'react-redux';
 
 import * as turf from '@turf/turf';
@@ -35,6 +35,7 @@ import { API_HOST, CLEARING_TIMEOUT } from '../../env';
 import { AuthContext } from '../../contexts';
 import { patch, getNextUpdate, getPendingNextUpdate } from '../../shared/helpers';
 import Tabs from '../../shared/Tabs';
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import History from '../History/History';
 
 import './forms.scss';
@@ -164,8 +165,8 @@ export class EventForm extends Component {
     super(props);
     this.state = {
       errors: {},
+      clearing: false,
     };
-    this.modalRef = createRef();
   }
 
   handleSubmit = (e, submitLabel, overrides={}) => {
@@ -444,7 +445,7 @@ export class EventForm extends Component {
   }
 
   clearEvent = (id) => {
-    this.modalRef.current?.close();
+    this.setState({ clearing: false });
     patch(
       `${API_HOST}/api/events/${id}`,
       { status: 'Inactive' },
@@ -471,7 +472,7 @@ export class EventForm extends Component {
 
   render() {
     const { event, eventDispatch, cancel, goToFunc, serviceAreaBoundaries } = this.props;
-    const { errors } = this.state;
+    const { errors, clearing } = this.state;
 
     const { authContext } = this.context;
 
@@ -630,9 +631,7 @@ export class EventForm extends Component {
               ? <>
                   <button
                     type="button"
-                    onClick={() => {
-                      this.modalRef.current.showModal();
-                    }}
+                    onClick={() => this.setState({ clearing: true })}
                   ><FontAwesomeIcon icon={faTrashCan} />
                     Clear
                   </button>
@@ -655,9 +654,7 @@ export class EventForm extends Component {
                     <button
                       type="button"
                       className="secondary"
-                      onClick={() => {
-                        this.modalRef.current.showModal();
-                      }}
+                      onClick={() => this.setState({ clearing: true })}
                     ><FontAwesomeIcon icon={faTrashCan} />
                       Clear
                     </button>
@@ -714,29 +711,16 @@ export class EventForm extends Component {
           </div>
         }
       </form>
-      <dialog className="clear-modal" ref={this.modalRef}>
-        <div className="header">Clear {event?.id}</div>
-        <div className="body">
-          <p>Are you sure you want to { needsApproval ? 'submit this event to be cleared' : 'clear this event'}?</p>
-        </div>
-        <div className="buttons">
-          <button
-            type="button"
-            className='primary'
-            onClick={() => this.clearEvent(event?.id)}
-          >
-            <FontAwesomeIcon icon={faTrashCan} />
-            { needsApproval ? 'Submit' : 'Clear event' }
-          </button>
-          <button
-            type="button"
-            onClick={() => this.modalRef.current?.close()}
-          >
-            <FontAwesomeIcon icon={faXmark} />
-            Cancel
-          </button>
-        </div>
-      </dialog>
+      <ConfirmDialog
+        open={clearing}
+        title={`Clear ${event?.id}`}
+        confirmLabel={needsApproval ? 'Submit' : 'Clear event'}
+        confirmIcon={faTrashCan}
+        onConfirm={() => this.clearEvent(event?.id)}
+        onCancel={() => this.setState({ clearing: false })}
+      >
+        Are you sure you want to { needsApproval ? 'submit this event to be cleared' : 'clear this event'}?
+      </ConfirmDialog>
     </div>
     );
   }

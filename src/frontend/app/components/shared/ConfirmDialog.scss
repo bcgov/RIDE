@@ -1,0 +1,145 @@
+@use "../../styles/variables.scss" as *;
+
+// Renders inside the map and the events form, so it sets its own cursor, heading
+// and paragraph styles rather than inheriting theirs
+.confirm-dialog {
+  width: 768px;
+  max-width: calc(100% - 32px);
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: $White;
+  box-shadow: 0 4.8px 14.4px rgba(0, 0, 0, 0.18), 0 25.6px 57.6px rgba(0, 0, 0, 0.22);
+  color: $Type-Primary;
+  font-size: 16px;
+  cursor: default;
+  outline: none;
+
+  &::backdrop {
+    background: rgba($Grey10, 0.5);
+    backdrop-filter: blur(6px);
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    border: 1px solid transparent;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    svg {
+      flex: none;
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  &-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16px;
+    color: $BC-Blue;
+  }
+
+  &-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+
+    svg {
+      width: 11px;
+      height: 11px;
+    }
+  }
+
+  &-title {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.6875;
+    color: inherit;
+  }
+
+  button.confirm-dialog-close {
+    justify-content: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin-right: -8px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    color: inherit;
+
+    &:hover {
+      background: $Grey20;
+    }
+  }
+
+  &-text {
+    max-width: none;
+    margin: 0;
+    padding: 12px 20px 0;
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1.6875;
+    color: $Type-Secondary;
+  }
+
+  &-actions {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    padding: 32px 20px 30px;
+  }
+
+  button.confirm-dialog-confirm,
+  button.confirm-dialog-cancel {
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 4px;
+  }
+
+  button.confirm-dialog-confirm {
+    background: $BC-Blue;
+    color: $White;
+    font-size: 14px;
+    line-height: 1.5;
+
+    &:hover {
+      background: $Blue90;
+    }
+  }
+
+  &.danger button.confirm-dialog-confirm {
+    background: $Error;
+
+    &:hover {
+      background: $Red-dark;
+    }
+  }
+
+  button.confirm-dialog-cancel {
+    color: $Nav-bar-btn-text;
+    font-size: 16px;
+    line-height: 1.6875;
+
+    svg {
+      color: $Type-Secondary;
+    }
+  }
+}
