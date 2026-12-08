@@ -47,31 +47,6 @@
     position: relative;
   }
 
-  .chainup-tooltip {
-    display: flex;
-    flex-direction: column;
-    padding: 8px;
-    background: #000000;
-    color: $White;
-    font-size: 12px;
-    line-height: 18px;
-    white-space: nowrap;
-    margin: 12px;
-    align-items: flex-start; // lines shrink to text width
-    cursor: default;
-    user-select: text;
-
-    > * {
-      cursor: text;
-    }
-
-    ul {
-      list-style: disc;
-      padding-left: 1.25rem;
-      color: inherit; // global ul color is dark
-    }
-  }
-
   .modal-root.confirm-delete .modal-dialog .modal-outer .modal-center .modal-panel {
     width: 320px;
     border: none; // reset native <dialog> chrome
