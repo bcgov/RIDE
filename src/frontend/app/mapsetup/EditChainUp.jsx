@@ -1,6 +1,5 @@
 // React
 import { useContext, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 // External imports
 import { useSelector } from 'react-redux';
@@ -16,6 +15,7 @@ import { createChainUp, getChainUpRoute, updateChainUp } from '../shared/data/ch
 import RIDEDropdown from '../components/shared/dropdown';
 import RIDETextInput from '../components/shared/textinput';
 import Spinner from '../components/shared/spinner';
+import MapCallout, { placeCallout } from './MapCallout';
 import SidePanel from './SidePanel';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 import { selectDistrictById } from '../slices/districts';
@@ -52,12 +52,14 @@ function areaAt(boundaries, lnglat) {
 
 // feature without raw data is a new pin: create mode. showPanel false keeps just the
 // landmarks tooltip, for the right-click preview before "Create chain-up" is chosen.
-export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClose, showPanel = true }) {
+export default function EditChainUp({ map, feature, serviceAreas, callout, onClose, showPanel = true }) {
   const { setAlertContext } = useContext(AlertContext);
   const chainup = feature.get('raw');
   const creating = !chainup;
   const originalCoords = useRef(feature.getGeometry().getCoordinates());
   const lookup = useRef(0); // ignore nearby results from an earlier pin position
+  const sideRef = useRef();
+  sideRef.current = showPanel ? 'right' : 'left'; // the preview leaves the right to the menu
 
   const [ name, setName ] = useState(chainup?.name || '');
   const [ description, setDescription ] = useState(chainup?.description || '');
@@ -90,7 +92,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     if (current !== lookup.current) { return; }
     if (snapPin && closest) { coords = ll2g(closest.geometry.coordinates); }
     feature.getGeometry().setCoordinates(coords);
-    tooltip.setPosition(coords);
+    placeCallout(map, callout, coords, sideRef.current);
 
     const lnglat = g2ll(coords);
     const containing = areaAt(boundariesRef.current, lnglat);
@@ -128,8 +130,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
   };
 
   useEffect(() => {
-    tooltip.setPositioning(showPanel ? 'center-left' : 'center-right');
-    tooltip.setOffset(showPanel ? [16, 0] : [-16, 0]);
+    if (callout.getPosition()) { placeCallout(map, callout, callout.getPosition(), sideRef.current); }
   }, [showPanel]);
 
   useEffect(() => {
@@ -140,9 +141,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     const lookups = lookup;
     return () => {
       lookups.current++; // drop lookups still in flight
-      tooltip.setPosition(undefined);
-      tooltip.setPositioning('center-right');
-      tooltip.setOffset([-16, 0]);
+      callout.setPosition(undefined);
       feature.set('canDrag', false);
       delete feature.dragEnd;
     };
@@ -158,7 +157,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
   // the pin is done at once; the form stays until the panel has left
   const close = (result) => {
     lookup.current++;
-    tooltip.setPosition(undefined);
+    callout.setPosition(undefined);
     feature.set('canDrag', false);
     delete feature.dragEnd;
     setClosing({ result });
@@ -202,21 +201,15 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     });
   };
 
-  const tooltipContent = createPortal(
-    <>
-      { pending.size > 0 ? <Spinner size='sm' label='' /> : <>
-        <strong>{roadLabel(road)}</strong>
-        { candidates.length > 0 &&
-          <ul>
-            {candidates.slice(0, 5).map((c) => <li key={c.id || c.phrase}>{c.phrase}</li>)}
-          </ul>
-        }
-      </> }
-    </>,
-    tooltip.getElement()
+  const tooltip = (
+    <MapCallout
+      overlay={callout}
+      title={roadLabel(road)}
+      lines={[...new Set(candidates.map((c) => c.phrase))].slice(0, 5)}
+      loading={pending.size > 0} />
   );
 
-  if (!showPanel) { return tooltipContent; }
+  if (!showPanel) { return tooltip; }
 
   const footer = <>
     <button
@@ -303,7 +296,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
         </section>
       </SidePanel>
 
-      {tooltipContent}
+      {tooltip}
     </>
   );
 }
