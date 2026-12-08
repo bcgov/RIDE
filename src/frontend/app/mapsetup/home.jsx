@@ -705,8 +705,7 @@ export default function Home() {
               visible={selectedLayer === 'avalanche'}
               canEdit={!!authContext.is_superuser}
               closing={!!closing}
-              onSelect={setSelected}
-              callout={callout} />
+              onSelect={setSelected} />
             <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
             <Filters ref={filtersRef} sections={filterSections} />
           </Map>
