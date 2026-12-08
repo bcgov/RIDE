@@ -11,6 +11,7 @@ import * as turf from '@turf/turf';
 import { containsExtent } from 'ol/extent';
 import { LineString, Point } from 'ol/geom';
 import GeoJSON from 'ol/format/GeoJSON';
+import Overlay from 'ol/Overlay';
 import VectorLayer from 'ol/layer/Vector';
 import { getPointResolution } from 'ol/proj';
 import VectorSource from 'ol/source/Vector';
@@ -188,15 +189,49 @@ function pinStyles(key, number) {
   return { static: normal, hover: avalanchePinStyle(kind, 1.2, label), active: normal };
 }
 
+/* A pin's own card while its area is edited, beside the pin and moving with
+ * it; while the pin is dragged it waits where the drag started.  It is placed
+ * again as the map moves or resizes and as its content changes, and lets the
+ * pointer through to the map.  `raised` puts it above the others
+ */
+function PinTip({ map, pin, raised, ...props }) {
+  const overlay = pin.tip;
+
+  useEffect(() => {
+    const geometry = pin.getGeometry();
+    const place = (coordinate) => placeCallout(map, overlay, coordinate, overlay.calloutSide);
+    const follow = () => place(pin.get('dragStartCoordinate') || geometry.getCoordinates());
+    const replace = () => { if (overlay.getPosition()) { place(overlay.getPosition()); } };
+
+    follow();
+    geometry.on('change', follow);
+    map.on(['change:size', 'moveend'], replace);
+    const resizeObserver = new ResizeObserver(replace);
+    resizeObserver.observe(overlay.getElement());
+    return () => {
+      geometry.un('change', follow);
+      map.un(['change:size', 'moveend'], replace);
+      resizeObserver.disconnect();
+      overlay.setPosition(undefined);
+    };
+  }, [map, pin, overlay]);
+
+  // OpenLayers wraps the overlay element
+  useEffect(() => {
+    overlay.getElement().parentElement.style.zIndex = raised ? '1' : '';
+  }, [overlay, raised]);
+
+  return <MapCallout overlay={overlay} passive {...props} />;
+}
+
 /* `filter` and `visible` as in the other Map Setup layers.  `canEdit` turns on
  * the right-click menu, which the page asks for through the layer's
  * `contextMenu(e)`, and `onSelect(null)` hides the page's callout when the
- * menu or the editor takes over the selection.  `callout` is the page's map
- * overlay, which shows a hovered pin.  `closing` takes the pins off the map
- * while the side panel closes.
+ * menu or the editor takes over the selection.  Each pin has its own card.
+ * `closing` takes the pins off the map while the side panel closes.
  */
 export default function SetupAvalancheAreasLayer({
-  areas, editor, dispatch, filter, visible = true, canEdit = false, closing = false, onSelect, callout,
+  areas, editor, dispatch, filter, visible = true, canEdit = false, closing = false, onSelect,
 }) {
   const { setAlertContext, setHint } = use(AlertContext);
   const { map } = use(MapContext);
@@ -204,10 +239,10 @@ export default function SetupAvalancheAreasLayer({
   const boundaries = useSelector(selectAllServiceAreaBoundaries);
 
   const [ deleting, setDeleting ] = useState(null);
-  // the pin under the pointer, by editor key, and whether a pin is pressed or
-  // dragged; its callout hides meanwhile
+  // the pins with their cards, and the one under the pointer, by editor key,
+  // and whether a pin is pressed or dragged
+  const [ pins, setPins ] = useState({});
   const [ hovered, setHovered ] = useState(null);
-  const [ dragging, setDragging ] = useState(false);
   const draggingRef = useRef(false);
   // a new end's spinner card, once its road is found, while its route is checked
   const [ endPending, setEndPending ] = useState(false);
@@ -255,7 +290,6 @@ export default function SetupAvalancheAreasLayer({
 
   const setDrag = (on) => {
     draggingRef.current = on;
-    setDragging(on);
   };
 
   const setDraggable = (pin, canDrag) => {
@@ -292,7 +326,13 @@ export default function SetupAvalancheAreasLayer({
       if (pin.get('dragStartCoordinate')) { setDrag(true); }
     });
 
+    // its card, shown while its point is edited
+    pin.tip = new Overlay({ element: document.createElement('div'), stopEvent: false });
+    pin.tip.getElement().className = 'mapsetup-callout';
+    map.addOverlay(pin.tip);
+
     pinsRef.current[key] = pin;
+    setPins((current) => ({ ...current, [key]: pin }));
     map.get('avalanchePins').getSource().addFeature(pin);
     return pin;
   };
@@ -302,7 +342,13 @@ export default function SetupAvalancheAreasLayer({
     if (!pin) { return; }
 
     map.get('avalanchePins').getSource().removeFeature(pin);
+    map.removeOverlay(pin.tip);
     delete pinsRef.current[key];
+    setPins((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
     setHovered((current) => (current === key ? null : current));
   };
 
@@ -1196,55 +1242,36 @@ export default function SetupAvalancheAreasLayer({
     });
   }, [map, editor.points, editor.order]);
 
-  // the hovered pin's callout, or a new end's while it is checked, beside the
-  // pin and moving with it
-  const tipKey = (() => {
-    if (closing) { return null; }
-    if (endPending) { return 'end'; }
-    return !dragging && editor.points[hovered] ? hovered : null;
-  })();
-  useEffect(() => {
-    if (!map || !callout || !tipKey) { return; }
-    const pin = helpersRef.current.getPin(tipKey);
-    if (!pin) { return; }
+  // every pin's card while the area is edited, and a new end's spinner card
+  // while it is checked; the one hovered or linked to its side panel card on top
+  const tips = closing ? [] : Object.entries(pins).map(([key, pin]) => {
+    const raised = key === hovered || key === editor.linked;
+    if (key === 'end' && endPending) {
+      return <PinTip key={key} map={map} pin={pin} raised={raised} loading />;
+    }
+    if (!editor.points[key]) { return null; }
 
-    const geometry = pin.getGeometry();
-    const place = () => placeCallout(map, callout, geometry.getCoordinates());
-    // back after the page hides it on zoom, pan or right-click
-    const restore = () => { if (!callout.getPosition()) { place(); } };
-    place();
-    geometry.on('change', place);
-    map.on(['pointermove', 'moveend'], restore);
-    return () => {
-      geometry.un('change', place);
-      map.un(['pointermove', 'moveend'], restore);
-      callout.setPosition(undefined);
-    };
-  }, [map, callout, tipKey]);
-
-  const tip = (() => {
-    if (!callout || !tipKey) { return null; }
-    if (endPending) { return <MapCallout overlay={callout} loading passive />; }
-
-    const { key, name, description, location } = editor.points[tipKey];
+    const { name, description, location } = editor.points[key];
     const number = editor.order.filter(isMidpoint).indexOf(key) + 1;
     const lines = description.trim() ? [description.trim()] : getReferences(location).map((ref) => ref.phrase);
     const loading = !!editor.lookups[key] || (location.pending instanceof Set && location.pending.size > 0);
 
     return (
-      <MapCallout
-        overlay={callout}
+      <PinTip
+        key={key}
+        map={map}
+        pin={pin}
+        raised={raised}
         marker={<PointMarker pointKey={key} number={number} />}
         title={name.trim() || pointTitle(key, number)}
         subtitle={getRoadName(location)}
         lines={lines}
-        loading={loading}
-        passive />
+        loading={loading} />
     );
-  })();
+  });
 
   return <>
-    {tip}
+    {tips}
 
     <ConfirmDialog
       open={!!deleting}
