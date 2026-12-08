@@ -701,6 +701,8 @@ export default function SetupAvalancheAreasLayer({
 
       let line = editorRef.current.route;
       if (other) {
+        // its road isn't settled until it is routed
+        dispatchRef.current({ type: 'update lookup', key, value: true });
         const otherCoords = editorRef.current.points[otherKey].location.coords;
         line = key === 'start'
           ? await route(found.location.coords, otherCoords)
@@ -738,7 +740,10 @@ export default function SetupAvalancheAreasLayer({
 
     } finally {
       // a later drag of this pin releases the other end itself
-      if (other && isCurrent(key, token)) { setDraggable(other, true); }
+      if (other && isCurrent(key, token)) {
+        dispatchRef.current({ type: 'update lookup', key, value: false });
+        setDraggable(other, true);
+      }
     }
   };
 
@@ -1224,9 +1229,7 @@ export default function SetupAvalancheAreasLayer({
     const { key, name, description, location } = editor.points[tipKey];
     const number = editor.order.filter(isMidpoint).indexOf(key) + 1;
     const lines = description.trim() ? [description.trim()] : getReferences(location).map((ref) => ref.phrase);
-    const loading = !!editor.lookups[key] || (
-      !description.trim() && location.pending instanceof Set && location.pending.size > 0
-    );
+    const loading = !!editor.lookups[key] || (location.pending instanceof Set && location.pending.size > 0);
 
     return (
       <MapCallout
