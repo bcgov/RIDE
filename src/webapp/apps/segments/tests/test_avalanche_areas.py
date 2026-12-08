@@ -63,13 +63,13 @@ class AvalancheAreaTestCase(TestCase):
         self.end = (x + 0.01, y)
         self.segment = self.add_segment((x - 0.005, y), (x + 0.015, y))
 
-    def add_segment(self, west, east):
+    def add_segment(self, west, east, road=ROAD, segment_id='avalanche-test'):
         ''' A Ministry segment on the road, which areas must be near '''
-        route = Route.objects.filter(name=ROAD).first() or Route.objects.create(
-            id=(Route.objects.order_by('-id').values_list('id', flat=True).first() or 0) + 1, name=ROAD,
+        route = Route.objects.filter(name=road).first() or Route.objects.create(
+            id=(Route.objects.order_by('-id').values_list('id', flat=True).first() or 0) + 1, name=road,
         )
         segment = Segment(
-            id='avalanche-test', route=route, name=ROAD, description='', sorting_order=0,
+            id=segment_id, route=route, name=road, description='', sorting_order=0,
             primary_mp=0, primary_point=Point(west), secondary_mp=1, secondary_point=Point(east),
             geometry=LineString(west, east), user=self.superuser,
         )
@@ -88,6 +88,14 @@ class AvalancheAreaTestCase(TestCase):
         }
         data.update(overrides)
         return data
+
+    def beyond_end(self):
+        ''' Points and line from the end point on along the road, about 370m '''
+        x, y = self.end
+        return {
+            'points': [point('start', 'Start', self.end), point('end', 'End', (x + 0.005, y))],
+            'geometry': {'type': 'LineString', 'coordinates': [self.end, (x + 0.005, y)]},
+        }
 
     def create_area(self, **overrides):
         self.client.force_login(self.superuser)
@@ -178,7 +186,7 @@ class TestCreate(AvalancheAreaTestCase):
 
     def test_ids_increment(self):
         first = self.create_area()
-        second = self.create_area(name='Second')
+        second = self.create_area(name='Second', **self.beyond_end())
         assert int(second['id']) == int(first['id']) + 1
 
     def assert_invalid(self, **overrides):
@@ -360,6 +368,61 @@ class TestCreate(AvalancheAreaTestCase):
             return segment, start, at(450), at(700), list(geometry.coords)
 
         raise AssertionError('no fixture segment in a service area')
+
+
+class TestOverlap(AvalancheAreaTestCase):
+    def setUp(self):
+        super().setUp()
+        self.area = self.create_area()
+
+    def assert_overlaps(self, response):
+        assert response.status_code == 400, response.content
+        assert response.json() == {'geometry': ['An avalanche area already exists at this location']}
+
+    def post(self, **overrides):
+        return self.client.post(URL, self.payload(name='Second', **overrides), content_type='application/json')
+
+    def test_same_stretch_refused(self):
+        self.assert_overlaps(self.post())
+
+    def test_partial_overlap_refused(self):
+        x, y = self.end
+        later = (x + 0.005, y)
+        self.assert_overlaps(self.post(
+            points=[point('start', 'Start', self.mid), point('end', 'End', later)],
+            geometry={'type': 'LineString', 'coordinates': [self.mid, later]},
+        ))
+
+    def test_touching_ends_allowed(self):
+        self.create_area(name='Second', **self.beyond_end())
+
+    def test_crossing_road_allowed(self):
+        x, y = self.mid
+        south, north = (x, y - 0.002), (x, y + 0.002)  # about 450m, crossing at the midpoint
+        self.add_segment((x, y - 0.004), (x, y + 0.004), road='Highway 14', segment_id='avalanche-crossing')
+
+        self.create_area(
+            name='Second',
+            points=[point('start', 'Start', south, road='Highway 14'), point('end', 'End', north, road='Highway 14')],
+            geometry={'type': 'LineString', 'coordinates': [south, north]},
+        )
+
+    def test_update_in_place_allowed(self):
+        response = self.client.patch(
+            f'{URL}/{self.area["id"]}', self.payload(name='Renamed'), content_type='application/json',
+        )
+        assert response.status_code == 200, response.content
+
+    def test_update_onto_another_refused(self):
+        other = self.create_area(name='Second', **self.beyond_end())
+
+        response = self.client.patch(f'{URL}/{other["id"]}', self.payload(), content_type='application/json')
+        self.assert_overlaps(response)
+        assert self.listed()[other['id']]['version'] == 0
+
+    def test_deleted_area_does_not_block(self):
+        assert self.client.delete(f'{URL}/{self.area["id"]}').status_code == 204
+        self.create_area(name='Second')
 
 
 class TestActiveEvents(AvalancheAreaTestCase):

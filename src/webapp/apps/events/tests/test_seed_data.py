@@ -126,7 +126,8 @@ class TestAvalancheAreas(TestCase):
     def assert_valid(self, areas, creator):
         for area in areas:
             data = {'name': area.name, 'points': area.points, 'geometry': json.loads(area.geometry.json)}
-            serializer = AvalancheAreaSerializer(data=data)
+            # as an edit, so it isn't refused for overlapping itself
+            serializer = AvalancheAreaSerializer(area, data=data)
             self.assertTrue(serializer.is_valid(), serializer.errors)
             self.assertEqual(area.user, creator)
             self.assertTrue(area.user.is_approver)
