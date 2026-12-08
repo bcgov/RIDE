@@ -1,5 +1,5 @@
 // React
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 // Navigation
 import { NavLink, Outlet, useSearchParams } from 'react-router';
@@ -11,7 +11,7 @@ import { faBug } from '@fortawesome/pro-solid-svg-icons';
 import { AlertContext, AuthContext, DebuggingContext } from './contexts';
 import { API_HOST, ENVIRONMENT, SHOW_DEBUG_CONTROL } from './env.js';
 import AdminNavigation from "./components/shared/AdminNavigation";
-import Alert from "./components/shared/Alert";
+import Alert, { getAlertDuration } from "./components/shared/Alert";
 import UserNavigation from "./components/shared/UserNavigation";
 
 import Logo from './shared/icons/Logo.jsx';
@@ -41,12 +41,9 @@ export default function Layout() {
   // Routing
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Refs
-  const isInitialAlertMount = useRef(true);
-  const timeout = useRef();
-
   // States
   const [alertContext, setAlertContext] = useState();
+  const [hint, setHint] = useState(null);
   const [authContext, setAuthContext] = useState(getInitialAuthContext());
   const [debuggingIsOn, setDebuggingIsOn] = useState(getInitialDebuggingContext());
 
@@ -55,23 +52,14 @@ export default function Layout() {
 
   // Effects
   useEffect(() => {
-    if (isInitialAlertMount.current) {
-      isInitialAlertMount.current = false;
-      return;
-    }
+    if (!alertContext) { return; }
 
-    if (alertContext) {
-      // Clear existing close alert timers
-      if (timeout.current) {
-        clearTimeout(timeout.current);
-      }
+    // Close the alert after its own time; a newer alert restarts the clock
+    const timeout = setTimeout(() => {
+      setAlertContext(null);
+    }, getAlertDuration(alertContext));
 
-      // Set new close alert timer to reference
-      timeout.current = setTimeout(() => {
-        setAlertContext(null);
-      }, 10000);
-    }
-
+    return () => clearTimeout(timeout);
   }, [alertContext]);
 
   useEffect(() => {
@@ -177,7 +165,7 @@ export default function Layout() {
       <main>
         <DebuggingContext value={debuggingIsOn}>
           <AuthContext.Provider value={{authContext, setAuthContext}}>
-            <AlertContext value={{alertContext, setAlertContext}}>
+            <AlertContext value={{alertContext, setAlertContext, hint, setHint}}>
               <Outlet />
 
               <Alert />
