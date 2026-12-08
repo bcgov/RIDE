@@ -26,7 +26,7 @@ NAME_MESSAGE = 'Enter a name for the avalanche area'
 POINT_NAME_MESSAGE = 'Enter a name for this point'
 NO_ROAD_MESSAGE = 'Avalanche area points must be on a road'
 SAME_ROAD_MESSAGE = 'Both start and end pin must be on the same road'
-LINE_MESSAGE = 'The avalanche area must be a line.'
+LINE_MESSAGE = 'The avalanche area must be a line'
 MIN_LENGTH_MESSAGE = 'Place the end point at least 300m from the start point'
 LINE_ENDS_MESSAGE = 'The area line must run from the start point to the end point'
 
@@ -179,17 +179,17 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
 
     def validate_points(self, points):
         if not isinstance(points, list) or len(points) < 2:
-            raise serializers.ValidationError('An avalanche area needs a start and an end point.')
+            raise serializers.ValidationError('An avalanche area needs a start and an end point')
 
         ids = set()
         road = None
         for point in points:
             if not isinstance(point, dict):
-                raise serializers.ValidationError('Each point must be an object.')
+                raise serializers.ValidationError('Each point must be an object')
 
             point_id = point.get('id')
             if not point_id or point_id in ids:
-                raise serializers.ValidationError('Each point needs a unique id.')
+                raise serializers.ValidationError('Each point needs a unique id')
             ids.add(point_id)
 
             point_name = point.get('name')
@@ -197,26 +197,26 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(POINT_NAME_MESSAGE)
             if len(point_name) > POINT_NAME_MAX_LENGTH:
                 raise serializers.ValidationError(
-                    f'Each point name must be {POINT_NAME_MAX_LENGTH} characters or fewer.'
+                    f'Each point name must be {POINT_NAME_MAX_LENGTH} characters or fewer'
                 )
 
             description = point.get('description')
             if description is not None and not isinstance(description, str):
-                raise serializers.ValidationError('Each point description must be text.')
+                raise serializers.ValidationError('Each point description must be text')
             if description and len(description) > POINT_DESCRIPTION_MAX_LENGTH:
                 raise serializers.ValidationError(
-                    f'Each point description must be {POINT_DESCRIPTION_MAX_LENGTH} characters or fewer.'
+                    f'Each point description must be {POINT_DESCRIPTION_MAX_LENGTH} characters or fewer'
                 )
 
             location = point.get('location')
             if not isinstance(location, dict):
-                raise serializers.ValidationError('Each point needs a location.')
+                raise serializers.ValidationError('Each point needs a location')
 
             coords = location.get('coords')
             if not isinstance(coords, (list, tuple)) or len(coords) != 2 or not all(
                 isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) for c in coords
             ) or not (-180 <= coords[0] <= 180 and -90 <= coords[1] <= 90):
-                raise serializers.ValidationError('Each point needs a location.')
+                raise serializers.ValidationError('Each point needs a location')
 
             name = location.get('name')
             if not name or name in ('error', 'pending'):
@@ -242,14 +242,14 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if 'points' not in attrs and 'geometry' not in attrs:
             if self.instance is None:
-                raise serializers.ValidationError({'points': 'An avalanche area needs a start and an end point.'})
+                raise serializers.ValidationError({'points': 'An avalanche area needs a start and an end point'})
             return attrs
 
         # either may be sent alone on update; the other is the saved one
         points = attrs.get('points', getattr(self.instance, 'points', None))
         geometry = attrs.get('geometry', getattr(self.instance, 'geometry', None))
         if not points:
-            raise serializers.ValidationError({'points': 'An avalanche area needs a start and an end point.'})
+            raise serializers.ValidationError({'points': 'An avalanche area needs a start and an end point'})
         self.validate_line(points, geometry)
 
         if 'points' not in attrs:
@@ -260,7 +260,7 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
         point = Point(lng, lat, srid=4326)
         area = ServiceArea.objects.filter(parent__isnull=False, geometry__contains=point).first()
         if area is None:
-            raise serializers.ValidationError({'points': 'The start point must be in a service area.'})
+            raise serializers.ValidationError({'points': 'The start point must be in a service area'})
 
         attrs['area'] = area
         # the nearest segment's route, preferring the one named by the road

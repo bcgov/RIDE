@@ -949,7 +949,7 @@ export default function SetupAvalancheAreasLayer({
         setAlertContext({ message: DELETED_MESSAGE });
       } else {
         console.error(error);
-        setAlertContext({ message: 'Avalanche area delete unsuccessful.' });
+        setAlertContext({ message: 'Avalanche area delete unsuccessful' });
       }
     });
   };
