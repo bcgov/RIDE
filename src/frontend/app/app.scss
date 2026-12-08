@@ -105,3 +105,10 @@ body {
   }
 }
 
+// Close motion for elements closed by a class; run it over 120ms ease-in.
+// Headless UI waits only for CSS transitions on leave: use flyout-closed there
+@keyframes flyout-out {
+  to {
+    @include flyout-closed;
+  }
+}
