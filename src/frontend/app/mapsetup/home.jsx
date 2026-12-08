@@ -575,7 +575,7 @@ export default function Home() {
       } else {
         console.error(error);
         setAlertContext({
-          message: firstErrorMessage(error.payload?.data) || 'Avalanche area save unsuccessful.',
+          message: firstErrorMessage(error.payload?.data) || 'Avalanche area save unsuccessful',
         });
       }
 

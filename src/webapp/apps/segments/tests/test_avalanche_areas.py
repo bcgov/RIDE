@@ -175,10 +175,12 @@ class TestCreate(AvalancheAreaTestCase):
         assert response.json() == {'name': ['Enter a name for the avalanche area']}
 
     def test_two_points_required(self):
-        self.assert_invalid(points=[point('start', 'Start', self.start)])
+        response = self.assert_invalid(points=[point('start', 'Start', self.start)])
+        assert response.json() == {'points': ['An avalanche area needs a start and an end point']}
 
     def test_point_ids_unique(self):
-        self.assert_invalid(points=[point('a', 'Start', self.start), point('a', 'End', self.end)])
+        response = self.assert_invalid(points=[point('a', 'Start', self.start), point('a', 'End', self.end)])
+        assert response.json() == {'points': ['Each point needs a unique id']}
 
     def test_point_names_required(self):
         response = self.assert_invalid(points=[point('start', 'Start', self.start), point('end', '', self.end)])
@@ -191,7 +193,7 @@ class TestCreate(AvalancheAreaTestCase):
         self.create_area(points=[point('start', 'S' * 90, self.start), point('end', 'End', self.end)])
 
         response = self.assert_invalid(points=[point('start', 'S' * 91, self.start), point('end', 'End', self.end)])
-        assert response.json() == {'points': ['Each point name must be 90 characters or fewer.']}
+        assert response.json() == {'points': ['Each point name must be 90 characters or fewer']}
 
     def test_point_description_length(self):
         end = point('end', 'End', self.end)
@@ -201,12 +203,12 @@ class TestCreate(AvalancheAreaTestCase):
         response = self.assert_invalid(
             points=[point('start', 'Start', self.start, description='D' * 201), point('end', 'End', self.end)],
         )
-        assert response.json() == {'points': ['Each point description must be 200 characters or fewer.']}
+        assert response.json() == {'points': ['Each point description must be 200 characters or fewer']}
 
         response = self.assert_invalid(
             points=[point('start', 'Start', self.start, description=['D']), point('end', 'End', self.end)],
         )
-        assert response.json() == {'points': ['Each point description must be text.']}
+        assert response.json() == {'points': ['Each point description must be text']}
 
     def test_points_on_same_road(self):
         response = self.assert_invalid(points=[
@@ -216,13 +218,14 @@ class TestCreate(AvalancheAreaTestCase):
         assert response.json() == {'points': ['Both start and end pin must be on the same road']}
 
     def test_start_in_service_area(self):
-        self.assert_invalid(
+        response = self.assert_invalid(
             points=[
                 point('start', 'Start', (-140.0, 40.0)),
                 point('end', 'End', (-140.1, 40.0)),
             ],
             geometry={'type': 'LineString', 'coordinates': [(-140.0, 40.0), (-140.1, 40.0)]},
         )
+        assert response.json() == {'points': ['The start point must be in a service area']}
 
     def test_geometry_is_line(self):
         for geometry in (
@@ -232,13 +235,16 @@ class TestCreate(AvalancheAreaTestCase):
             response = self.assert_invalid(geometry=geometry)
             assert 'geometry' in response.json()
 
+        response = self.assert_invalid(geometry={'type': 'Point', 'coordinates': self.start})
+        assert response.json() == {'geometry': ['The avalanche area must be a line']}
+
     def test_coordinates_are_numbers(self):
         x, y = self.end
         self.assert_invalid(points=[point('start', 'Start', self.start), point('end', 'End', (str(x), str(y)))])
 
     def test_coordinates_are_lng_lat(self):
         response = self.assert_invalid(points=[point('start', 'Start', self.start), point('end', 'End', (500, 500))])
-        assert response.json() == {'points': ['Each point needs a location.']}
+        assert response.json() == {'points': ['Each point needs a location']}
 
     def test_at_least_300m_long(self):
         x, y = self.start
