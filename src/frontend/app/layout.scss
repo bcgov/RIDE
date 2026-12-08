@@ -1,13 +1,14 @@
 @use "./styles/variables.scss" as *;
 
 .debug-toggle {
-  margin-right: 1rem;
-
-
   button {
     color: $Grey50;
+    cursor: pointer;
+    opacity: 0.5;
+
     &.debugging {
       color: $Grey110;
+      opacity: 1;
     }
   }
 }
