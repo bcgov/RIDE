@@ -365,7 +365,7 @@ export default function Home() {
 
   // each list narrowed by the other choice; the current choice stays listed
   const displayedAreas = selectedRoute === 'All roads' ? serviceAreas : serviceAreas.filter(
-    sa => sa.id === selectedArea.id || (sa.routes && sa.routes.includes(selectedRoute.id))
+    sa => sa.id === selectedArea.id || sa.routes?.includes(selectedRoute.id)
   );
 
   const displayedRoutes = !areaIds ? routes : routes.filter(r => r.id === selectedRoute.id || serviceAreas.some(
