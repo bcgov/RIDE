@@ -2,6 +2,10 @@ crunchy:
   standby:
     enabled: true
     repoName: repo2 # Always use the S3 repo for standby bootstrapping
+  proxy:
+    enabled: false
+    transportClaim: 
+      enabled: false # Always false for GoldDR because you only create this in Gold
 
 # Temporary till operator fix. See DBC22-3706
 pgbackrestLogCleanup:

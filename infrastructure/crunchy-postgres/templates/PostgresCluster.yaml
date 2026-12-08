@@ -147,10 +147,10 @@ spec:
       databases:
         - postgres
         - {{ .Values.global.config.dbName }}
-    - name: {{ .Values.global.config.dbName }}proxy # this user lets dev connect to postgres via pgbouncer from local system
+    - name: {{ .Values.global.config.dbName }}proxy # this user lets an account connect to postgres via pgbouncer
       databases:
         - {{ .Values.global.config.dbName }}
-        - postgres
+      options: "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE"
     {{- if .Values.crunchy.pgBackRest.enabled }}
   backups:
     pgbackrest:
@@ -273,6 +273,8 @@ spec:
           memory: {{ .Values.crunchy.proxy.pgBouncer.requests.memory }}
         limits:
           memory: {{ .Values.crunchy.proxy.pgBouncer.limits.memory }}
+      service:
+        type: NodePort
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:

@@ -140,7 +140,7 @@ crunchy:
 
   # pgBouncer values:
   proxy:
-    enabled: false
+    enabled: true
     pgBouncer:
       image: # it's not necessary to specify an image as the images specified in the Crunchy Postgres Operator will be pulled by default
       replicas: 1
@@ -150,6 +150,10 @@ crunchy:
       limits:
         memory: 64Mi
       maxConnections: 75 # make sure less than postgres max connections. Postgres max connections is 100
+    # This is used to create a transport claim so other services can connect to the DB going through the proxy
+    transportClaim: 
+      enabled: true # If true it creates a transportClaim and a network policy to allow traffic from the transport server to the pgbouncer service. 
+      # To get the connection info such as IP and Port run `oc get ts` in your terminal
 
   # pgMonitor values:
   pgmonitor:
