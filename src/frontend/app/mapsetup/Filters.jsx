@@ -11,7 +11,7 @@ import { Transition } from '@headlessui/react';
 import './Filters.scss';
 
 // OpenLayers pans and zooms on these keys from any element inside the map
-const MAP_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-'];
+const MAP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-']);
 
 // collapsed section keys last until the page reloads
 const collapsedSections = new Set();
@@ -62,7 +62,7 @@ export default function Filters({ ref, sections }) {
   useEffect(() => {
     const stop = (e) => {
       if (
-        MAP_KEYS.includes(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        MAP_KEYS.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey &&
         (buttonRef.current?.contains(e.target) || panelRef.current?.contains(e.target))
       ) {
         e.stopPropagation();

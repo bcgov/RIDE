@@ -7,7 +7,7 @@ import { DebuggingContext, MapContext } from '../contexts';
 import './ContextMenu.scss';
 
 // OpenLayers pans and zooms on these keys from any element inside the map
-const MAP_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-'];
+const MAP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-']);
 
 // options: [{ label, action, icon, disabled, debugging }]
 export default function ContextMenu({ ref, options, setContextMenu, closeOnLeave = true }) {
@@ -24,7 +24,12 @@ export default function ContextMenu({ ref, options, setContextMenu, closeOnLeave
 
   // callers push a new empty list on every map click; only a menu that was
   // open has something to close
-  const state = open ? 'open' : (rows.length > 0 ? 'closing' : '');
+  let state = '';
+  if (open) {
+    state = 'open';
+  } else if (rows.length > 0) {
+    state = 'closing';
+  }
 
   const placedRef = useRef(); // where the menu last opened
 
@@ -63,7 +68,7 @@ export default function ContextMenu({ ref, options, setContextMenu, closeOnLeave
         e.preventDefault(); // marks the press as used
         close();
       } else if (
-        MAP_KEYS.includes(e.key) && ref.current?.contains(e.target) &&
+        MAP_KEYS.has(e.key) && ref.current?.contains(e.target) &&
         !e.ctrlKey && !e.metaKey && !e.altKey // browser shortcuts pass
       ) {
         e.preventDefault(); // no keypress either, which OpenLayers also zooms on
