@@ -29,7 +29,7 @@ import { getIconAndStroke } from '../../../events/icons/index.js';
 import { get, getPendingNextUpdate, patch } from '../../../shared/helpers.js';
 import { applyPinLocationUpdate, canSetStartAtCoordinate } from './Pins';
 
-import { refreshEvents } from '../../../slices/events.js';
+import { parseEventTimes, refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
 
 
@@ -42,7 +42,8 @@ async function getITN(coordinate) {
 
 
 export function addEvent(event, map, dispatch, visibleLayers) {
-  event = structuredClone(event);
+  // events saved from the form are the API response, with times as strings
+  event = parseEventTimes(structuredClone(event));
   const source = map.get('events').getSource();
   const eventOnMap = source.get(event.id);
 
@@ -461,6 +462,7 @@ export default function EventsLayer({ event, dispatch }) {
                     { timing: { nextUpdate: pending.toISOString() } },
 
                   ).then((updatedEvent) => {
+                    updatedEvent = parseEventTimes(updatedEvent);
                     feature.set('raw', updatedEvent);
                     dispatch({ type: 'reset form', value: updatedEvent, showPreview: true, showForm: false });
 
@@ -493,6 +495,7 @@ export default function EventsLayer({ event, dispatch }) {
                 { status: 'Active' },
 
               ).then((updatedEvent) => {
+                updatedEvent = parseEventTimes(updatedEvent);
                 feature.set('raw', updatedEvent);
                 dispatch({ type: 'reset form', value: updatedEvent, showPreview: true, showForm: false });
 
@@ -601,6 +604,7 @@ export default function EventsLayer({ event, dispatch }) {
       { status: 'Inactive' },
 
     ).then((updatedEvent) => {
+      updatedEvent = parseEventTimes(updatedEvent);
       map.get('events').getSource().get(id).set('raw', updatedEvent);
       dispatch({ type: 'reset form', value: updatedEvent, showPreview: true, showForm: false });
       setAlertContext({
