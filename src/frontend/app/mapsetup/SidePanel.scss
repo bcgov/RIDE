@@ -1,0 +1,247 @@
+@use "../styles/variables.scss" as *;
+
+// Opens by growing from the left and closes faster; the content keeps its
+// width, so it slides rather than squeezes
+.mapsetup-panel {
+  flex: 0 0 392px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: $Grey10;
+  color: $Type-Primary;
+  font-size: 14px;
+  line-height: 1.43;
+  transition: flex-basis 240ms $Anim-enter;
+
+  > * {
+    min-width: 392px;
+  }
+
+  &[data-closed] {
+    flex-basis: 0;
+  }
+
+  &[data-leave] {
+    transition-duration: 120ms;
+    transition-timing-function: ease-in;
+  }
+
+  @include reduced-motion {
+    transition: none;
+  }
+
+  &-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: 60px;
+    padding: 0 16px;
+    background: $White;
+    border-bottom: 1px solid $Divider;
+
+    h2 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: inherit;
+    }
+  }
+
+  &-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 12px;
+  }
+
+  &-foot {
+    flex: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 57px;
+    padding: 0 12px;
+    background: $White;
+    border-top: 1px solid $Divider;
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.43;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: 2px;
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+      }
+    }
+
+    .primary {
+      background: $BC-Blue;
+      color: $White;
+
+      &:hover:not(:disabled) {
+        background: $BtnHover-Primary;
+      }
+    }
+
+    .plain {
+      background: none;
+      color: $Type-Primary;
+    }
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    background: $White;
+    border: 1px solid $Divider;
+    border-radius: 6px;
+
+    h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.43;
+      color: inherit;
+    }
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 8px;
+    margin: 0;
+
+    dd {
+      margin: 4px 0 0;
+    }
+  }
+
+  .facts dt, .field-label, .field .ride-textinput-label {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3333;
+    letter-spacing: .01em;
+    color: $Type-Secondary;
+  }
+
+  .field, .field .ride-textinput-container {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .field {
+    .ride-textinput-input, .ride-dropdown-button {
+      width: 100%;
+      min-width: 0;
+      height: 32px;
+      padding: 6px 8px;
+      background: $White;
+      border: 1px solid $Divider;
+      border-radius: 4px;
+      font-size: 14px;
+      color: $Type-Primary;
+    }
+
+    // longhand, so the shared invalid outline still wins
+    .ride-textinput-input:hover:not([data-invalid]), .ride-dropdown-button:hover {
+      border-color: $Input-border;
+    }
+
+    .ride-dropdown-button {
+      outline: none;
+    }
+
+    // keyboard focus on the dropdown from Headless UI, as on the Admin button
+    .ride-textinput-input:focus-visible, .ride-dropdown-button[data-focus] {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    .ride-textinput-input::placeholder {
+      color: $Type-Disabled;
+    }
+
+    // 4px under the input
+    .ride-textinput-message, .field-error {
+      margin: -4px 0 0;
+    }
+
+    .ride-dropdown {
+      .ride-dropdown-label { display: none; }
+
+      .ride-dropdown-button:hover {
+        background: $White;
+      }
+
+      .selected-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .ride-dropdown-menu {
+        top: 100%;
+        left: 0;
+        right: 0;
+        width: auto;
+        margin-top: 4px;
+      }
+    }
+
+    // stands in for a dropdown while its items load
+    .loading-select {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 32px;
+      padding: 6px 8px;
+      background: $White;
+      border: 1px solid $Divider;
+      border-radius: 4px;
+      color: $Grey70;
+
+      .spinner-container { width: auto; height: auto; }
+      .spinner-icon { width: 20px; height: 20px; }
+    }
+
+    &.invalid .ride-dropdown-button, &.invalid .loading-select {
+      border-color: $Error;
+    }
+  }
+
+  // under a field that is not a text input, as the text input's own error
+  .field-error {
+    font-size: 12px;
+    line-height: 1.3333;
+    color: $Red-dark;
+  }
+}

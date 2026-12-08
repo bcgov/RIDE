@@ -16,6 +16,7 @@ import { createChainUp, getChainUpRoute, updateChainUp } from '../shared/data/ch
 import RIDEDropdown from '../components/shared/dropdown';
 import RIDETextInput from '../components/shared/textinput';
 import Spinner from '../components/shared/spinner';
+import SidePanel from './SidePanel';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 import { selectDistrictById } from '../slices/districts';
 
@@ -68,6 +69,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
   const [ snap, setSnap ] = useState(creating ? 'Manually specified' : 'Current location');
   const [ saving, setSaving ] = useState(false);
   const [ submitted, setSubmitted ] = useState(false); // show errors after first save attempt
+  const [ closing, setClosing ] = useState(null); // { result }, held while the panel leaves
 
   // service area follows the pin; district is its parent
   const [ areaId, setAreaId ] = useState(chainup?.area);
@@ -153,10 +155,18 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     .filter((c) => SNAP_SOURCES.has(c.source))
     .map((c) => ({ name: c.phrase, candidate: c }));
 
-  const cancel = () => {
+  // the pin is done at once; the form stays until the panel has left
+  const close = (result) => {
     lookup.current++;
+    tooltip.setPosition(undefined);
+    feature.set('canDrag', false);
+    delete feature.dragEnd;
+    setClosing({ result });
+  };
+
+  const cancel = () => {
     feature.getGeometry().setCoordinates(originalCoords.current);
-    onClose(null);
+    close(null);
   };
 
   const errors = {};
@@ -185,7 +195,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
 
     request.then((saved) => {
       setAlertContext({ message: `Chain-up successfully ${creating ? 'created' : 'updated'}`, type: 'success' });
-      onClose(saved);
+      close(saved);
     }).catch((err) => {
       setAlertContext({ message: err.message || `Could not ${creating ? 'create' : 'update'} chain-up` });
       setSaving(false);
@@ -208,83 +218,92 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
 
   if (!showPanel) { return tooltipContent; }
 
+  const footer = <>
+    <button
+      type='button'
+      className='primary'
+      disabled={saving || pending.size > 0 || !!closing}
+      onClick={save}>
+      <FontAwesomeIcon icon={faCircleCheck} /> {creating ? 'Create' : 'Update'}
+    </button>
+    <button type='button' className='plain' disabled={saving || !!closing} onClick={cancel}>
+      <FontAwesomeIcon icon={faXmark} /> Cancel
+    </button>
+  </>;
+
   return (
-    <div className='edit-chainup'>
-      <h3 className='header'>{creating ? 'Create' : 'Edit'} chain-up</h3>
+    <>
+      <SidePanel
+        title={`${creating ? 'Create' : 'Edit'} chain-up`}
+        footer={footer}
+        open={!closing}
+        onClosed={() => onClose(closing?.result || null)}>
 
-      <div className='card'>
-        <strong>Details</strong>
+        <section className='card'>
+          <h3>Details</h3>
 
-        <div className='details'>
-          <div>
-            <span className='label'>District</span>
-            <p>{areaLabel(district)}</p>
-          </div>
-          <div>
-            <span className='label'>Service Area</span>
-            <p>{areaLabel(area)}</p>
-          </div>
-          { !creating &&
+          <dl className='facts'>
             <div>
-              <span className='label'>Active chain-up</span>
-              <p>No</p>
+              <dt>District</dt>
+              <dd>{areaLabel(district)}</dd>
             </div>
-          }
-        </div>
+            <div>
+              <dt>Service Area</dt>
+              <dd>{areaLabel(area)}</dd>
+            </div>
+            { !creating &&
+              <div>
+                <dt>Active chain-up</dt>
+                <dd>No</dd>
+              </div>
+            }
+          </dl>
 
-        <div className='field'>
-          <span className='label'>Direction</span>
-          <RIDEDropdown label={''} items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
-        </div>
+          <div className='field'>
+            <span className='field-label'>Direction</span>
+            <RIDEDropdown label={''} items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
+          </div>
 
-        <div className={shown.name ? 'error' : ''}>
-          <RIDETextInput label='Name' extraClasses='field' value={name} handler={setName} maxLength={90} />
-          { shown.name && <span className='error-message'>{shown.name}</span> }
-        </div>
+          <RIDETextInput
+            label='Name'
+            extraClasses='field'
+            value={name}
+            handler={setName}
+            maxLength={90}
+            error={shown.name} />
 
-        <div className={shown.description ? 'error' : ''}>
-          <RIDETextInput label='Detailed location' extraClasses='field' value={description} handler={setDescription} maxLength={255} />
-          { shown.description && <span className='error-message'>{shown.description}</span> }
-        </div>
-      </div>
+          <RIDETextInput
+            label='Detailed location'
+            extraClasses='field'
+            value={description}
+            handler={setDescription}
+            maxLength={255}
+            error={shown.description} />
+        </section>
 
-      <div className='card'>
-        <strong>Location</strong>
+        <section className='card'>
+          <h3>Location</h3>
 
-        <div className={`field ${shown.location ? 'error' : ''}`}>
-          <span className='label'>Snap to</span>
-          { pending.size > 0
-            ? <div className='loading-select'>{snap}<Spinner size='sm' label='' /></div>
-            : <RIDEDropdown
-                label={''}
-                items={snapItems}
-                handler={(item) => {
-                  // drop the distance from the label
-                  setSnap(item.name.replace(/^(At |.+? of )/, ''));
-                  void locate(ll2g(item.candidate.coords));
-                }}
-                value={snap} />
-          }
-        </div>
-
-        { shown.location && <span className='error-message'>{shown.location}</span> }
-
-      </div>
-
-      <div className='actions'>
-        <button
-          type='button'
-          className='update'
-          disabled={saving || pending.size > 0}
-          onClick={save}>
-          <FontAwesomeIcon icon={faCircleCheck} /> {creating ? 'Create' : 'Update'}
-        </button>
-        <button type='button' className='cancel' onClick={cancel}>
-          <FontAwesomeIcon icon={faXmark} /> Cancel
-        </button>
-      </div>
+          <div className={`field ${shown.location ? 'invalid' : ''}`}>
+            <span className='field-label'>Snap to</span>
+            { pending.size > 0
+              ? <div className='loading-select'>{snap}<Spinner size='sm' label='' /></div>
+              : <RIDEDropdown
+                  label={''}
+                  items={snapItems}
+                  handler={(item) => {
+                    // drop the distance from the label
+                    setSnap(item.name.replace(/^(At |.+? of )/, ''));
+                    void locate(ll2g(item.candidate.coords));
+                  }}
+                  value={snap} />
+            }
+            { shown.location && <p className='field-error'>{shown.location}</p> }
+          </div>
+        </section>
+      </SidePanel>
 
       {tooltipContent}
-    </div>
+    </>
   );
 }
