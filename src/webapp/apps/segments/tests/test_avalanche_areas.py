@@ -240,11 +240,49 @@ class TestCreate(AvalancheAreaTestCase):
         assert response.json() == {'points': ['Each point description must be text']}
 
     def test_points_on_same_road(self):
-        response = self.assert_invalid(points=[
+        # judged by Ministry highway, not by the road names
+        area = self.create_area(points=[
             point('start', 'Start', self.start),
+            point('mid1', 'Mid', self.mid, road='Trans-Canada Hwy'),
             point('end', 'End', self.end, road='Highway 14'),
         ])
+        assert area['route'] == self.segment.route_id
+
+    def test_points_on_highways_that_never_share_refused(self):
+        x, y = self.start
+        end = (x + 0.01, y + 0.004)  # about 450m north of the road
+        self.add_segment((x + 0.005, y + 0.004), (x + 0.02, y + 0.004), road='Highway 14', segment_id='avalanche-14')
+
+        response = self.assert_invalid(
+            points=[point('start', 'Start', self.start), point('end', 'End', end, road='Highway 14')],
+            geometry={'type': 'LineString', 'coordinates': [self.start, (x + 0.01, y), end]},
+        )
         assert response.json() == {'points': ['Both start and end pin must be on the same road']}
+
+    def test_shared_stretch_takes_the_highway_at_both_ends(self):
+        # Highway 95 shares the road from the start, then turns north before the end
+        x, y = self.start
+        self.add_segment((x - 0.005, y), (x + 0.003, y), road='Highway 95', segment_id='avalanche-95')
+        self.add_segment((x + 0.003, y), (x + 0.003, y + 0.01), road='Highway 95', segment_id='avalanche-95-north')
+
+        area = self.create_area(points=[
+            point('start', 'Start', self.start, road='Highway 95'),
+            point('end', 'End', self.end),
+        ])
+        assert area['route'] == self.segment.route_id
+        assert AvalancheArea.current.get(id=area['id']).route_id == self.segment.route_id
+
+    def test_shared_stretch_prefers_the_start_road(self):
+        x, y = self.start
+        shared = self.add_segment((x - 0.005, y), (x + 0.015, y), road='Highway 95', segment_id='avalanche-95')
+
+        for road, route_id in (('Highway 95', shared.route_id), ('Highway 1', self.segment.route_id)):
+            area = self.create_area(points=[
+                point('start', 'Start', self.start, road=road),
+                point('end', 'End', self.end, road=road),
+            ])
+            assert area['route'] == route_id
+            self.client.delete(f'{URL}/{area["id"]}')
 
     def test_start_in_service_area(self):
         response = self.assert_invalid(
@@ -370,6 +408,37 @@ class TestCreate(AvalancheAreaTestCase):
         raise AssertionError('no fixture segment in a service area')
 
 
+class TestRoutes(AvalancheAreaTestCase):
+    ''' Ministry routes near a point, for matching start and end in the editor '''
+
+    def get(self, coords):
+        x, y = coords
+        return self.client.get(f'{URL}/routes', {'lat': y, 'lng': x})
+
+    def test_routes_near_point(self):
+        x, y = self.start
+        shared = self.add_segment((x - 0.005, y), (x + 0.015, y), road='Highway 95', segment_id='avalanche-95')
+        self.client.force_login(self.approver)
+
+        response = self.get(self.start)
+        assert response.status_code == 200, response.content
+        assert {route['id'] for route in response.json()} == {self.segment.route_id, shared.route_id}
+
+    def test_nothing_near(self):
+        x, y = self.start
+        self.client.force_login(self.approver)
+
+        response = self.get((x, y + 0.01))  # about 1km off the road
+        assert response.status_code == 400
+        assert response.json() == {'detail': 'Current location is not a valid Ministry road for avalanche areas'}
+
+        assert self.client.get(f'{URL}/routes').status_code == 400
+
+    def test_approvers_only(self):
+        self.client.force_login(self.user)
+        assert self.get(self.start).status_code == 403
+
+
 class TestOverlap(AvalancheAreaTestCase):
     def setUp(self):
         super().setUp()
@@ -457,6 +526,17 @@ class TestActiveEvents(AvalancheAreaTestCase):
         x, y = self.end
         self.create_event('RIDE-1', coords=((x + 0.1, y), (x + 0.2, y)))
         assert self.has_active_events() is False
+
+    def test_event_on_end_road(self):
+        # the end on a stretch named for another highway sharing the road
+        response = self.client.patch(f'{URL}/{self.area["id"]}', self.payload(points=[
+            point('start', 'Start', self.start),
+            point('end', 'End', self.end, road='Highway 95'),
+        ]), content_type='application/json')
+        assert response.status_code == 200, response.content
+
+        self.create_event('RIDE-1', road='Hwy 95')
+        assert self.has_active_events() is True
 
 
 class TestUpdateAndDelete(AvalancheAreaTestCase):

@@ -14,8 +14,9 @@ from rest_framework.viewsets import ModelViewSet
 from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.organizations.models import ServiceArea
-from apps.segments.models import AvalancheArea, Segment, Route, ChainUp, nearest_segment
+from apps.segments.models import AvalancheArea, Segment, Route, ChainUp, nearby_routes, nearest_segment
 from apps.segments.serializers import (
+    NOT_MINISTRY_MESSAGE,
     AvalancheAreaSerializer,
     ChainUpSerializer,
     RouteSerializer,
@@ -195,6 +196,21 @@ class AvalancheAreaAPIView(ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+    @action(detail=False, methods=['get'])
+    def routes(self, request):
+        ''' Ministry routes near lat/lng, nearest first, so the editor can match start and end. '''
+        try:
+            point = Point(float(request.query_params['lng']), float(request.query_params['lat']), srid=4326)
+
+        except (KeyError, ValueError):
+            raise ValidationError({'detail': 'lat and lng are required'})
+
+        routes = nearby_routes(point)
+        if not routes:
+            raise ValidationError({'detail': NOT_MINISTRY_MESSAGE})
+
+        return Response(RouteSerializer(routes, many=True).data)
 
     def update(self, request, *args, **kwargs):
         if has_active_events(self.get_object()):

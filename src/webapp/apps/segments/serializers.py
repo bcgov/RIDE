@@ -12,7 +12,7 @@ from rest_framework import serializers
 from apps.events.models import Event
 from apps.shared.serializers import UserSerializer
 from apps.organizations.models import ServiceArea
-from apps.segments.models import AvalancheArea, Segment, Route, ChainUp, nearest_segment
+from apps.segments.models import AvalancheArea, Segment, Route, ChainUp, nearby_routes
 
 # DBC22-7831: same buffer Event.save uses to find an event's segment
 AVALANCHE_AREA_BUFFER_METRES = 150
@@ -111,21 +111,21 @@ def get_active_avalanche_events():
 def has_active_events(area, events=None):
     '''
     An avalanche area has active events when an active avalanche event starts
-    on the area's road and lies within the buffer around its line, the same
-    rule Event.save uses to find an event's segment.
+    on one of the area's roads and lies within the buffer around its line, the
+    same rule Event.save uses to find an event's segment.
     '''
 
     if events is None:
         events = get_active_avalanche_events()
 
-    road = area.road_name
-    if not road or not area.geometry:
+    roads = area.road_names
+    if not roads or not area.geometry:
         return False
 
     buffered = area.geometry.transform(3005, clone=True).buffer(AVALANCHE_AREA_BUFFER_METRES)
     for event in events:
         start = (event.start or {}).get('name', '').replace('Hwy ', 'Highway ')
-        if start != road:
+        if start not in roads:
             continue
 
         for member in event.geometry:
@@ -190,7 +190,6 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('An avalanche area needs a start and an end point')
 
         ids = set()
-        road = None
         for point in points:
             if not isinstance(point, dict):
                 raise serializers.ValidationError('Each point must be an object')
@@ -230,11 +229,6 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
             if not name or name in ('error', 'pending'):
                 raise serializers.ValidationError(NO_ROAD_MESSAGE)
 
-            if road is None:
-                road = name
-            elif name != road:
-                raise serializers.ValidationError(SAME_ROAD_MESSAGE)
-
             # candidate reference locations are only used while editing
             location.pop('candidates', None)
 
@@ -272,15 +266,21 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'points': 'The start point must be in a service area'})
 
         attrs['area'] = area
-        # on a Ministry road, as chain-ups are; the route is the start's
-        # nearest segment's, preferring the one named by the road
-        named = Route.objects.filter(name=start['name'].replace('Hwy ', 'Highway ')).first()
-        segment = nearest_segment(point, named)
+        # on a Ministry road, as chain-ups are, and the same highway at both
+        # ends, as chain-ups take theirs from the nearest segment; where
+        # highways share the road, the one the start's road is named for first
         end = Point(*attrs['points'][-1]['location']['coords'], srid=4326)
-        if segment is None or nearest_segment(end, named) is None:
+        start_routes, end_routes = nearby_routes(point), nearby_routes(end)
+        if not start_routes or not end_routes:
             raise serializers.ValidationError({'points': NOT_MINISTRY_MESSAGE})
 
-        attrs['route'] = segment.route
+        end_ids = {route.id for route in end_routes}
+        shared = [route for route in start_routes if route.id in end_ids]
+        if not shared:
+            raise serializers.ValidationError({'points': SAME_ROAD_MESSAGE})
+
+        named = start['name'].replace('Hwy ', 'Highway ')
+        attrs['route'] = next((route for route in shared if route.name == named), shared[0])
         return attrs
 
     def validate_line(self, points, geometry):
