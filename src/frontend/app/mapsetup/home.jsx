@@ -353,35 +353,37 @@ export default function Home() {
         </div>
       </div>
 
-      <MapContext.Provider value={{ map, setMap }}>
-        <Map clickHandler={clickHandler} hideSearch>
-          <SetupChainUpsLayer filter={filter} visible={selectedLayer === 'chainups'} />
-          <SetupSegmentsLayer visible={selectedLayer === 'segments'} />
-          <SetupAvalancheAreasLayer visible={selectedLayer === 'avalanche'} />
-          <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
+      <div className='mapsetup-body'>
+        { editing && tooltip &&
+          <EditChainUp
+            key={editing.ol_uid}
+            map={map}
+            feature={editing}
+            serviceAreas={serviceAreas}
+            tooltip={tooltip}
+            onClose={finishEdit} />
+        }
 
-          { editing && tooltip &&
-            <EditChainUp
-              key={editing.ol_uid}
-              map={map}
-              feature={editing}
-              serviceAreas={serviceAreas}
-              tooltip={tooltip}
-              onClose={finishEdit} />
-          }
+        { creating && tooltip &&
+          <EditChainUp
+            key={creating.feature.ol_uid}
+            map={map}
+            feature={creating.feature}
+            serviceAreas={serviceAreas}
+            tooltip={tooltip}
+            showPanel={creating.panel}
+            onClose={finishCreate} />
+        }
 
-          { creating && tooltip &&
-            <EditChainUp
-              key={creating.feature.ol_uid}
-              map={map}
-              feature={creating.feature}
-              serviceAreas={serviceAreas}
-              tooltip={tooltip}
-              showPanel={creating.panel}
-              onClose={finishCreate} />
-          }
-        </Map>
-      </MapContext.Provider>
+        <MapContext.Provider value={{ map, setMap }}>
+          <Map clickHandler={clickHandler} hideSearch>
+            <SetupChainUpsLayer filter={filter} visible={selectedLayer === 'chainups'} />
+            <SetupSegmentsLayer visible={selectedLayer === 'segments'} />
+            <SetupAvalancheAreasLayer visible={selectedLayer === 'avalanche'} />
+            <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
+          </Map>
+        </MapContext.Provider>
+      </div>
 
       { deleting &&
         <div className='modal-root confirm-delete'>
