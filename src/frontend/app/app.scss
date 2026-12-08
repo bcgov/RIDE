@@ -111,7 +111,9 @@ body {
       }
     }
 
+    // Positioned, so the Admin menu can sit against its right edge
     .header-actions {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 0.5rem;
@@ -140,6 +142,10 @@ body {
         &:focus-visible {
           outline-color: $White;
         }
+      }
+
+      .admin-nav-btn[data-focus], .user-nav-btn[data-focus] {
+        outline-color: $White;
       }
     }
 
