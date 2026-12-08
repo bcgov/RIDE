@@ -23,9 +23,10 @@ import { get } from '../../../shared/helpers';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import {
   DELETED_MESSAGE, LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
-  NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, isMidpoint, midpointMessage, orderPoints, pointKey,
-  positionOnRoute, routeProblem, withoutError,
+  NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, getReferences, getRoadName, isMidpoint, midpointMessage,
+  orderPoints, pointKey, pointTitle, positionOnRoute, routeProblem, withoutError,
 } from '../../../mapsetup/helpers';
+import MapCallout, { PointMarker, placeCallout } from '../../../mapsetup/MapCallout';
 import { deleteAvalancheArea, fetchAvalancheArea } from '../../../slices/avalancheAreas';
 import RideFeature from '../feature';
 import { coordsMatch, featuresAtPixel, g2ll, getDRA, ll2g, selectFeature, snapToRoad } from '../helpers';
@@ -64,10 +65,19 @@ function isOnRoad(map, pixel) {
     .some((feature) => feature.get('mvt:layer')?.startsWith('DRA Roads'));
 }
 
+function unhoverPin(map) {
+  const pin = map.hoveredFeature;
+  if (pin?.get('type') !== 'avalanche pin') { return; }
+
+  pin.set('hovered', false);
+  map.hoveredFeature = null;
+}
+
+// a pin is also drawn hovered while it is linked to its side panel card
 function layerStyle(feature) {
   if (!feature.get('visible')) { return null; }
   if (feature.get('selected')) { return feature.active; }
-  return feature.get('hovered') ? feature.hover : feature.normal;
+  return feature.get('hovered') || feature.get('linked') ? feature.hover : feature.normal;
 }
 
 function addAvalancheAreasLayer(map) {
@@ -147,17 +157,25 @@ function pinStyles(key, number) {
 /* `filter` and `visible` as in the other Map Setup layers.  `canEdit` turns on
  * the right-click menu, which the page asks for through the layer's
  * `contextMenu(e)`, and `onSelect(null)` hides the page's callout when the
- * menu or the editor takes over the selection.  `closing` takes the pins off
- * the map while the side panel closes.
+ * menu or the editor takes over the selection.  `callout` is the page's map
+ * overlay, which shows a hovered pin.  `closing` takes the pins off the map
+ * while the side panel closes.
  */
 export default function SetupAvalancheAreasLayer({
-  areas, editor, dispatch, filter, visible = true, canEdit = false, closing = false, onSelect,
+  areas, editor, dispatch, filter, visible = true, canEdit = false, closing = false, onSelect, callout,
 }) {
   const { setAlertContext, setHint } = use(AlertContext);
   const { map } = use(MapContext);
   const storeDispatch = useDispatch();
 
   const [ deleting, setDeleting ] = useState(null);
+  // the pin under the pointer, by editor key, and whether a pin is pressed or
+  // dragged; its callout hides meanwhile
+  const [ hovered, setHovered ] = useState(null);
+  const [ dragging, setDragging ] = useState(false);
+  const draggingRef = useRef(false);
+  // the pointer left the map during a drag, so the drop ends the hover
+  const leftRef = useRef(false);
   // kept after closing, so the dialog text holds
   const deletedRef = useRef();
   if (deleting) { deletedRef.current = deleting; }
@@ -194,6 +212,11 @@ export default function SetupAvalancheAreasLayer({
   /* Helpers */
   const getPin = (key) => pinsRef.current[key];
 
+  const setDrag = (on) => {
+    draggingRef.current = on;
+    setDragging(on);
+  };
+
   const setDraggable = (pin, canDrag) => {
     pin.set('canDrag', canDrag);
     pin.set('cursor', canDrag ? 'grab' : 'pointer');
@@ -214,6 +237,18 @@ export default function SetupAvalancheAreasLayer({
     pin.dragMove = (coords) => dragMove(pin, coords);
     pin.dragEnd = (coords, e) => dragEndHandler(e, pin);
 
+    // the shared hover sets 'hovered', and the shared Drag sets the start
+    // coordinate when the pin is pressed
+    pin.on('change:hovered', () => {
+      if (getPin(key) !== pin) { return; }
+      const on = !!pin.get('hovered');
+      setHovered((current) => (on ? key : (current === key ? null : current)));
+      dispatchRef.current({ type: 'update linked', key, value: on });
+    });
+    pin.on('change:dragStartCoordinate', () => {
+      if (pin.get('dragStartCoordinate')) { setDrag(true); }
+    });
+
     pinsRef.current[key] = pin;
     map.get('avalanchePins').getSource().addFeature(pin);
     return pin;
@@ -225,6 +260,7 @@ export default function SetupAvalancheAreasLayer({
 
     map.get('avalanchePins').getSource().removeFeature(pin);
     delete pinsRef.current[key];
+    setHovered((current) => (current === key ? null : current));
   };
 
   // lng/lat coordinates, or the accepted route
@@ -240,6 +276,7 @@ export default function SetupAvalancheAreasLayer({
     endCheckRef.current = null;
     startRef.current = null;
     dragRef.current = null;
+    setDrag(false);
 
     Object.keys(pinsRef.current).forEach(removePin);
     showRoute([]);
@@ -508,6 +545,8 @@ export default function SetupAvalancheAreasLayer({
     const from = pin.get('dragStartCoordinate');
     pin.unset('dragStartCoordinate', true);
     dragRef.current = null;
+    setDrag(false);
+    if (leftRef.current) { unhoverPin(map); }
     const previous = editorRef.current.points[key]?.location;
     if (!previous?.coords || getPin(key) !== pin) { return; }
 
@@ -768,6 +807,8 @@ export default function SetupAvalancheAreasLayer({
       if (error.payload?.data?.error === 'has_active_events') {
         setAlertContext({ message: LOCKED_MESSAGE });
         storeDispatch(fetchAvalancheArea(area.id));
+      } else if (error.payload?.status === 404) {
+        setAlertContext({ message: DELETED_MESSAGE });
       } else {
         console.error(error);
         setAlertContext({ message: 'Avalanche area delete unsuccessful.' });
@@ -879,6 +920,20 @@ export default function SetupAvalancheAreasLayer({
     addAvalancheAreasLayer(map);
     addRouteLayer(map);
     addPinsLayer(map);
+
+    // the pointer left the map from a pin, e.g. for the side panel
+    const leave = () => {
+      leftRef.current = draggingRef.current;
+      if (!draggingRef.current) { unhoverPin(map); }
+    };
+    const enter = () => { leftRef.current = false; };
+    const viewport = map.getViewport();
+    viewport.addEventListener('pointerleave', leave);
+    viewport.addEventListener('pointerenter', enter);
+    return () => {
+      viewport.removeEventListener('pointerleave', leave);
+      viewport.removeEventListener('pointerenter', enter);
+    };
   }, [map]);
 
   useEffect(() => { map?.get('avalancheAreas')?.setVisible(visible); }, [map, visible]);
@@ -971,6 +1026,16 @@ export default function SetupAvalancheAreasLayer({
     routeFeature(map).getGeometry().setCoordinates(coords);
   }, [map, editor.mode, editor.route, closing]);
 
+  // a pin grows while its card has the pointer
+  useEffect(() => {
+    if (!map?.get('avalanchePins')) { return; }
+
+    Object.entries(pinsRef.current).forEach(([key, pin]) => {
+      const linked = key === editor.linked;
+      if (!!pin.get('linked') !== linked) { pin.set('linked', linked); }
+    });
+  }, [map, editor.linked, editor.order]);
+
   // midpoints removed in the side panel, and midpoint numbers in route order
   useEffect(() => {
     if (!map?.get('avalanchePins')) { return; }
@@ -992,7 +1057,52 @@ export default function SetupAvalancheAreasLayer({
     });
   }, [map, editor.points, editor.order]);
 
-  return (
+  // the hovered pin's callout, beside the pin and moving with it
+  const tipKey = !dragging && !closing && editor.points[hovered] ? hovered : null;
+  useEffect(() => {
+    if (!map || !callout || !tipKey) { return; }
+    const pin = helpersRef.current.getPin(tipKey);
+    if (!pin) { return; }
+
+    const geometry = pin.getGeometry();
+    const place = () => placeCallout(map, callout, geometry.getCoordinates());
+    // back after the page hides it on zoom, pan or right-click
+    const restore = () => { if (!callout.getPosition()) { place(); } };
+    place();
+    geometry.on('change', place);
+    map.on(['pointermove', 'moveend'], restore);
+    return () => {
+      geometry.un('change', place);
+      map.un(['pointermove', 'moveend'], restore);
+      callout.setPosition(undefined);
+    };
+  }, [map, callout, tipKey]);
+
+  const tip = (() => {
+    if (!callout || !tipKey) { return null; }
+
+    const { key, name, description, location } = editor.points[tipKey];
+    const number = editor.order.filter(isMidpoint).indexOf(key) + 1;
+    const lines = description.trim() ? [description.trim()] : getReferences(location).map((ref) => ref.phrase);
+    const loading = !!editor.lookups[key] || (
+      !description.trim() && location.pending instanceof Set && location.pending.size > 0
+    );
+
+    return (
+      <MapCallout
+        overlay={callout}
+        marker={<PointMarker pointKey={key} number={number} />}
+        title={name.trim() || pointTitle(key, number)}
+        subtitle={getRoadName(location)}
+        lines={lines}
+        loading={loading}
+        passive />
+    );
+  })();
+
+  return <>
+    {tip}
+
     <ConfirmDialog
       open={!!deleting}
       title='Delete avalanche area?'
@@ -1004,5 +1114,5 @@ export default function SetupAvalancheAreasLayer({
     >
       Are you sure you want to delete {deletedRef.current?.name}? This can not be undone.
     </ConfirmDialog>
-  );
+  </>;
 }
