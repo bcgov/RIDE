@@ -40,16 +40,32 @@ class Segment(SegmentBase):
     pass
 
 
-def nearest_segment(point, route=None):
-    ''' Nearest segment within 150m, as event saving matches segments; route's own first. '''
+def nearby_segments(point):
+    ''' Segments within 150m, as event saving matches segments; nearest first. '''
     local = point.transform(3005, clone=True)
     buffered = local.buffer(150)
     buffered.transform(point.srid or 4326)
-    segments = list(Segment.current.filter(geometry__intersects=buffered).select_related('route'))
+    segments = Segment.current.filter(geometry__intersects=buffered).select_related('route')
+
+    return sorted(segments, key=lambda s: s.geometry.transform(3005, clone=True).distance(local))
+
+
+def nearest_segment(point, route=None):
+    ''' Nearest segment within 150m; route's own first. '''
+    segments = nearby_segments(point)
     # overlapping highways: keep the given route when it's nearby
     segments = [s for s in segments if s.route_id == getattr(route, 'id', None)] or segments
 
-    return min(segments, key=lambda s: s.geometry.transform(3005, clone=True).distance(local), default=None)
+    return segments[0] if segments else None
+
+
+def nearby_routes(point):
+    ''' Routes with a segment within 150m, nearest first; more than one where highways share a road. '''
+    routes = {}
+    for segment in nearby_segments(point):
+        routes.setdefault(segment.route_id, segment.route)
+
+    return list(routes.values())
 
 
 class ChainUp(SegmentBase):
@@ -79,8 +95,15 @@ class AvalancheArea(VersionedModel):
 
     @property
     def road_name(self):
-        ''' The road all points are on, as an event's start name ("Highway 97") '''
+        ''' The start's road, as an event's start name ("Highway 97") '''
 
         location = (self.points[0].get('location') or {}) if self.points else {}
         return (location.get('name') or '').replace('Hwy ', 'Highway ')
+
+    @property
+    def road_names(self):
+        ''' Every point's road, as event start names; more than one where highways share a road '''
+
+        names = ((point.get('location') or {}).get('name') for point in self.points or [])
+        return {name.replace('Hwy ', 'Highway ') for name in names if name}
 

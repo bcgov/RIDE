@@ -21,7 +21,6 @@ import { AlertContext, MapContext } from '../../../contexts';
 import { API_HOST } from '../../../env';
 import { getNearby } from '../../../events/forms/Location/helpers';
 import { getRoute } from '../../../shared';
-import { getChainUpRoute } from '../../../shared/data/chainups';
 import { NetworkError, get } from '../../../shared/helpers';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import { ROAD_ABBREVIATIONS } from '../../shared/helper';
@@ -76,16 +75,16 @@ const MIDPOINT_HINT = 'Right click again between start and end to set midpoints'
 
 const hasRoad = (location) => !!location?.name && location.name !== 'error';
 
-/* Whether a lng/lat point is near a Ministry road, as chain-ups must be.  The
- * chain-up route lookup refuses it with a 400 when it isn't; any other
- * failure is thrown.
+/* The ids of the Ministry routes near a lng/lat point, nearest first; more
+ * than one where highways share the road.  The lookup refuses a point near
+ * none with a 400, which gives none here; any other failure is thrown.
  */
-async function onMinistryRoad(coords) {
+async function ministryRoutes([ lng, lat ]) {
   try {
-    await getChainUpRoute(coords);
-    return true;
+    const routes = await get(`${API_HOST}/api/avalanche-areas/routes`, { lat, lng });
+    return routes.map((route) => route.id);
   } catch (error) {
-    if (error instanceof NetworkError && error.message.includes('not a valid Ministry road')) { return false; }
+    if (error instanceof NetworkError && error.message.includes('not a valid Ministry road')) { return []; }
     throw error;
   }
 }
@@ -296,8 +295,10 @@ export default function SetupAvalancheAreasLayer({
   const startRef = useRef(null);
   // the accepted route measured for the pin being dragged
   const dragRef = useRef(null);
-  // the area's road in the view it was looked up for
+  // the area's roads in the view they were looked up for
   const roadRef = useRef(null);
+  // the Ministry routes near start and end, with the spot they were found for
+  const routesRef = useRef({});
   // the latest area read again before Edit or Delete
   const fetchRef = useRef(0);
 
@@ -382,6 +383,7 @@ export default function SetupAvalancheAreasLayer({
     startRef.current = null;
     dragRef.current = null;
     roadRef.current = null;
+    routesRef.current = {};
     setDrag(false);
     setEndPending(false);
 
@@ -396,12 +398,13 @@ export default function SetupAvalancheAreasLayer({
   const isCurrent = (key, token) => lookupsRef.current[key] === token;
 
   /* Snap a pin's spot to a road and look up its road, as for event pins,
-   * keeping to the area's road where it is given, and for start and end,
-   * whether it is a Ministry road.  Returns the location, the snapped
-   * coordinate and that answer, or null once a later lookup for the same
-   * key, or closing the editor, has replaced this one.
+   * keeping to the area's roads where they are given, and for start and end, the
+   * Ministry routes near it and near `other`, the other end's lng/lat when it
+   * has one.  Returns the location, the snapped coordinate and those routes,
+   * or null once a later lookup for the same key, or closing the editor, has
+   * replaced this one.
    */
-  const locate = async (key, coordinate, road) => {
+  const locate = async (key, coordinate, road, other) => {
     const token = ++tokenRef.current;
     lookupsRef.current[key] = token;
     dispatchRef.current({ type: 'update lookup', key, value: true });
@@ -411,16 +414,22 @@ export default function SetupAvalancheAreasLayer({
         || snapToRoad(coordinate, map.getPixelFromCoordinate(coordinate), map)
         || coordinate;
       const [ lng, lat ] = g2ll(snapped);
-      const onRoad = road && ((properties) => sameRoadName(pinLocation({}, properties).name, road.name));
+      const onRoad = road && ((properties) => {
+        const { name } = pinLocation({}, properties);
+        return road.names.some((each) => sameRoadName(name, each));
+      });
       // midpoints are kept to the route between start and end
-      const [ timezone, { properties, closest }, ministry ] = await Promise.all([
+      const ministry = !isMidpoint(key);
+      const [ timezone, { properties, closest }, routes, otherRoutes ] = await Promise.all([
         get(`${API_HOST}/api/timezone`, { lat, lng }),
         getDRA(snapped, null, map, onRoad),
-        isMidpoint(key) || onMinistryRoad([lng, lat]),
+        ministry && ministryRoutes([lng, lat]),
+        ministry && other && routesAt(key === 'start' ? 'end' : 'start', other),
       ]);
       if (!isCurrent(key, token)) { return null; }
 
       const coords = closest ? closest.geometry.coordinates : [lng, lat];
+      if (ministry) { routesRef.current[key] = { coords, routes }; }
       const location = pinLocation({
         name: 'pending',
         pending: true,
@@ -429,7 +438,7 @@ export default function SetupAvalancheAreasLayer({
         coords,
         candidates: [],
       }, properties, timezone);
-      return { location, coordinate: ll2g(coords), token, ministry };
+      return { location, coordinate: ll2g(coords), token, routes, otherRoutes };
 
     } catch (error) {
       if (!isCurrent(key, token)) { return null; }
@@ -440,6 +449,17 @@ export default function SetupAvalancheAreasLayer({
         dispatchRef.current({ type: 'update lookup', key, value: false });
       }
     }
+  };
+
+  // the Ministry routes near a start or end at a lng/lat point, looked up
+  // again only once it has moved
+  const routesAt = async (key, coords) => {
+    const cached = routesRef.current[key];
+    if (cached && coordsMatch(cached.coords, coords)) { return cached.routes; }
+
+    const routes = await ministryRoutes(coords);
+    routesRef.current[key] = { coords, routes };
+    return routes;
   };
 
   /* The route between two lng/lat points: empty when none is found, and
@@ -517,19 +537,18 @@ export default function SetupAvalancheAreasLayer({
     !Object.keys(boundariesRef.current).length || !!areaAt(boundariesRef.current, location.coords)
   );
 
-  /* Check a placed pin: on a road, on the same road as the other points, a
-   * start in a service area, start and end on a Ministry road, and for
-   * midpoints, on the route between start and end.  Shows a toast and returns
-   * false when it isn't.
+  /* Check a placed pin: on a road, a start in a service area, start and end
+   * on a Ministry road and on a Ministry highway with each other, as
+   * chain-ups take theirs, and for midpoints, on the route between start and
+   * end.  Shows a toast and returns false when it isn't.
    */
-  const isValidPlacement = (key, { location, ministry }) => {
+  const isValidPlacement = (key, { location, routes, otherRoutes }) => {
     const { points, route: line } = editorRef.current;
-    const others = Object.values(points).filter((point) => point.key !== key && point.location?.name);
-    const sameRoad = hasRoad(location) && others.every((point) => point.location.name === location.name);
 
     // one message for every midpoint rule
     if (isMidpoint(key)) {
-      if (!sameRoad || line.length < 2 || distanceFromRoute(location.coords, line) > MIDPOINT_TOLERANCE_METRES) {
+      if (!hasRoad(location) || line.length < 2 ||
+          distanceFromRoute(location.coords, line) > MIDPOINT_TOLERANCE_METRES) {
         setAlertContext({ message: midpointMessage(points.start?.location?.name) });
         return false;
       }
@@ -540,16 +559,16 @@ export default function SetupAvalancheAreasLayer({
       setAlertContext({ message: NO_ROAD_MESSAGE });
       return false;
     }
-    if (!sameRoad) {
-      setAlertContext({ message: SAME_ROAD_MESSAGE });
-      return false;
-    }
     if (key === 'start' && !inServiceArea(location)) {
       setAlertContext({ message: NO_SERVICE_AREA_MESSAGE });
       return false;
     }
-    if (!ministry) {
+    if (!routes.length) {
       setAlertContext({ message: NOT_MINISTRY_MESSAGE });
+      return false;
+    }
+    if (otherRoutes && !routes.some((id) => otherRoutes.includes(id))) {
+      setAlertContext({ message: SAME_ROAD_MESSAGE });
       return false;
     }
     return true;
@@ -615,26 +634,31 @@ export default function SetupAvalancheAreasLayer({
     return dragRef.current;
   };
 
-  /* The road of an area with a route, looked up in view when not already
-   * found for this view, so a dragged pin stays on it rather than taking a
-   * crossing road.  `lines` is undefined while it is looked up, and null if
-   * it can't be found.  Returns nothing for a lone start.
+  /* The roads of an area with a route, the start's and the end's, looked up
+   * in view when not already found for this view, so a dragged pin stays on
+   * them rather than taking a crossing road.  `lines` is undefined while they
+   * are looked up, and null if they can't be found.  Returns nothing for a
+   * lone start.
    */
   const findRoad = () => {
     const { points, route } = editorRef.current;
     const start = points.start?.location;
     if (!hasRoad(start) || !points.end?.location?.coords || route.length < 2) { return null; }
 
-    const { name } = start;
+    // where highways share a road, start and end may be on differently named ones
+    const names = [...new Set([start, points.end.location].filter(hasRoad).map(({ name }) => name))];
     const extent = map.getView().calculateExtent(map.getSize());
     const cached = roadRef.current;
-    if (cached?.name === name && containsExtent(cached.extent, extent)) { return cached; }
+    if (cached?.names.join('|') === names.join('|') && containsExtent(cached.extent, extent)) { return cached; }
 
-    const road = { name, extent, lines: undefined };
+    const road = { names, extent, lines: undefined };
     roadRef.current = road;
-    getDRASegments(extent, roadFilter(name)).then((features) => {
+    getDRASegments(extent, `(${names.map(roadFilter).join(' OR ')})`).then((features) => {
       const lines = (features || [])
-        .filter((feature) => sameRoadName(pinLocation({}, feature.properties).name, name))
+        .filter((feature) => {
+          const { name } = pinLocation({}, feature.properties);
+          return names.some((each) => sameRoadName(name, each));
+        })
         .flatMap(({ geometry }) => (geometry.type === 'MultiLineString' ? geometry.coordinates : [geometry.coordinates]))
         .map((line) => line.filter((pair, ii) => ii < 1 || !coordsMatch(pair, line[ii - 1])))
         .filter((line) => line.length > 1);
@@ -647,7 +671,7 @@ export default function SetupAvalancheAreasLayer({
     return road;
   };
 
-  // the nearest spot on the area's road within snapping distance, or null
+  // the nearest spot on the area's roads within snapping distance, or null
   const snapToAreaRoad = (lines, coordinate) => {
     const view = map.getView();
     const resolution = getPointResolution(view.getProjection(), view.getResolution(), coordinate, 'm');
@@ -656,7 +680,7 @@ export default function SetupAvalancheAreasLayer({
   };
 
   /* Where start or end goes past the route: the nearest spot on the area's
-   * road, or on any road until that road is found
+   * roads, or on any road until they are found
    */
   const snapPastRoute = (coordinate, pixel) => {
     const lines = findRoad()?.lines;
@@ -664,7 +688,7 @@ export default function SetupAvalancheAreasLayer({
   };
 
   /* Where a dragged pin goes: a lone start to any road, a midpoint along the
-   * route, and start or end to the area's road.  Pins stop short of their
+   * route, and start or end to the area's roads.  Pins stop short of their
    * neighbours, and start and end stay over 300m apart.  An inward drag of
    * start or end shortens the line drawn; an outward one leaves it until the
    * drop is routed.  Returns nothing to leave the pin where it is.
@@ -757,7 +781,8 @@ export default function SetupAvalancheAreasLayer({
     if (other) { setDraggable(other, false); }
 
     // locate sets the key's token before its first await
-    const lookup = locate(key, pin.getGeometry().getCoordinates(), findRoad());
+    const otherCoords = other && editorRef.current.points[otherKey].location.coords;
+    const lookup = locate(key, pin.getGeometry().getCoordinates(), findRoad(), otherCoords);
     const token = lookupsRef.current[key];
 
     try {
@@ -773,7 +798,6 @@ export default function SetupAvalancheAreasLayer({
       if (other) {
         // its road isn't settled until it is routed
         dispatchRef.current({ type: 'update lookup', key, value: true });
-        const otherCoords = editorRef.current.points[otherKey].location.coords;
         line = key === 'start'
           ? await route(found.location.coords, otherCoords)
           : await route(otherCoords, found.location.coords);
@@ -792,7 +816,9 @@ export default function SetupAvalancheAreasLayer({
         const coords = order
           .filter((k) => k === key || points[k]?.location?.coords)
           .map((k) => (k === key ? found.location.coords : points[k].location.coords));
-        const problem = routeProblem(coords, line, found.location.name);
+        // named for the start's road, as everywhere else
+        const road = key === 'start' ? found.location.name : points.start?.location?.name;
+        const problem = routeProblem(coords, line, road);
         if (problem) {
           setAlertContext({ message: problem });
           revert();
@@ -832,7 +858,7 @@ export default function SetupAvalancheAreasLayer({
 
     const lookup = locate('start', coordinate);
     const placed = lookup.then((found) => (
-      hasRoad(found?.location) && inServiceArea(found.location) && found.ministry ? found.location : null
+      hasRoad(found?.location) && inServiceArea(found.location) && found.routes.length ? found.location : null
     ), () => null);
     startRef.current = placed;
 
@@ -872,12 +898,13 @@ export default function SetupAvalancheAreasLayer({
 
     try {
       // wait for a new start's road
-      const start = startRef.current
-        ? (await startRef.current)?.coords
-        : editorRef.current.points.start?.location?.coords;
+      const startLocation = startRef.current
+        ? await startRef.current
+        : editorRef.current.points.start?.location;
+      const start = startLocation?.coords;
       if (!start || endCheckRef.current !== check) { return; }
 
-      const found = await locate('end', coordinate);
+      const found = await locate('end', coordinate, undefined, start);
       if (!found) { return; }
       if (!isValidPlacement('end', found)) { return; }
       pin.getGeometry().setCoordinates(found.coordinate);
@@ -891,7 +918,7 @@ export default function SetupAvalancheAreasLayer({
       }
 
       // at least 300m along the road
-      const problem = routeProblem([start, found.location.coords], line, found.location.name);
+      const problem = routeProblem([start, found.location.coords], line, startLocation.name);
       if (problem) {
         setAlertContext({ message: problem });
         return;
