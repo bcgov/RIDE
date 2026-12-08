@@ -17,8 +17,6 @@ export const MIDPOINT_TOLERANCE_METRES = 100;
 // Start and end must be at least this far apart along the route
 export const MIN_LENGTH_METRES = 300;
 
-const DEFAULT_NAMES = { start: 'Start point', end: 'End point' };
-
 /* Editor keys for the points of a saved area: 'start', 'mid1', ..., 'end'.
  * Keys are also pin actions ('set mid1'), so they never contain spaces.
  */
@@ -58,26 +56,6 @@ export function getRoadName(location) {
   // nothing until the road is known
   if (!location?.name) { return ''; }
   return roadLabel(location);
-}
-
-// `finding` while the pin's road is looked up
-export function pointTooltip(key, point, finding = false) {
-  const location = point.location || {};
-  const lines = [point.name?.trim() || DEFAULT_NAMES[key] || 'Midpoint'];
-
-  if (finding) {
-    lines.push('• Finding road...');
-  } else if (getRoadName(location)) {
-    lines.push(`• ${getRoadName(location)}`);
-  }
-
-  if (point.description?.trim()) {
-    lines.push(`• ${point.description.trim()}`);
-  } else {
-    getReferences(location).forEach((reference) => lines.push(`• ${reference.phrase}`));
-  }
-
-  return lines.join('\n');
 }
 
 /* `coords` and `route` are lng/lat */

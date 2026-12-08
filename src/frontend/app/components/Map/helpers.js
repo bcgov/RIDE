@@ -39,6 +39,27 @@ proj4.defs([
 
 export const MapContext = createContext();
 
+/* Features at a pixel in the layers that pass `layerFilter`, topmost first.
+ * A layer can set `hitTolerance` to be found that many pixels away; its
+ * features come before those of layers without one.
+ */
+export function featuresAtPixel(map, pixel, layerFilter) {
+  const tolerances = new Set(map.getAllLayers()
+    .filter((layer) => layer.hitTolerance && layerFilter(layer))
+    .map((layer) => layer.hitTolerance));
+
+  const found = [...tolerances].sort((a, b) => b - a).flatMap((hitTolerance) => (
+    map.getFeaturesAtPixel(pixel, {
+      hitTolerance,
+      layerFilter: (layer) => layer.hitTolerance === hitTolerance && layerFilter(layer),
+    })
+  ));
+
+  return found.concat(map.getFeaturesAtPixel(pixel, {
+    layerFilter: (layer) => !layer.hitTolerance && layerFilter(layer),
+  }));
+}
+
 // handles toggling the hover state over OpenLayers features and displaying
 // their preferred cursor
 export function pointerMove(e) {
@@ -48,9 +69,7 @@ export function pointerMove(e) {
   const mapEl = e.map.getTargetElement();
   const currentCursor = mapEl.style.cursor;
 
-  const feature = e.map.getFeaturesAtPixel(e.pixel, {
-    layerFilter: (layer) => layer.listenForHover,
-  })[0];
+  const feature = featuresAtPixel(e.map, e.pixel, (layer) => layer.listenForHover)[0];
   if (feature?.noHover || feature?.get('isPreview')) {
     return;
   }
@@ -65,11 +84,12 @@ export function pointerMove(e) {
     return;
   }
 
-  if (e.map.hoveredFeature && e.map.hoveredFeature !== feature) {
+  const changed = e.map.hoveredFeature !== feature;
+  if (e.map.hoveredFeature && changed) {
     e.map.hoveredFeature.set('hovered', false);
   }
 
-  if (currentCursor === 'default') {
+  if (currentCursor === 'default' || changed) {
     mapEl.style.cursor = feature.get('cursor');
   }
 
@@ -330,9 +350,7 @@ function handleDownEvent(evt) {
     this.resetContextMenu();
   }
 
-  const feature = map.getFeaturesAtPixel(evt.pixel, {
-    layerFilter: (layer) => layer.canDragFeatures,
-  })[0];
+  const feature = featuresAtPixel(map, evt.pixel, (layer) => layer.canDragFeatures)[0];
 
   const canDrag = feature?.get('canDrag');
   if (canDrag) {

@@ -19,7 +19,7 @@ import Map from '../components/Map';
 import { SetupAvalancheAreasLayer, SetupChainUpsLayer, SetupSegmentsLayer } from '../components/Map/layers';
 import { chainupFeature } from '../components/Map/layers/SetupChainUps';
 import { AlertContext, AuthContext, MapContext } from '../contexts';
-import { Drag, selectFeature } from '../components/Map/helpers.js';
+import { Drag, featuresAtPixel, selectFeature } from '../components/Map/helpers.js';
 import RideFeature from '../components/Map/feature.js';
 import ContextMenu from '../events/ContextMenu';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
@@ -369,9 +369,9 @@ export default function Home() {
       setCreating(null);
     }
 
-    const feature = e.map.getFeaturesAtPixel(e.pixel, {
-      layerFilter: (layer) => layer === e.map.get('chainups') || layer === e.map.get('avalancheAreas'),
-    })[0];
+    const feature = featuresAtPixel(e.map, e.pixel, (layer) => (
+      layer === e.map.get('chainups') || layer === e.map.get('avalancheAreas')
+    ))[0];
 
     select(e.map, feature || null, e.coordinate);
   };

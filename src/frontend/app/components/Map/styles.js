@@ -1,3 +1,4 @@
+import { MultiPoint } from 'ol/geom';
 import { Circle, Fill, Stroke, Style, Icon, Text } from 'ol/style';
 
 export const normalStyle = new Style({
@@ -85,37 +86,6 @@ export const pinStartActiveStyle = new Style({
     src:'/pin-start.svg',
     width: 30,
     height: 30,
-    opacity: 1,
-    displacement: [0, 0],
-  }),
-});
-
-// DBC22-7831: avalanche area midpoints
-export const pinMidNormalStyle = new Style({
-  image: new Icon({
-    src:'/pin-mid.svg',
-    width: 24,
-    height: 24,
-    opacity: 1,
-    displacement: [0, 0],
-  }),
-});
-
-export const pinMidHoverStyle = new Style({
-  image: new Icon({
-    src:'/pin-mid.svg',
-    width: 28,
-    height: 28,
-    opacity: 1,
-    displacement: [0, 0],
-  }),
-});
-
-export const pinMidActiveStyle = new Style({
-  image: new Icon({
-    src:'/pin-mid.svg',
-    width: 26,
-    height: 26,
     opacity: 1,
     displacement: [0, 0],
   }),
@@ -381,47 +351,89 @@ export const intersectionStyles = {
 }
 
 
-/* DBC22-7831: a hover label for avalanche area pins, in the same style as the reference
- * location labels above; lines are separated with '\n'
+/* DBC22-7831: avalanche areas on the Map Setup page.  Colours match
+ * $Area-purple, $Area-purple-dark and $BC-Blue in variables.scss.
  */
-export function labelStyle(text, offsetX = 0, offsetY = -20) {
-  return new Style({
-    text: new Text({
-      font: '13px BC Sans',
-      fill: new Fill({ color: [ 255, 255, 255, 1], }),
-      backgroundFill: new Fill({ color: [ 0, 0, 0, 0.75], }),
-      padding: [3, 5, 1, 6],
-      text,
-      offsetX,
-      offsetY,
-      textAlign: 'left',
-      justify: 'left',
-      textBaseline: 'bottom',
+const AREA_PURPLE = '#6B4A9E';
+const AREA_PURPLE_DARK = '#4A2E73';
+const BC_BLUE = '#013366';
+
+// a line on a white casing
+function areaLine(color, width) {
+  return [
+    new Style({
+      stroke: new Stroke({ color: '#FFFFFF', width: width + 4, lineCap: 'round', lineJoin: 'round' }),
     }),
-  });
+    new Style({
+      stroke: new Stroke({ color, width, lineCap: 'round', lineJoin: 'round' }),
+    }),
+  ];
 }
 
-// DBC22-7831: avalanche area lines on the Map Setup page
+// a black dot at each end of the line
+const areaEnds = new Style({
+  geometry: (feature) => {
+    const coords = feature.getGeometry().getCoordinates();
+    return coords.length > 1 ? new MultiPoint([coords[0], coords[coords.length - 1]]) : null;
+  },
+  image: new Circle({
+    radius: 4,
+    fill: new Fill({ color: '#000000' }),
+    stroke: new Stroke({ color: '#FFFFFF', width: 1.5 }),
+  }),
+});
+
 export const avalancheAreaStyles = {
-  static: new Style({
-    stroke: new Stroke({
-      color: [111, 66, 193, 0.6],
-      width: 8,
-    })
-  }),
-  hover: new Style({
-    stroke: new Stroke({
-      color: [111, 66, 193, 0.85],
-      width: 10,
-    })
-  }),
-  active: new Style({
-    stroke: new Stroke({
-      color: [111, 66, 193, 1],
-      width: 10,
-    })
-  }),
+  static: [...areaLine(AREA_PURPLE, 5), areaEnds],
+  hover: [...areaLine(AREA_PURPLE_DARK, 7), areaEnds],
+  active: [...areaLine(AREA_PURPLE_DARK, 7), areaEnds],
 };
+
+// the route between the pins while an area is created or edited
+const avalancheRouteStyle = areaLine(AREA_PURPLE, 5);
+export const avalancheRouteStyles = {
+  static: avalancheRouteStyle,
+  hover: avalancheRouteStyle,
+  active: avalancheRouteStyle,
+};
+
+/* An avalanche area pin: 'start', 'end' or 'mid', drawn `scale` times its
+ * size.  Midpoints show `label`.  End pins sit above start pins, and both
+ * above midpoints.
+ */
+export function avalanchePinStyle(kind, scale = 1, label = '') {
+  if (kind === 'start') {
+    return new Style({
+      image: new Icon({ src: '/pin-start.svg', width: 28 * scale, height: 28 * scale }),
+      zIndex: 30,
+    });
+  }
+
+  if (kind === 'end') {
+    return new Style({
+      // anchored at the tip
+      image: new Icon({
+        src: '/pin-avalanche-end.svg', width: 22 * scale, height: 28 * scale, anchor: [0.5, 555 / 598],
+      }),
+      zIndex: 31,
+    });
+  }
+
+  return new Style({
+    image: new Circle({
+      radius: 10 * scale,
+      fill: new Fill({ color: BC_BLUE }),
+      stroke: new Stroke({ color: '#FFFFFF', width: 2.5 }),
+    }),
+    text: new Text({
+      font: `700 ${Math.round(11 * scale)}px BC Sans`,
+      fill: new Fill({ color: '#FFFFFF' }),
+      text: label,
+      offsetY: 1,
+    }),
+    zIndex: 20,
+  });
+}
 
 export default {
   pin: {
@@ -430,9 +442,6 @@ export default {
     },
     end: {
       normal: pinEndNormalStyle, active: pinEndActiveStyle, hover: pinEndHoverStyle,
-    },
-    mid: {
-      normal: pinMidNormalStyle, active: pinMidActiveStyle, hover: pinMidHoverStyle,
     },
     location: {
       normal: pinLocationNormalStyle, active: pinLocationActiveStyle, hover: pinLocationHoverStyle,
