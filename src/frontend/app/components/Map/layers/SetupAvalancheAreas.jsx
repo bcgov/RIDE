@@ -782,9 +782,6 @@ export default function SetupAvalancheAreasLayer({
     area.points.forEach((point, ii) => {
       addPin(pointKey(ii, area.points.length), ll2g(point.location.coords), true, ii);
     });
-
-    const coords = area.geometry.coordinates.map((pair) => ll2g(pair));
-    map.getView().fit(new LineString(coords).getExtent(), { duration: 300, padding: [100, 100, 100, 100] });
   };
 
   const confirmDelete = async (saved) => {
