@@ -42,6 +42,9 @@ export const MapContext = createContext();
 // handles toggling the hover state over OpenLayers features and displaying
 // their preferred cursor
 export function pointerMove(e) {
+  // a dragged pin may be snapped away from the pointer
+  if (e.dragging) { return; }
+
   const mapEl = e.map.getTargetElement();
   const currentCursor = mapEl.style.cursor;
 
@@ -288,6 +291,10 @@ export class Drag extends PointerInteraction {
     this.dispatch = options.dispatch;
     this.resetContextMenu = options.resetContextMenu
 
+    // the latest drag event for a feature with dragMove, and its pending frame
+    this.moveEvent_ = null;
+    this.frame_ = null;
+
     /**
      * @type {import('ol/coordinate.js').Coordinate}
      * @private
@@ -329,14 +336,33 @@ function handleDownEvent(evt) {
 
   const canDrag = feature?.get('canDrag');
   if (canDrag) {
-    map.route?.clear();
     this.coordinate_ = evt.coordinate;
     feature.set('dragStartCoordinate', [...feature.getGeometry().getCoordinates()]);
-    feature.getGeometry().setCoordinates(evt.coordinate);
     this.feature_ = feature;
+
+    // a feature with dragMove places itself, and stays put until dragged
+    if (!feature.dragMove) {
+      map.route?.clear();
+      feature.getGeometry().setCoordinates(evt.coordinate);
+    }
   }
 
   return canDrag;
+}
+
+/* Moves the feature to where its dragMove puts the latest drag event; it
+ * stays put when dragMove returns nothing
+ */
+function moveFeature(drag) {
+  const evt = drag.moveEvent_;
+  drag.frame_ = null;
+  drag.moveEvent_ = null;
+  if (!evt || !drag.feature_) { return; }
+
+  const coordinate = drag.feature_.dragMove(evt.coordinate, evt);
+  if (coordinate) {
+    drag.feature_.getGeometry().setCoordinates(coordinate);
+  }
 }
 
 /**
@@ -348,14 +374,30 @@ function handleDragEvent(evt) {
     this.previousCursor_ = mapEl.style.cursor;
     mapEl.style.cursor = 'grabbing';
   }
-  this.feature_.getGeometry().setCoordinates(evt.coordinate);
   this.coordinate_ = evt.coordinate;
+
+  // at most one dragMove per animation frame
+  if (this.feature_.dragMove) {
+    this.moveEvent_ = evt;
+    if (!this.frame_) {
+      this.frame_ = requestAnimationFrame(() => moveFeature(this));
+    }
+    return;
+  }
+
+  this.feature_.getGeometry().setCoordinates(evt.coordinate);
 }
 
 /**
  * @return {boolean} `false` to stop the drag sequence.
  */
 function handleUpEvent(e) {
+  // the last move lands before the drop
+  if (this.frame_) {
+    cancelAnimationFrame(this.frame_);
+    moveFeature(this);
+  }
+
   e.map.getTargetElement().style.cursor = this.previousCursor_;
   this.previousCursor_ = undefined;
   if (e.originalEvent?.button === 0) { // ignore right or middle click

@@ -4,12 +4,14 @@ import { useDispatch } from 'react-redux';
 
 // External imports
 import { faTrash } from '@fortawesome/pro-regular-svg-icons';
+import * as turf from '@turf/turf';
 
 // OpenLayers
 import { LineString, Point } from 'ol/geom';
 import { linear } from 'ol/easing';
 import GeoJSON from 'ol/format/GeoJSON';
 import VectorLayer from 'ol/layer/Vector';
+import { getPointResolution } from 'ol/proj';
 import VectorSource from 'ol/source/Vector';
 
 // Internal imports
@@ -20,12 +22,13 @@ import { getRoute } from '../../../shared';
 import { get } from '../../../shared/helpers';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import {
-  LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_MESSAGE, MIDPOINT_TOLERANCE_METRES, NO_ROAD_MESSAGE,
-  SAME_ROAD_MESSAGE, distanceFromRoute, isMidpoint, orderPoints, pointKey, pointTooltip,
+  LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
+  NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, isMidpoint, orderPoints, pointKey, pointTooltip,
+  positionOnRoute, routeProblem,
 } from '../../../mapsetup/helpers';
 import { deleteAvalancheArea, refreshAvalancheAreas } from '../../../slices/avalancheAreas';
 import RideFeature, { PinFeature } from '../feature';
-import { g2ll, getDRA, ll2g, selectFeature, snapToRoad } from '../helpers';
+import { coordsMatch, g2ll, getDRA, ll2g, selectFeature, snapToRoad } from '../helpers';
 import Styles, { avalancheAreaStyles, labelStyle } from '../styles';
 import { pinLocation } from './Pins';
 
@@ -37,6 +40,12 @@ import { pinLocation } from './Pins';
  * checked, and only then written to the editor.  Each lookup has a token, so
  * results for an earlier spot, or from before the editor closed, are dropped.
  */
+
+// while dragged, a pin stops this far short of its neighbours
+const DRAG_GAP_PIXELS = 20;
+// and start and end stop this much further apart than the minimum, so the
+// route found on the drop still passes
+const DRAG_MARGIN_METRES = 10;
 
 function layerStyle(feature) {
   if (!feature.get('visible')) { return null; }
@@ -142,6 +151,8 @@ export default function SetupAvalancheAreasLayer({
   const endCheckRef = useRef(null);
   // a new start's lookup, resolving to its location, or null if it failed
   const startRef = useRef(null);
+  // the accepted route measured for the pin being dragged
+  const dragRef = useRef(null);
 
   /* Helpers */
   const getPin = (key) => pinsRef.current[key];
@@ -163,6 +174,7 @@ export default function SetupAvalancheAreasLayer({
       type: 'avalanche pin',
       key,
     });
+    pin.dragMove = (coords) => dragMove(pin, coords);
     pin.dragEnd = (coords, e) => dragEndHandler(e, pin);
 
     pinsRef.current[key] = pin;
@@ -178,6 +190,11 @@ export default function SetupAvalancheAreasLayer({
     delete pinsRef.current[key];
   };
 
+  // lng/lat coordinates, or the accepted route
+  const showRoute = (coords = editorRef.current.route) => {
+    routeFeature(map).getGeometry().setCoordinates(coords.map((pair) => ll2g(pair)));
+  };
+
   // also drops every lookup still running
   const clearPins = () => {
     lookupsRef.current = {};
@@ -185,9 +202,10 @@ export default function SetupAvalancheAreasLayer({
     routeRef.current += 1;
     endCheckRef.current = null;
     startRef.current = null;
+    dragRef.current = null;
 
     Object.keys(pinsRef.current).forEach(removePin);
-    routeFeature(map).getGeometry().setCoordinates([]);
+    showRoute([]);
   };
 
   // current pin helpers, for the effects below
@@ -332,17 +350,132 @@ export default function SetupAvalancheAreasLayer({
     dispatchRef.current({ type: 'update order', value: orderPoints(editor, current.route) });
   };
 
-  /* Dragging a pin to a new spot.  Start and end are routed again, with the
-   * other end held still meanwhile.  The pin goes back if the spot isn't
-   * valid or can't be checked.
+  /* Positions along the accepted route of a dragged pin and the points either
+   * side of it, measured again only when the route or points change.  Pins
+   * are measured where they are drawn, which for a dropped pin still being
+   * looked up is its new spot.
+   */
+  const measureDrag = (pin) => {
+    const { order, points, route } = editorRef.current;
+    const cached = dragRef.current;
+    if (cached?.pin === pin && cached.route === route && cached.points === points) { return cached; }
+
+    const line = turf.lineString(route);
+    const placed = order.filter((key) => points[key]?.location?.coords);
+    const index = placed.indexOf(pin.get('key'));
+    const drawn = (key) => {
+      const other = getPin(key);
+      if (other === pin) { return pin.get('dragStartCoordinate') || pin.getGeometry().getCoordinates(); }
+      return other?.getGeometry().getCoordinates();
+    };
+    const position = (key) => {
+      if (!key) { return undefined; }
+      const coordinate = drawn(key);
+      return positionOnRoute(coordinate ? g2ll(coordinate) : points[key].location.coords, line);
+    };
+
+    dragRef.current = {
+      pin,
+      route,
+      points,
+      line,
+      length: turf.length(line, { units: 'meters' }),
+      own: position(placed[index]),
+      previous: index > 0 ? position(placed[index - 1]) : undefined,
+      next: index >= 0 ? position(placed[index + 1]) : undefined,
+      start: position('start'),
+      end: position('end'),
+    };
+    return dragRef.current;
+  };
+
+  /* Where a dragged pin goes: a lone start to any road, a midpoint along the
+   * route, and start or end to a road.  Pins stop short of their neighbours,
+   * and start and end stay over 300m apart.  An inward drag of start or end
+   * shortens the line drawn; an outward one leaves it until the drop is
+   * routed.  Returns nothing to leave the pin where it is.
+   */
+  const dragMove = (pin, coordinate) => {
+    const key = pin.get('key');
+    const { points, route } = editorRef.current;
+    if (getPin(key) !== pin) { return null; }
+
+    const pixel = map.getPixelFromCoordinate(coordinate);
+    if (!points.end?.location?.coords || route.length < 2) {
+      return snapToRoad(coordinate, pixel, map);
+    }
+
+    const drag = measureDrag(pin);
+    const view = map.getView();
+    const resolution = getPointResolution(view.getProjection(), view.getResolution(), coordinate, 'm');
+    const gap = DRAG_GAP_PIXELS * resolution;
+
+    // no gap where it would leave a midpoint no room, and start and end get
+    // no closer than they began; one metre keeps the order
+    let spacing;
+    if (isMidpoint(key)) {
+      spacing = drag.next - drag.previous >= 2 * gap ? gap : 1;
+    } else {
+      const neighbour = key === 'start' ? drag.next : drag.previous;
+      spacing = Math.max(1, Math.min(gap, Math.abs(neighbour - drag.own)));
+    }
+
+    let low = drag.previous === undefined ? 0 : drag.previous + spacing;
+    let high = drag.next === undefined ? drag.length : drag.next - spacing;
+    if (key === 'start') { high = Math.min(high, drag.end - MIN_LENGTH_METRES - DRAG_MARGIN_METRES); }
+    if (key === 'end') { low = Math.max(low, drag.start + MIN_LENGTH_METRES + DRAG_MARGIN_METRES); }
+    high = Math.max(0, Math.min(high, drag.length));
+    low = Math.min(Math.max(low, 0), high);
+
+    const clamp = (position) => Math.min(Math.max(position, low), high);
+    const along = (position) => ll2g(turf.along(drag.line, position, { units: 'meters' }).geometry.coordinates);
+
+    if (isMidpoint(key)) {
+      return along(clamp(positionOnRoute(g2ll(coordinate), drag.line)));
+    }
+
+    // past its end of the route, start or end snaps to a road and the line
+    // waits for the drop; otherwise it slides along the route
+    const target = positionOnRoute(g2ll(coordinate), drag.line);
+    const outward = (position) => (key === 'start' ? position < 1 : position > drag.length - 1);
+    if (outward(target)) {
+      const snapped = snapToRoad(coordinate, pixel, map);
+      if (snapped && outward(positionOnRoute(g2ll(snapped), drag.line))) {
+        showRoute();
+        return snapped;
+      }
+    }
+
+    const position = clamp(target);
+    const [ from, to ] = key === 'start' ? [position, drag.length] : [0, position];
+    if (to > from) {
+      showRoute(turf.lineSliceAlong(drag.line, from, to, { units: 'meters' }).geometry.coordinates);
+    }
+    return along(position);
+  };
+
+  /* Dropping a dragged pin.  Start and end are routed again, with the other
+   * end held still meanwhile, and every point is checked against the route.
+   * The pin goes back if the spot isn't valid or can't be checked.
    */
   const dragEndHandler = async (e, pin) => {
     const key = pin.get('key');
+    const from = pin.get('dragStartCoordinate');
     pin.unset('dragStartCoordinate', true);
+    dragRef.current = null;
     const previous = editorRef.current.points[key]?.location;
-    if (!previous?.coords) { return; }
+    if (!previous?.coords || getPin(key) !== pin) { return; }
 
-    const revert = () => pin.getGeometry().setCoordinates(ll2g(previous.coords));
+    // the pin only moves once dragged, so this was a click
+    if (from && coordsMatch(from, pin.getGeometry().getCoordinates())) {
+      showRoute();
+      return;
+    }
+
+    const revert = () => {
+      pin.getGeometry().setCoordinates(ll2g(previous.coords));
+      showRoute();
+    };
     const otherKey = key === 'start' ? 'end' : 'start';
     const other = !isMidpoint(key) && editorRef.current.points[otherKey]?.location?.coords && getPin(otherKey);
     if (other) { setDraggable(other, false); }
@@ -360,9 +493,10 @@ export default function SetupAvalancheAreasLayer({
         return;
       }
 
+      let line = editorRef.current.route;
       if (other) {
         const otherCoords = editorRef.current.points[otherKey].location.coords;
-        const line = key === 'start'
+        line = key === 'start'
           ? await route(found.location.coords, otherCoords)
           : await route(otherCoords, found.location.coords);
         if (!line || !isCurrent(key, token) || getPin(key) !== pin) { return; }
@@ -372,11 +506,24 @@ export default function SetupAvalancheAreasLayer({
           revert();
           return;
         }
-        dispatchRef.current({ type: 'update route', value: line });
       }
 
+      // order, 300m and midpoints, once there is an end
+      const { order, points } = editorRef.current;
+      if (points.end?.location?.coords && line.length > 1) {
+        const coords = order
+          .filter((k) => k === key || points[k]?.location?.coords)
+          .map((k) => (k === key ? found.location.coords : points[k].location.coords));
+        const problem = routeProblem(coords, line);
+        if (problem) {
+          setAlertContext({ message: problem });
+          revert();
+          return;
+        }
+      }
+
+      if (other) { dispatchRef.current({ type: 'update route', value: line }); }
       accept(key, pin, found);
-      if (isMidpoint(key)) { reorder(key, found.location); }
 
     } catch (error) {
       if (!isCurrent(key, token) || getPin(key) !== pin) { return; }
