@@ -24,12 +24,12 @@ import { Drag, selectFeature } from '../components/Map/helpers.js';
 import RideFeature from '../components/Map/feature.js';
 import ContextMenu from '../events/ContextMenu';
 import EditChainUp, { areaLabel, DIRECTIONS } from './EditChainUp';
+import Filters from './Filters';
 import MapCallout, { placeCallout } from './MapCallout';
 import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
 import { selectDistrictById } from '../slices/districts';
 import { getServiceAreas } from '../shared/data/organizations';
 import { getRoutes } from '../shared/data/segments';
-import RIDEDropdown from '../components/shared/dropdown';
 import '../components/shared/modal.scss';
 
 // Styling
@@ -73,6 +73,7 @@ export default function Home() {
   const [ deleting, setDeleting ] = useState(null);
   const [ creating, setCreating ] = useState(null); // { feature: draft pin, panel: bool }
   const menuRef = useRef();
+  const filtersRef = useRef();
 
   // a side panel is open
   const busy = !!(editing || creating?.panel);
@@ -243,6 +244,9 @@ export default function Home() {
       const source = map.get('chainups').getSource();
       source.removeFeature(editing);
       addChainup(updated);
+    } else {
+      // shown while editing, whatever the filter
+      editing.set('visible', filterRef.current(editing.get('raw')));
     }
     select(map, null);
     setEditing(null);
@@ -310,6 +314,7 @@ export default function Home() {
 
     const keydown = (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) { return; }
+      if (filtersRef.current?.escape()) { return; }
       // a side panel keeps its pin tooltip
       if (busyRef.current) { return; }
 
@@ -352,42 +357,58 @@ export default function Home() {
   // service_areas API excludes districts
   const district = useSelector(state => area && selectDistrictById(state, area.parent));
 
-  const displayedAreas = selectedRoute === 'All roads' ? serviceAreas :
-    serviceAreas.filter(sa => sa.routes && sa.routes.includes(selectedRoute.id));
+  // each list narrowed by the other choice; the current choice stays listed
+  const displayedAreas = selectedRoute === 'All roads' ? serviceAreas : serviceAreas.filter(
+    sa => sa.id === selectedArea.id || (sa.routes && sa.routes.includes(selectedRoute.id))
+  );
 
-  const displayedRoutes = !areaIds ? routes : routes.filter(r => serviceAreas.some(
+  const displayedRoutes = !areaIds ? routes : routes.filter(r => r.id === selectedRoute.id || serviceAreas.some(
     sa => areaIds.has(sa.id) && sa.routes && sa.routes.includes(r.id)
   ));
 
+  // 'All roads' and 'All service areas' are also the saved markers
+  const filterSections = [{
+    key: 'type',
+    title: 'Type',
+    disabled: busy,
+    rows: LAYERS.map((l) => ({
+      key: l.key,
+      label: l.name,
+      checked: l.key === selectedLayer,
+      onSelect: () => setSelectedLayer(l.key),
+    })),
+  }, {
+    key: 'area',
+    title: 'Service area',
+    rows: [{
+      key: 'all',
+      label: 'All service areas',
+      checked: selectedArea === 'All service areas',
+      onSelect: () => setSelectedArea('All service areas'),
+    }, ...displayedAreas.map((sa) => ({
+      key: sa.id,
+      label: sa.name,
+      checked: sa.id === selectedArea.id,
+      onSelect: () => setSelectedArea(sa),
+    }))],
+  }, {
+    key: 'route',
+    title: 'Highway',
+    rows: [{
+      key: 'all',
+      label: 'All highways',
+      checked: selectedRoute === 'All roads',
+      onSelect: () => setSelectedRoute('All roads'),
+    }, ...displayedRoutes.map((r) => ({
+      key: r.id,
+      label: r.name,
+      checked: r.id === selectedRoute.id,
+      onSelect: () => setSelectedRoute(r),
+    }))],
+  }];
+
   return (
     <div className='mapsetup-home'>
-      <div className={'toolbar'}>
-        <div className={'left'}>
-          <span>Filter</span>
-
-          <RIDEDropdown
-            label={''}
-            extraClasses={'extra-margin-right open-right'}
-            items={LAYERS}
-            handler={(layer) => setSelectedLayer(layer.key)}
-            value={LAYERS.find((l) => l.key === selectedLayer)} />
-
-          <RIDEDropdown
-            label={''}
-            extraClasses={'extra-margin-right fixed-width'}
-            items={['All service areas', ...displayedAreas]}
-            handler={(area) => setSelectedArea(area)}
-            value={selectedArea} />
-
-          <RIDEDropdown
-            label={''}
-            extraClasses={'extra-margin-right'}
-            items={['All roads', ...displayedRoutes]}
-            handler={(route) => setSelectedRoute(route)}
-            value={selectedRoute} />
-        </div>
-      </div>
-
       <div className='mapsetup-body'>
         { editing && callout &&
           <EditChainUp
@@ -416,6 +437,7 @@ export default function Home() {
             <SetupSegmentsLayer visible={selectedLayer === 'segments'} />
             <SetupAvalancheAreasLayer visible={selectedLayer === 'avalanche'} />
             <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
+            <Filters ref={filtersRef} sections={filterSections} />
           </Map>
         </MapContext.Provider>
       </div>
