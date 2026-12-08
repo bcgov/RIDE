@@ -130,7 +130,7 @@ export default function Home() {
   // the avalanche area being created or edited
   const [ editor, dispatch ] = useReducer(editorReducer, getInitialEditor());
   const [ saving, setSaving ] = useState(false);
-  const [ closing, setClosing ] = useState(null); // { saved }, held while the panel leaves
+  const [ closing, setClosing ] = useState(false); // held while the panel leaves
   const avalancheAreas = useSelector(selectAllAvalancheAreas);
   const districts = useSelector(selectAllDistricts);
   const serviceAreaBoundaries = useSelector(selectAllServiceAreaBoundaries);
@@ -559,16 +559,16 @@ export default function Home() {
         type: 'success',
         message: editor.id ? `Changes to “${payload.name}” published` : `Avalanche area “${payload.name}” published`,
       });
-      setClosing({ saved: result.payload });
+      setClosing(true);
 
     }).catch((error) => {
       if (error.payload?.data?.error === 'has_active_events') {
         setAlertContext({ message: LOCKED_MESSAGE });
         storeDispatch(refreshAvalancheAreas());
-        setClosing({});
+        setClosing(true);
       } else if (error.payload?.status === 404) {
         setAlertContext({ message: DELETED_MESSAGE });
-        setClosing({});
+        setClosing(true);
       } else {
         console.error(error);
         setAlertContext({
@@ -598,16 +598,11 @@ export default function Home() {
     if (coords) { map.getView().animate({ center: ll2g(coords), duration: motion(400) }); }
   };
 
-  // the panel has gone: close the editor, then select the area just saved
+  // the panel has gone: close the editor, leaving nothing selected
   const finishAvalancheArea = () => {
-    const saved = closing?.saved;
     dispatch({ type: 'close' });
-    setClosing(null);
-
-    const feature = saved && map.get('avalancheAreas').getSource().getFeatures().find(
-      (f) => f.get('avalancheArea')?.id === saved.id
-    );
-    if (feature?.get('visible')) { select(map, feature, feature.getGeometry().getCoordinateAt(0.5)); }
+    setClosing(false);
+    select(map, null);
   };
 
   // 'All roads' and 'All service areas' are also the saved markers
@@ -682,11 +677,11 @@ export default function Home() {
             details={details}
             saving={saving}
             lookingUp={isLookingUp(editor)}
-            closing={!!closing}
+            closing={closing}
             onSave={saveAvalancheArea}
             onCancel={() => {
               setAlertContext(withoutToast);
-              setClosing({});
+              setClosing(true);
             }}
             onOpened={fitAvalancheArea}
             onClosed={finishAvalancheArea}
@@ -704,7 +699,7 @@ export default function Home() {
               filter={filter}
               visible={selectedLayer === 'avalanche'}
               canEdit={!!authContext.is_superuser}
-              closing={!!closing}
+              closing={closing}
               onSelect={setSelected} />
             <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
             <Filters ref={filtersRef} sections={filterSections} />
