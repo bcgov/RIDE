@@ -6,26 +6,6 @@
   flex-direction: column;
   overflow: hidden;
 
-  .toolbar {
-    display: flex;
-    background: $Grey20;
-    padding: .5rem;
-    margin: 16px 24px;
-    border-radius: 8px;
-    font-size: 14px;
-
-    .left {
-      display: flex;
-      align-items: center;
-    }
-
-    .open-right .ride-dropdown-menu {
-      left: 1rem;
-      right: auto;
-      transform-origin: top left;
-    }
-  }
-
   .mapsetup-body {
     flex: 1;
     min-height: 0;
