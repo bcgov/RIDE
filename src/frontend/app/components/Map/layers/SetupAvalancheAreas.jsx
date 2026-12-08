@@ -209,6 +209,8 @@ export default function SetupAvalancheAreasLayer({
   const [ hovered, setHovered ] = useState(null);
   const [ dragging, setDragging ] = useState(false);
   const draggingRef = useRef(false);
+  // a new end's spinner card, once its road is found, while its route is checked
+  const [ endPending, setEndPending ] = useState(false);
   // the pointer left the map during a drag, so the drop ends the hover
   const leftRef = useRef(false);
   // kept after closing, so the dialog text holds
@@ -319,6 +321,7 @@ export default function SetupAvalancheAreasLayer({
     dragRef.current = null;
     roadRef.current = null;
     setDrag(false);
+    setEndPending(false);
 
     Object.keys(pinsRef.current).forEach(removePin);
     showRoute([]);
@@ -777,8 +780,10 @@ export default function SetupAvalancheAreasLayer({
     }
   };
 
-  /* The end has no pin or point until it is on the start's road and routed.
-   * Meanwhile no other end can be chosen and the start stays put.
+  /* The end has no point until it is on the start's road and routed; its pin
+   * waits where it was placed while its road is found, then on the road with
+   * a spinner while it is routed, and goes if the spot is refused.
+   * No other end can be chosen and the start stays put.
    */
   const newEnd = async (coordinate) => {
     const startPin = getPin('start');
@@ -787,6 +792,8 @@ export default function SetupAvalancheAreasLayer({
     const check = Symbol('end');
     endCheckRef.current = check;
     setDraggable(startPin, false);
+    const pin = addPin('end', coordinate);
+    let placed = false;
 
     try {
       // wait for a new start's road
@@ -798,6 +805,8 @@ export default function SetupAvalancheAreasLayer({
       const found = await locate('end', coordinate);
       if (!found) { return; }
       if (!isValidPlacement('end', found.location)) { return; }
+      pin.getGeometry().setCoordinates(found.coordinate);
+      setEndPending(true);
 
       const line = await route(start, found.location.coords);
       if (!line || !isCurrent('end', found.token)) { return; }
@@ -817,8 +826,9 @@ export default function SetupAvalancheAreasLayer({
       dispatchRef.current({ type: 'add point', key: 'end', location: found.location });
       dispatchRef.current({ type: 'update route', value: line });
       dispatchRef.current({ type: 'update mode', value: 'open' });
-      addPin('end', found.coordinate, true);
+      setDraggable(pin, true);
       findNearby('end', found.location);
+      placed = true;
 
     } catch (error) {
       if (endCheckRef.current !== check) { return; }
@@ -828,6 +838,11 @@ export default function SetupAvalancheAreasLayer({
       if (endCheckRef.current === check) {
         endCheckRef.current = null;
         setDraggable(startPin, true);
+        setEndPending(false);
+        if (!placed) {
+          removePin('end');
+          dispatchRef.current({ type: 'update linked', key: 'end', value: false });
+        }
       }
     }
   };
@@ -1176,8 +1191,13 @@ export default function SetupAvalancheAreasLayer({
     });
   }, [map, editor.points, editor.order]);
 
-  // the hovered pin's callout, beside the pin and moving with it
-  const tipKey = !dragging && !closing && editor.points[hovered] ? hovered : null;
+  // the hovered pin's callout, or a new end's while it is checked, beside the
+  // pin and moving with it
+  const tipKey = (() => {
+    if (closing) { return null; }
+    if (endPending) { return 'end'; }
+    return !dragging && editor.points[hovered] ? hovered : null;
+  })();
   useEffect(() => {
     if (!map || !callout || !tipKey) { return; }
     const pin = helpersRef.current.getPin(tipKey);
@@ -1199,6 +1219,7 @@ export default function SetupAvalancheAreasLayer({
 
   const tip = (() => {
     if (!callout || !tipKey) { return null; }
+    if (endPending) { return <MapCallout overlay={callout} loading passive />; }
 
     const { key, name, description, location } = editor.points[tipKey];
     const number = editor.order.filter(isMidpoint).indexOf(key) + 1;
