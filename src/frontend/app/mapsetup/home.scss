@@ -26,18 +26,6 @@
   .map-container {
     position: relative;
   }
-
-  .modal-root.confirm-delete .modal-dialog .modal-outer .modal-center .modal-panel {
-    width: 320px;
-    border: none; // reset native <dialog> chrome
-    padding: 0;
-    color: inherit;
-
-    .modal-content .modal-header .modal-title-container .modal-title {
-      font-size: 1rem;
-      padding: 1rem;
-    }
-  }
 }
 
 // While a side panel is open the header drops its hairline and toasts centre
