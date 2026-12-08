@@ -308,6 +308,9 @@ With the defaults you get:
   are new)
 - 30 road conditions and 10 chain-ups, saved the same way their pages save
   them
+- 5 avalanche areas on highways in the organizations' areas, set up by the
+  sample superuser the way Map settings saves them, one of them locked by an
+  active avalanche incident
 
 Sample usernames start with `sample_` and have `@example.com` addresses. They
 have no password, so nobody can sign in as them. Your own user (`--user`, which
@@ -322,12 +325,12 @@ published.
 |--------|--------------|
 | `-n`, `--count` | Number of events (default 100) |
 | `--pending` | Number of events awaiting approval (default 10% of the count) |
-| `--road-conditions`, `--chain-ups` | How many of each (default 30 and 10) |
+| `--road-conditions`, `--chain-ups`, `--avalanche-areas` | How many of each (default 30, 10 and 5). Without sample organizations, avalanche areas need a superuser `--user` |
 | `--organizations` | Number of sample organizations (default 6). With 0, events can go anywhere and are created by `--user` and `--submitter` |
 | `--user-orgs` | How many organizations `--user` joins (default 2) |
 | `--user`, `--submitter` | Who joins the organizations, and, with `--organizations 0`, the non-approver who submits the pending events |
 | `--seed` | Random seed, for repeatable data |
-| `--clear` | First delete every event, every organization, requests to join one and the sample users |
+| `--clear` | First delete every event, every avalanche area, every organization, requests to join one and the sample users |
 | `--sync` | Publish the new events to Open511 |
 
 Each sample organization needs service areas that no other organization has.
@@ -521,7 +524,7 @@ lets government IP ranges reach it.
 | `event <id> [version]` | Show an event with its meta, source and user details |
 | `verify_geometry <id> [--fix]` | Check an event's geometry and repair it |
 | `remove_open511_events <eid>...` | Remove events from Open511 by ID |
-| `seed_data` | Random sample organizations, users, events, road conditions and chain-ups (see [Sample data](#sample-data)) |
+| `seed_data` | Random sample organizations, users, events, road conditions, chain-ups and avalanche areas (see [Sample data](#sample-data)) |
 | `reset_events`, `reset_rcs`, `create_rc`, `create_from_json`, `sandbox` | Development helpers for creating, clearing and timing events |
 | `build_route_geometries`, `update_tlids` | Fill in route geometries and network segment IDs from the Route Planner |
 | `test_auto_clearing`, `test_events`, `test_versions` | Manual checks of clearing and versioning |

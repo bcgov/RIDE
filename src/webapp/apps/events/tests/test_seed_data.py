@@ -1,10 +1,16 @@
+import json
+import random
 from io import StringIO
 
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
-from apps.events.management.commands.seed_data import Command
+from apps.events.management.commands.seed_data import SAMPLE_USER_PREFIX, Command
+from apps.segments.models import AvalancheArea
+from apps.segments.serializers import AvalancheAreaSerializer, has_active_events
 
 
 class TestGrantAdmins(TestCase):
@@ -103,3 +109,74 @@ class TestGrantAdmins(TestCase):
         # --user isn't added twice when it's also an admin
         for entry in organizations:
             self.assertLessEqual(entry['approvers'].count(user), 1)
+
+
+@override_settings(DISABLE_OPEN511_SYNC=True, DISABLE_EVENT_NOTIFICATIONS=True)
+class TestAvalancheAreas(TestCase):
+    def setUp(self):
+        random.seed(1)
+        self.user = get_user_model().objects.create_superuser(username='admin')
+        self.command = Command(stdout=StringIO(), stderr=StringIO())
+
+    def create(self, count, organizations=(), outsider=None):
+        self.command.create_avalanche_areas(list(organizations), outsider, self.user,
+                                            self.command.get_segments(), [], count)
+        return list(AvalancheArea.current.select_related('area', 'user'))
+
+    def assert_valid(self, areas, creator):
+        for area in areas:
+            data = {'name': area.name, 'points': area.points, 'geometry': json.loads(area.geometry.json)}
+            serializer = AvalancheAreaSerializer(data=data)
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+            self.assertEqual(area.user, creator)
+            self.assertTrue(area.user.is_superuser)
+            self.assertTrue(area.road_name.startswith('Highway '))
+
+    def test_areas_anywhere_by_user_without_organizations(self):
+        areas = self.create(3)
+
+        self.assertEqual(len(areas), 3)
+        self.assert_valid(areas, self.user)
+        self.assertEqual(sum(has_active_events(area) for area in areas), 1)
+
+    def test_areas_in_organizations_by_outsider(self):
+        organizations, outsider = self.command.create_organizations(2, self.user, 1)
+
+        areas = self.create(2, organizations, outsider)
+
+        self.assertEqual(len(areas), 2)
+        self.assert_valid(areas, outsider)
+        held = {area.id for entry in organizations for area in entry['areas']}
+        self.assertTrue(all(area.area_id in held for area in areas))
+        self.assertEqual(sum(has_active_events(area) for area in areas), 1)
+
+    def test_one_area_is_not_locked(self):
+        areas = self.create(1)
+
+        self.assertEqual(len(areas), 1)
+        self.assertFalse(has_active_events(areas[0]))
+
+    def test_none_when_zero(self):
+        call_command('seed_data', '--count', '1', '--pending', '0', '--road-conditions', '0', '--chain-ups', '0',
+                     '--avalanche-areas', '0', '--organizations', '0', '--user', 'admin', stdout=StringIO())
+
+        self.assertFalse(AvalancheArea.objects.exists())
+
+    def test_clear_deletes_areas_made_by_sample_users(self):
+        organizations, outsider = self.command.create_organizations(2, self.user, 1)
+        self.create(2, organizations, outsider)
+        AvalancheArea.current.first().delete()  # a second, deleted version
+
+        command = Command(stdout=StringIO(), stderr=StringIO())
+        command.clear()
+
+        self.assertFalse(AvalancheArea.objects.exists())
+        self.assertFalse(get_user_model().objects.filter(username__startswith=SAMPLE_USER_PREFIX).exists())
+        self.assertIn('), 2 avalanche areas, ', command.stdout.getvalue())
+
+    def test_user_who_is_not_superuser_without_organizations(self):
+        get_user_model().objects.create_user(username='submitter')
+
+        with self.assertRaisesMessage(CommandError, "submitter is not a superuser, so can't set up avalanche areas"):
+            call_command('seed_data', '--organizations', '0', '--chain-ups', '0', '--user', 'submitter',
+                         stdout=StringIO())
