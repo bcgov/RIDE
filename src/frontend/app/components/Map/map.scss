@@ -5,30 +5,77 @@
   flex: 1;
   overflow: hidden;
 
-  .ol-scale-line {
-    background: var(--ol-partial-background-color);
-    border-radius: 4px;
+  .ol-zoom {
+    top: auto;
     left: auto;
-    right: 1rem;
-    bottom: 4rem;
-    padding: 2px;
-    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 3px;
+    background: $White;
+    border: 1px solid $MyAccountHeader;
+    border-radius: 4px;
 
-    @media (min-width: 576px) {
-      right: 1rem;
-      bottom: 1rem;
+    button {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      margin: 0;
+      padding: 0;
+      border-radius: 2px;
+      background: none;
+      color: $Type-Primary;
+      cursor: pointer;
+
+      &:hover, &:focus {
+        background: $Grey40;
+        outline: none;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: 1px;
+      }
+
+      svg {
+        width: 14px;
+        height: 14px;
+      }
     }
 
-    @media (min-width: 992px) {
-      right: 4rem;
-      bottom: 1rem;
+    // divider centred in the gap between the buttons
+    .ol-zoom-out {
+      position: relative;
+
+      &::before {
+        content: '';
+        position: absolute;
+        top: -4px;
+        left: 0;
+        right: 0;
+        border-top: 1px solid $Divider;
+      }
     }
   }
 
+  // left of the zoom control
+  .ol-scale-line {
+    background: rgba(255, 255, 255, 0.8);
+    border-radius: 4px;
+    left: auto;
+    right: 44px;
+    bottom: 14px;
+    padding: 2px;
+    position: absolute;
+  }
+
   .ol-scale-line-inner {
-    border: 1px solid var(--ol-subtle-foreground-color);
+    border: 1px solid $Type-Primary;
     border-top: none;
-    color: var(--ol-foreground-color);
+    color: $Type-Primary;
     font-size: 0.75rem;
     text-align: center;
     font-family: 'BC Sans';

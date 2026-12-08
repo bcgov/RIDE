@@ -3,7 +3,7 @@ import { createContext } from 'react';
 import { applyStyle } from 'ol-mapbox-style';
 import Map from 'ol/Map';
 import MVT from 'ol/format/MVT.js';
-import { ScaleLine } from 'ol/control.js';
+import { ScaleLine, Zoom } from 'ol/control.js';
 import { circular } from 'ol/geom/Polygon';
 import VectorTileLayer from 'ol/layer/VectorTile.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
@@ -19,6 +19,8 @@ import proj4 from 'proj4';
 import * as turf from '@turf/turf';
 import { MultiLineString } from 'ol/geom';
 import { Feature } from 'ol';
+import { icon } from '@fortawesome/fontawesome-svg-core';
+import { faMinus, faPlus } from '@fortawesome/pro-solid-svg-icons';
 
 import overrides from './overrides.js';
 import { BASE_MAP_URL, MAP_STYLE_URL } from '../../env.js';
@@ -244,12 +246,24 @@ export function createMap() {
     });
   }
 
+  // the control is not React, so the labels are plain SVG elements
+  const zoom = new Zoom({
+    zoomInLabel: icon(faPlus).node[0],
+    zoomOutLabel: icon(faMinus).node[0],
+    duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
+  });
+  // OpenLayers passes right-clicks on controls to the map's contextmenu handlers
+  zoom.element.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
   // create map
   const map = new Map({
     layers: [vectorLayer, aerialLayer, roadLayer, symbolLayer, debugLayer],
     view: view,
     moveTolerance: 7,
-    controls: [new ScaleLine({ units: 'metric' })],
+    controls: [zoom, new ScaleLine({ units: 'metric' })],
   });
 
   map.set('base', 'vector')

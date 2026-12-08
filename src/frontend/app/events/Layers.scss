@@ -12,6 +12,10 @@
   box-shadow: 0 1.937px 4.358px 0 rgba(0,0,0,.13),0 .363px 1.089px 0 rgba(0,0,0,.1);
   overflow: hidden;
   font-size: 14px;
+  // ends above the map's zoom control: 10px top, 56px control, 12px inset, 8px gap
+  max-height: calc(100% - 86px);
+  display: flex;
+  flex-direction: column;
 
   &.closed {
     width: auto;
@@ -50,6 +54,11 @@
  .tab {
     background: $Grey10;
     padding: 0.5rem;
+    // the legend scrolls itself; other tabs scroll here
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
 
     .layers .group {
       color: $BC-Blue;
