@@ -8,6 +8,7 @@ import { faCircleDot } from '@fortawesome/pro-solid-svg-icons';
 import * as turf from '@turf/turf';
 
 // OpenLayers
+import { containsExtent } from 'ol/extent';
 import { LineString, Point } from 'ol/geom';
 import GeoJSON from 'ol/format/GeoJSON';
 import VectorLayer from 'ol/layer/Vector';
@@ -21,6 +22,7 @@ import { getNearby } from '../../../events/forms/Location/helpers';
 import { getRoute } from '../../../shared';
 import { get } from '../../../shared/helpers';
 import ConfirmDialog from '../../shared/ConfirmDialog';
+import { ROAD_ABBREVIATIONS } from '../../shared/helper';
 import {
   DELETED_MESSAGE, LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
   NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, getReferences, getRoadName, isMidpoint, midpointMessage,
@@ -29,7 +31,9 @@ import {
 import MapCallout, { PointMarker, placeCallout } from '../../../mapsetup/MapCallout';
 import { deleteAvalancheArea, fetchAvalancheArea } from '../../../slices/avalancheAreas';
 import RideFeature from '../feature';
-import { coordsMatch, featuresAtPixel, g2ll, getDRA, ll2g, selectFeature, snapToRoad } from '../helpers';
+import {
+  coordsMatch, featuresAtPixel, g2ll, getDRA, getDRASegments, ll2g, selectFeature, snapToRoad,
+} from '../helpers';
 import { avalancheAreaStyles, avalanchePinStyle, avalancheRouteStyles } from '../styles';
 import { pinLocation } from './Pins';
 
@@ -55,10 +59,34 @@ const HIT_TOLERANCE = 6;
 // a right-click this many pixels from a road or the route is on it
 const ROAD_TOLERANCE = 12;
 
+// start or end dragged past the route snaps to its road this many pixels away
+const SNAP_TOLERANCE = 50;
+
 const END_HINT = 'Right click again to add an avalanche area end point';
 const MIDPOINT_HINT = 'Right click again between start and end to set midpoints';
 
 const hasRoad = (location) => !!location?.name && location.name !== 'error';
+
+// road names as saved may use either form
+const sameRoadName = (a, b) => a?.replaceAll('Hwy ', 'Highway ') === b?.replaceAll('Hwy ', 'Highway ');
+
+// words a road name may have spelled out where the road atlas abbreviates them
+const EXPANDED_WORDS = new Set(Object.values(ROAD_ABBREVIATIONS).flatMap((words) => words.split(/\s+/)));
+
+/* A CQL filter for the DRA segments that could be on the named road: a
+ * highway by its route number, and any other road by the words of its name
+ * that are never abbreviated
+ */
+function roadFilter(name) {
+  const quoted = (value) => `'${value.replaceAll("'", "''")}'`;
+  const highway = /^(?:Hwy|Highway) (\d\S*)$/.exec(name);
+  if (highway) {
+    const number = highway[1];
+    return `(HIGHWAY_ROUTE_NUMBER = ${quoted(number)} OR HIGHWAY_ROUTE_NUMBER LIKE ${quoted(`${number}+%`)})`;
+  }
+  const words = name.split(/\s+/).filter((word) => word && !EXPANDED_WORDS.has(word));
+  return `ROAD_NAME_FULL LIKE ${quoted(`%${words.join('%')}%`)}`;
+}
 
 function isOnRoad(map, pixel) {
   return map.getFeaturesAtPixel(pixel, { hitTolerance: ROAD_TOLERANCE })
@@ -206,6 +234,8 @@ export default function SetupAvalancheAreasLayer({
   const startRef = useRef(null);
   // the accepted route measured for the pin being dragged
   const dragRef = useRef(null);
+  // the area's road in the view it was looked up for
+  const roadRef = useRef(null);
   // the latest area read again before Edit or Delete
   const fetchRef = useRef(0);
 
@@ -242,6 +272,8 @@ export default function SetupAvalancheAreasLayer({
     pin.on('change:hovered', () => {
       if (getPin(key) !== pin) { return; }
       const on = !!pin.get('hovered');
+      // ready for a drag
+      if (on && pin.get('canDrag')) { findRoad(); }
       setHovered((current) => (on ? key : (current === key ? null : current)));
       dispatchRef.current({ type: 'update linked', key, value: on });
     });
@@ -276,6 +308,7 @@ export default function SetupAvalancheAreasLayer({
     endCheckRef.current = null;
     startRef.current = null;
     dragRef.current = null;
+    roadRef.current = null;
     setDrag(false);
 
     Object.keys(pinsRef.current).forEach(removePin);
@@ -288,21 +321,25 @@ export default function SetupAvalancheAreasLayer({
 
   const isCurrent = (key, token) => lookupsRef.current[key] === token;
 
-  /* Snap a pin's spot to a road and look up its road, as for event pins.
-   * Returns the location and the snapped coordinate, or null once a later
-   * lookup for the same key, or closing the editor, has replaced this one.
+  /* Snap a pin's spot to a road and look up its road, as for event pins,
+   * keeping to the area's road where it is given.  Returns the location and
+   * the snapped coordinate, or null once a later lookup for the same key, or
+   * closing the editor, has replaced this one.
    */
-  const locate = async (key, coordinate) => {
+  const locate = async (key, coordinate, road) => {
     const token = ++tokenRef.current;
     lookupsRef.current[key] = token;
     dispatchRef.current({ type: 'update lookup', key, value: true });
 
     try {
-      const snapped = snapToRoad(coordinate, map.getPixelFromCoordinate(coordinate), map) || coordinate;
+      const snapped = (road?.lines && snapToAreaRoad(road.lines, coordinate))
+        || snapToRoad(coordinate, map.getPixelFromCoordinate(coordinate), map)
+        || coordinate;
       const [ lng, lat ] = g2ll(snapped);
+      const onRoad = road && ((properties) => sameRoadName(pinLocation({}, properties).name, road.name));
       const [ timezone, { properties, closest } ] = await Promise.all([
         get(`${API_HOST}/api/timezone`, { lat, lng }),
-        getDRA(snapped, null, map),
+        getDRA(snapped, null, map, onRoad),
       ]);
       if (!isCurrent(key, token)) { return null; }
 
@@ -471,11 +508,59 @@ export default function SetupAvalancheAreasLayer({
     return dragRef.current;
   };
 
+  /* The road of an area with a route, looked up in view when not already
+   * found for this view, so a dragged pin stays on it rather than taking a
+   * crossing road.  `lines` is undefined while it is looked up, and null if
+   * it can't be found.  Returns nothing for a lone start.
+   */
+  const findRoad = () => {
+    const { points, route } = editorRef.current;
+    const start = points.start?.location;
+    if (!hasRoad(start) || !points.end?.location?.coords || route.length < 2) { return null; }
+
+    const { name } = start;
+    const extent = map.getView().calculateExtent(map.getSize());
+    const cached = roadRef.current;
+    if (cached?.name === name && containsExtent(cached.extent, extent)) { return cached; }
+
+    const road = { name, extent, lines: undefined };
+    roadRef.current = road;
+    getDRASegments(extent, roadFilter(name)).then((features) => {
+      const lines = (features || [])
+        .filter((feature) => sameRoadName(pinLocation({}, feature.properties).name, name))
+        .flatMap(({ geometry }) => (geometry.type === 'MultiLineString' ? geometry.coordinates : [geometry.coordinates]))
+        .map((line) => line.filter((pair, ii) => ii < 1 || !coordsMatch(pair, line[ii - 1])))
+        .filter((line) => line.length > 1);
+      road.lines = lines.length ? turf.multiLineString(lines) : null;
+
+    }).catch((error) => {
+      console.error(error);
+      road.lines = null;
+    });
+    return road;
+  };
+
+  // the nearest spot on the area's road within snapping distance, or null
+  const snapToAreaRoad = (lines, coordinate) => {
+    const view = map.getView();
+    const resolution = getPointResolution(view.getProjection(), view.getResolution(), coordinate, 'm');
+    const nearest = turf.nearestPointOnLine(lines, turf.point(g2ll(coordinate)), { units: 'meters' });
+    return nearest.properties.dist <= SNAP_TOLERANCE * resolution ? ll2g(nearest.geometry.coordinates) : null;
+  };
+
+  /* Where start or end goes past the route: the nearest spot on the area's
+   * road, or on any road until that road is found
+   */
+  const snapPastRoute = (coordinate, pixel) => {
+    const lines = findRoad()?.lines;
+    return lines ? snapToAreaRoad(lines, coordinate) : snapToRoad(coordinate, pixel, map);
+  };
+
   /* Where a dragged pin goes: a lone start to any road, a midpoint along the
-   * route, and start or end to a road.  Pins stop short of their neighbours,
-   * and start and end stay over 300m apart.  An inward drag of start or end
-   * shortens the line drawn; an outward one leaves it until the drop is
-   * routed.  Returns nothing to leave the pin where it is.
+   * route, and start or end to the area's road.  Pins stop short of their
+   * neighbours, and start and end stay over 300m apart.  An inward drag of
+   * start or end shortens the line drawn; an outward one leaves it until the
+   * drop is routed.  Returns nothing to leave the pin where it is.
    */
   const dragMove = (pin, coordinate) => {
     const key = pin.get('key');
@@ -516,12 +601,12 @@ export default function SetupAvalancheAreasLayer({
       return along(clamp(positionOnRoute(g2ll(coordinate), drag.line)));
     }
 
-    // past its end of the route, start or end snaps to a road and the line
+    // past its end of the route, start or end snaps to its road and the line
     // waits for the drop; otherwise it slides along the route
     const target = positionOnRoute(g2ll(coordinate), drag.line);
     const outward = (position) => (key === 'start' ? position < 1 : position > drag.length - 1);
     if (outward(target)) {
-      const snapped = snapToRoad(coordinate, pixel, map);
+      const snapped = snapPastRoute(coordinate, pixel);
       if (snapped && outward(positionOnRoute(g2ll(snapped), drag.line))) {
         showRoute();
         return snapped;
@@ -565,7 +650,7 @@ export default function SetupAvalancheAreasLayer({
     if (other) { setDraggable(other, false); }
 
     // locate sets the key's token before its first await
-    const lookup = locate(key, pin.getGeometry().getCoordinates());
+    const lookup = locate(key, pin.getGeometry().getCoordinates(), findRoad());
     const token = lookupsRef.current[key];
 
     try {
@@ -953,6 +1038,7 @@ export default function SetupAvalancheAreasLayer({
     endCheckRef.current = null;
     startRef.current = null;
     dragRef.current = null;
+    roadRef.current = null;
     fetchRef.current += 1;
   }, []);
 
