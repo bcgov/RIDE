@@ -23,13 +23,13 @@ import { get } from '../../../shared/helpers';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import {
   LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
-  NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, isMidpoint, orderPoints, pointKey, pointTooltip,
-  positionOnRoute, routeProblem,
+  NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, isMidpoint, orderPoints, pointKey, positionOnRoute,
+  routeProblem,
 } from '../../../mapsetup/helpers';
 import { deleteAvalancheArea, refreshAvalancheAreas } from '../../../slices/avalancheAreas';
-import RideFeature, { PinFeature } from '../feature';
-import { coordsMatch, g2ll, getDRA, ll2g, selectFeature, snapToRoad } from '../helpers';
-import Styles, { avalancheAreaStyles, labelStyle } from '../styles';
+import RideFeature from '../feature';
+import { coordsMatch, featuresAtPixel, g2ll, getDRA, ll2g, selectFeature, snapToRoad } from '../helpers';
+import { avalancheAreaStyles, avalanchePinStyle, avalancheRouteStyles } from '../styles';
 import { pinLocation } from './Pins';
 
 /* DBC22-7831: avalanche areas on the Map Setup page, and, for superusers, the
@@ -46,6 +46,10 @@ const DRAG_GAP_PIXELS = 20;
 // and start and end stop this much further apart than the minimum, so the
 // route found on the drop still passes
 const DRAG_MARGIN_METRES = 10;
+
+// areas, the route and pins are found this many pixels away, for hover,
+// click and right-click alike
+const HIT_TOLERANCE = 6;
 
 function layerStyle(feature) {
   if (!feature.get('visible')) { return null; }
@@ -64,6 +68,8 @@ function addAvalancheAreasLayer(map) {
     });
     layer.listenForHover = true;
     layer.listenForClicks = true;
+    layer.hitTolerance = HIT_TOLERANCE;
+    layer.setZIndex(250);  // above the highway symbols
     map.addLayer(layer);
     map.set('avalancheAreas', layer);
   }
@@ -81,9 +87,14 @@ function addRouteLayer(map) {
     });
     layer.listenForHover = true;
     layer.listenForClicks = true;
+    layer.hitTolerance = HIT_TOLERANCE;
     layer.setZIndex(1000);
-    layer.getSource().addFeature(new PinFeature({
-      style: 'route', geometry: new LineString([]), isVisible: true, noSelect: true,
+    layer.getSource().addFeature(new RideFeature({
+      styles: avalancheRouteStyles,
+      geometry: new LineString([]),
+      isVisible: true,
+      noSelect: true,
+      cursor: 'default',
     }));
     map.addLayer(layer);
     map.set('avalancheRoute', layer);
@@ -104,11 +115,20 @@ function addPinsLayer(map) {
     layer.listenForHover = true;
     layer.listenForClicks = true;
     layer.canDragFeatures = true;
+    layer.hitTolerance = HIT_TOLERANCE;
     layer.setZIndex(1001);  // above the route
     map.addLayer(layer);
     map.set('avalanchePins', layer);
   }
   return map.get('avalanchePins');
+}
+
+// a pin's styles; midpoints show their number along the route
+function pinStyles(key, number) {
+  const kind = isMidpoint(key) ? 'mid' : key;
+  const label = number ? String(number) : '';
+  const normal = avalanchePinStyle(kind, 1, label);
+  return { static: normal, hover: avalanchePinStyle(kind, 1.2, label), active: normal };
 }
 
 /* `filter` and `visible` as in the other Map Setup layers.  `canEdit` turns on
@@ -163,16 +183,16 @@ export default function SetupAvalancheAreasLayer({
   };
 
   // a new pin stays put until its spot is accepted
-  const addPin = (key, coordinate, canDrag = false) => {
-    const pin = new PinFeature({
-      style: isMidpoint(key) ? 'mid' : key,
+  const addPin = (key, coordinate, canDrag = false, number) => {
+    const pin = new RideFeature({
+      styles: pinStyles(key, number),
       geometry: new Point(coordinate),
       isVisible: true,
       cursor: canDrag ? 'grab' : 'pointer',
       canDrag,
-      ignorePreview: true,
       type: 'avalanche pin',
       key,
+      number,
     });
     pin.dragMove = (coords) => dragMove(pin, coords);
     pin.dragEnd = (coords, e) => dragEndHandler(e, pin);
@@ -331,23 +351,25 @@ export default function SetupAvalancheAreasLayer({
     return true;
   };
 
-  /* Order the points along the route after a midpoint is placed.  The
-   * midpoint's resolved location is passed in, as editor state may not have
-   * caught up yet.
+  /* Order the points along the route after a midpoint is placed, and return
+   * the new order.  The midpoint's location is passed in, as editor state may
+   * not have caught up yet.
    */
   const reorder = (key, location) => {
     const current = editorRef.current;
-    if (current.route.length < 2) { return; }
-
     const order = current.order.includes(key)
       ? current.order
       : [...current.order.slice(0, -1), key, ...current.order.slice(-1)];
+    if (current.route.length < 2) { return order; }
+
     const editor = {
       ...current,
       order,
       points: { ...current.points, [key]: { ...current.points[key], key, location } },
     };
-    dispatchRef.current({ type: 'update order', value: orderPoints(editor, current.route) });
+    const ordered = orderPoints(editor, current.route);
+    dispatchRef.current({ type: 'update order', value: ordered });
+    return ordered;
   };
 
   /* Positions along the accepted route of a dragged pin and the points either
@@ -620,7 +642,9 @@ export default function SetupAvalancheAreasLayer({
   const addMidpoint = async (coordinate) => {
     const key = `mid${editorRef.current.nextMid}`;
     dispatchRef.current({ type: 'add point', key });
-    const pin = addPin(key, coordinate);
+    // ordered along the route where it was clicked, until its spot is accepted
+    const order = reorder(key, { coords: g2ll(coordinate) });
+    const pin = addPin(key, coordinate, false, order.filter(isMidpoint).indexOf(key) + 1);
 
     const discard = () => {
       removePin(key);
@@ -662,7 +686,7 @@ export default function SetupAvalancheAreasLayer({
     selectArea(null);
     dispatchRef.current({ type: 'edit', value: area });
     area.points.forEach((point, ii) => {
-      addPin(pointKey(ii, area.points.length), ll2g(point.location.coords), true);
+      addPin(pointKey(ii, area.points.length), ll2g(point.location.coords), true, ii);
     });
 
     const coords = area.geometry.coordinates.map((pair) => ll2g(pair));
@@ -708,9 +732,7 @@ export default function SetupAvalancheAreasLayer({
     const coordinate = e.coordinate;
     const pixel = e.pixel;
 
-    const found = e.map.getFeaturesAtPixel(pixel, {
-      layerFilter: (layer) => layer.listenForClicks,
-    });
+    const found = featuresAtPixel(e.map, pixel, (layer) => layer.listenForClicks);
     const pin = found.find((feature) => feature.get('type') === 'avalanche pin');
     const area = found.find((feature) => feature.get('type') === 'avalanche area');
     const onRoute = found.includes(routeFeature(e.map));
@@ -783,6 +805,17 @@ export default function SetupAvalancheAreasLayer({
 
   useEffect(() => { map?.get('avalancheAreas')?.setVisible(visible); }, [map, visible]);
 
+  // areas highlight on hover only while nothing is edited
+  useEffect(() => {
+    if (!map) { return; }
+
+    addAvalancheAreasLayer(map).listenForHover = !editor.mode;
+    if (editor.mode && map.hoveredFeature?.get('type') === 'avalanche area') {
+      map.hoveredFeature.set('hovered', false);
+      map.hoveredFeature = null;
+    }
+  }, [map, editor.mode]);
+
   // draw areas, hiding those filtered out and the one being edited until its
   // panel starts to close
   useEffect(() => {
@@ -836,7 +869,7 @@ export default function SetupAvalancheAreasLayer({
     routeFeature(map).getGeometry().setCoordinates(coords);
   }, [map, editor.mode, editor.route, closing]);
 
-  // pin tooltips, and midpoints removed in the side panel
+  // midpoints removed in the side panel, and midpoint numbers in route order
   useEffect(() => {
     if (!map?.get('avalanchePins')) { return; }
     const { getPin, removePin } = helpersRef.current;
@@ -845,15 +878,17 @@ export default function SetupAvalancheAreasLayer({
       if (!editor.points[key]) { removePin(key); }
     });
 
-    Object.entries(editor.points).forEach(([key, point]) => {
+    editor.order.filter(isMidpoint).forEach((key, ii) => {
       const pin = getPin(key);
-      if (!pin) { return; }
+      if (!pin || pin.get('number') === ii + 1) { return; }
 
-      const tooltip = pointTooltip(key, point, !!editor.lookups[key]);
-      pin.hover = [Styles.pin[pin.get('style')].hover, labelStyle(tooltip, 14, -6)];
-      pin.changed();
+      const styles = pinStyles(key, ii + 1);
+      pin.normal = styles.static;
+      pin.hover = styles.hover;
+      pin.active = styles.active;
+      pin.set('number', ii + 1);
     });
-  }, [map, editor.points, editor.lookups]);
+  }, [map, editor.points, editor.order]);
 
   return (
     <ConfirmDialog
