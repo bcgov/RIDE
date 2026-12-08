@@ -140,38 +140,40 @@ export default function Layout() {
         </NavLink>
 
         {authContext.username &&
-          <>
-            <NavLink to="/events/">Events</NavLink>
+          <nav className="main-nav" aria-label="Main">
+            <NavLink to="/events/" data-label="Events">Events</NavLink>
 
             { showUsersLink &&
-              <NavLink to="/users/">Users</NavLink>
+              <NavLink to="/users/" data-label="Users">Users</NavLink>
             }
 
             { showRoadConditionsLink &&
-              <NavLink to="/segments/">Road Conditions</NavLink>
+              <NavLink to="/segments/" data-label="Road conditions">Road conditions</NavLink>
             }
 
             { showChainUpsLink &&
-              <NavLink to="/chainups/">Chain-Ups</NavLink>
+              <NavLink to="/chainups/" data-label="Chain-ups">Chain-ups</NavLink>
             }
 
             { showChainUpsLink && authContext.enable_map_setup &&
-              <NavLink to="/mapsetup/">Map setup</NavLink>
+              <NavLink to="/mapsetup/" data-label="Map setup">Map setup</NavLink>
             }
-          </>
+          </nav>
         }
 
-        {(SHOW_DEBUG_CONTROL || debuggingIsOn) &&
-          <div className='right debug-toggle'>
-            <button
-              className={debuggingIsOn ? 'debugging' : ''}
-              aria-label={debuggingIsOn ? 'debug mode on' : 'debug mode off'}
-              onClick={() => { localStorage.setItem('debugging', !debuggingIsOn); setDebuggingIsOn(!debuggingIsOn)}}
-            ><FontAwesomeIcon icon={faBug} /></button>
-          </div>
-        }
+        <div className="header-actions">
+          {(SHOW_DEBUG_CONTROL || debuggingIsOn) &&
+            <div className='debug-toggle'>
+              <button
+                className={debuggingIsOn ? 'debugging' : ''}
+                aria-label={debuggingIsOn ? 'debug mode on' : 'debug mode off'}
+                onClick={() => { localStorage.setItem('debugging', !debuggingIsOn); setDebuggingIsOn(!debuggingIsOn)}}
+              ><FontAwesomeIcon icon={faBug} /></button>
+            </div>
+          }
 
-        <UserNavigation authContext={authContext} />
+          <UserNavigation authContext={authContext} />
+        </div>
       </header>
 
       <main>
