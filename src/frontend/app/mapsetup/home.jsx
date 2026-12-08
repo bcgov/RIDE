@@ -19,7 +19,7 @@ import Map from '../components/Map';
 import { SetupAvalancheAreasLayer, SetupChainUpsLayer, SetupSegmentsLayer } from '../components/Map/layers';
 import { chainupFeature } from '../components/Map/layers/SetupChainUps';
 import { AlertContext, AuthContext, MapContext } from '../contexts';
-import { Drag, g2ll, selectFeature } from '../components/Map/helpers.js';
+import { Drag, selectFeature } from '../components/Map/helpers.js';
 import RideFeature from '../components/Map/feature.js';
 import ContextMenu from '../events/ContextMenu';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
@@ -29,7 +29,7 @@ import Filters from './Filters';
 import MapCallout, { placeCallout } from './MapCallout';
 import {
   LOCKED_MESSAGE, MIDPOINT_MESSAGE, MIDPOINT_TOLERANCE_METRES,
-  distanceFromRoute, getReferences, getRoadName, isFindingRoad, isMidpoint, orderPoints,
+  distanceFromRoute, getReferences, getRoadName, isLookingUp, isMidpoint, orderPoints,
 } from './helpers';
 import editorReducer, { getInitialEditor } from './reducer';
 import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
@@ -477,10 +477,13 @@ export default function Home() {
       if (!point.name.trim()) {
         errors.points[key] = 'Point name is required';
       }
-      if (isFindingRoad(point.location) || !point.location.coords) {
+      if (!point.location.coords) {
         errors.form = 'Wait for the pins to finish loading';
       }
     });
+    if (isLookingUp(editor)) {
+      errors.form = 'Wait for the pins to finish loading';
+    }
 
     if (route.length < 2) {
       errors.form = errors.form || 'The road between the start and end points is still loading';
@@ -504,9 +507,7 @@ export default function Home() {
   };
 
   const saveAvalancheArea = () => {
-    // the route drawn between the start and end pins, as the event form does
-    const route = map.route.getGeometry().getCoordinates().map((pair) => g2ll(pair));
-
+    const { route } = editor;
     const errors = validate(route);
     dispatch({ type: 'update errors', value: errors || {} });
     if (errors) { return; }
@@ -628,6 +629,7 @@ export default function Home() {
             dispatch={dispatch}
             details={details}
             saving={saving}
+            lookingUp={isLookingUp(editor)}
             closing={!!closing}
             onSave={saveAvalancheArea}
             onCancel={() => setClosing({})}

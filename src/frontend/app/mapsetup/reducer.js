@@ -4,11 +4,16 @@ import { isMidpoint, pointKey } from './helpers';
  *
  * `mode` is null when closed, 'start' while waiting for the end pin, and
  * 'open' once the side panel shows.  Points are keyed 'start', 'midN' and
- * 'end', with `order` giving their order along the road.
+ * 'end', with `order` giving their order along the road.  A point's location
+ * changes only once a new spot is accepted.
  *
- * Pins reuse applyPinLocationUpdate and getNearby, so this reducer also
- * handles the actions they dispatch ('set <key>', 'add to pending' and 'add
- * candidates') the way the event form reducer does for start and end.
+ * `route` is the accepted line between start and end, lng/lat.  `lookups`
+ * holds the lookups running: a pin's road by its key ('end' also while a new
+ * end is checked) and 'route' for the line.
+ *
+ * Reference locations come from getNearby, so this reducer also handles the
+ * actions it dispatches ('add to pending' and 'add candidates') the way the
+ * event form reducer does for start and end.
  */
 
 export function getInitialEditor() {
@@ -18,6 +23,8 @@ export function getInitialEditor() {
     name: '',
     points: {},
     order: [],
+    route: [],
+    lookups: {},
     nextMid: 1,
     has_active_events: false,
     errors: {},
@@ -67,6 +74,7 @@ export default function editorReducer(editor, action) {
         name: area.name,
         points,
         order,
+        route: area.geometry.coordinates,
         nextMid: area.points.length,
         has_active_events: area.has_active_events,
       };
@@ -78,9 +86,12 @@ export default function editorReducer(editor, action) {
         ? [...editor.order, 'end']
         : [...editor.order.slice(0, -1), key, ...editor.order.slice(-1)];
 
+      const point = newPoint(key);
+      if (action.location) { point.location = action.location; }
+
       return {
         ...editor,
-        points: { ...editor.points, [key]: newPoint(key) },
+        points: { ...editor.points, [key]: point },
         order,
         nextMid: isMidpoint(key) ? editor.nextMid + 1 : editor.nextMid,
       };
@@ -97,7 +108,7 @@ export default function editorReducer(editor, action) {
       };
     }
 
-    case 'restore point': {
+    case 'update location': {
       return updatePoint(editor, action.key, { location: action.value });
     }
 
@@ -115,6 +126,14 @@ export default function editorReducer(editor, action) {
 
     case 'update order': {
       return { ...editor, order: action.value };
+    }
+
+    case 'update route': {
+      return { ...editor, route: action.value };
+    }
+
+    case 'update lookup': {
+      return { ...editor, lookups: { ...editor.lookups, [action.key]: action.value } };
     }
 
     case 'update errors': {
@@ -148,19 +167,6 @@ export default function editorReducer(editor, action) {
     }
 
     default: {
-      // 'set <key>' from applyPinLocationUpdate, as 'set start' in the event form
-      if (action.type.startsWith('set ')) {
-        const key = action.type.slice(4);
-        const location = editor.points[key]?.location;
-        if (!location) { return editor; }
-
-        // a pin was moved: drop the old point's reference locations
-        const value = action.value.pending
-          ? { ...action.value, nearby: [] }
-          : { ...location, ...action.value };
-        return updatePoint(editor, key, { location: value });
-      }
-
       return editor;
     }
   }

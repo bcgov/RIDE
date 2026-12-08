@@ -77,6 +77,44 @@ function transform_prop_value(value) {
 }
 
 
+/* The location of a pin once its road is known: the pending location with the
+ * road's properties, its display name and aliases, and road abbreviations
+ * expanded.  `properties` is empty when no road was found.
+ */
+export function pinLocation(location, properties, timezone) {
+  let aliases = [
+    properties?.ROAD_NAME_FULL,
+    properties?.ROAD_NAME_ALIAS1,
+    properties?.ROAD_NAME_ALIAS2,
+    properties?.ROAD_NAME_ALIAS3,
+    properties?.ROAD_NAME_ALIAS4,
+  ].filter(Boolean);
+
+  // Prioritize Highway name with number
+  const routeNumber = properties?.HIGHWAY_ROUTE_NUMBER?.split('+')[0];
+  let name = (routeNumber && properties?.ROAD_CLASS !== 'ramp') ? `Highway ${routeNumber}` : properties?.ROAD_NAME_FULL;
+  if (!name) { name = 'error'; }
+
+  aliases = aliases.filter((alias) => alias !== name);
+
+  const resolved = {
+    ... location,
+    ... properties,
+    ... timezone,
+    name,
+    alias: aliases[0],
+    aliases,
+    pending: false,
+    nearbyPending: true
+  };
+
+  // apply road abbreviation expansions
+  return Object.fromEntries(
+    Object.entries(resolved).map(([key, val]) => [key, transform_prop_value(val)])
+  );
+}
+
+
 /* Handler for any event that triggers updating the point and related info
   * (such as dragging the pin to a new location):
   *   1. reset the form data for the point
@@ -110,35 +148,7 @@ export async function applyPinLocationUpdate(e, point, dispatch, snapped, search
 
   updateRoute(e.map);
 
-  let aliases = [
-    properties?.ROAD_NAME_FULL,
-    properties?.ROAD_NAME_ALIAS1,
-    properties?.ROAD_NAME_ALIAS2,
-    properties?.ROAD_NAME_ALIAS3,
-    properties?.ROAD_NAME_ALIAS4,
-  ].filter(Boolean);
-
-  // Prioritize Highway name with number
-  const routeNumber = properties?.HIGHWAY_ROUTE_NUMBER?.split('+')[0];
-  let name = (routeNumber && properties?.ROAD_CLASS !== 'ramp') ? `Highway ${routeNumber}` : properties?.ROAD_NAME_FULL;
-  if (!name) { name = 'error'; }
-
-  aliases = aliases.filter((alias) => alias !== name);
-
-  Object.assign(location, {
-    ... properties,
-    ... timezone,
-    name,
-    alias: aliases[0],
-    aliases,
-    pending: false,
-    nearbyPending: true
-  });
-
-  // apply road abbreviation expansions
-  location = Object.fromEntries(
-    Object.entries(location).map(([key, val]) => [key, transform_prop_value(val)])
-  );
+  location = pinLocation(location, properties, timezone);
 
   dispatch({ type: point.action, value: location, });
 
