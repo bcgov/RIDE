@@ -21,13 +21,15 @@ import { AlertContext, MapContext } from '../../../contexts';
 import { API_HOST } from '../../../env';
 import { getNearby } from '../../../events/forms/Location/helpers';
 import { getRoute } from '../../../shared';
-import { get } from '../../../shared/helpers';
+import { getChainUpRoute } from '../../../shared/data/chainups';
+import { NetworkError, get } from '../../../shared/helpers';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import { ROAD_ABBREVIATIONS } from '../../shared/helper';
 import {
   DELETED_MESSAGE, LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
-  NO_ROAD_MESSAGE, NO_SERVICE_AREA_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, getReferences, getRoadName,
-  isMidpoint, midpointMessage, orderPoints, pointKey, pointTitle, positionOnRoute, routeProblem, withoutToast,
+  NOT_MINISTRY_MESSAGE, NO_ROAD_MESSAGE, NO_SERVICE_AREA_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute,
+  getReferences, getRoadName, isMidpoint, midpointMessage, orderPoints, pointKey, pointTitle, positionOnRoute,
+  routeProblem, withoutToast,
 } from '../../../mapsetup/helpers';
 import { areaAt } from '../../../mapsetup/EditChainUp';
 import MapCallout, { PointMarker, placeCallout } from '../../../mapsetup/MapCallout';
@@ -73,6 +75,20 @@ const END_HINT = 'Right click again to add an avalanche area end point';
 const MIDPOINT_HINT = 'Right click again between start and end to set midpoints';
 
 const hasRoad = (location) => !!location?.name && location.name !== 'error';
+
+/* Whether a lng/lat point is near a Ministry road, as chain-ups must be.  The
+ * chain-up route lookup refuses it with a 400 when it isn't; any other
+ * failure is thrown.
+ */
+async function onMinistryRoad(coords) {
+  try {
+    await getChainUpRoute(coords);
+    return true;
+  } catch (error) {
+    if (error instanceof NetworkError && error.message.includes('not a valid Ministry road')) { return false; }
+    throw error;
+  }
+}
 
 // road names as saved may use either form
 const sameRoadName = (a, b) => a?.replaceAll('Hwy ', 'Highway ') === b?.replaceAll('Hwy ', 'Highway ');
@@ -380,9 +396,10 @@ export default function SetupAvalancheAreasLayer({
   const isCurrent = (key, token) => lookupsRef.current[key] === token;
 
   /* Snap a pin's spot to a road and look up its road, as for event pins,
-   * keeping to the area's road where it is given.  Returns the location and
-   * the snapped coordinate, or null once a later lookup for the same key, or
-   * closing the editor, has replaced this one.
+   * keeping to the area's road where it is given, and for start and end,
+   * whether it is a Ministry road.  Returns the location, the snapped
+   * coordinate and that answer, or null once a later lookup for the same
+   * key, or closing the editor, has replaced this one.
    */
   const locate = async (key, coordinate, road) => {
     const token = ++tokenRef.current;
@@ -395,9 +412,11 @@ export default function SetupAvalancheAreasLayer({
         || coordinate;
       const [ lng, lat ] = g2ll(snapped);
       const onRoad = road && ((properties) => sameRoadName(pinLocation({}, properties).name, road.name));
-      const [ timezone, { properties, closest } ] = await Promise.all([
+      // midpoints are kept to the route between start and end
+      const [ timezone, { properties, closest }, ministry ] = await Promise.all([
         get(`${API_HOST}/api/timezone`, { lat, lng }),
         getDRA(snapped, null, map, onRoad),
+        isMidpoint(key) || onMinistryRoad([lng, lat]),
       ]);
       if (!isCurrent(key, token)) { return null; }
 
@@ -410,7 +429,7 @@ export default function SetupAvalancheAreasLayer({
         coords,
         candidates: [],
       }, properties, timezone);
-      return { location, coordinate: ll2g(coords), token };
+      return { location, coordinate: ll2g(coords), token, ministry };
 
     } catch (error) {
       if (!isCurrent(key, token)) { return null; }
@@ -499,10 +518,11 @@ export default function SetupAvalancheAreasLayer({
   );
 
   /* Check a placed pin: on a road, on the same road as the other points, a
-   * start in a service area, and for midpoints, on the route between start
-   * and end.  Shows a toast and returns false when it isn't.
+   * start in a service area, start and end on a Ministry road, and for
+   * midpoints, on the route between start and end.  Shows a toast and returns
+   * false when it isn't.
    */
-  const isValidPlacement = (key, location) => {
+  const isValidPlacement = (key, { location, ministry }) => {
     const { points, route: line } = editorRef.current;
     const others = Object.values(points).filter((point) => point.key !== key && point.location?.name);
     const sameRoad = hasRoad(location) && others.every((point) => point.location.name === location.name);
@@ -526,6 +546,10 @@ export default function SetupAvalancheAreasLayer({
     }
     if (key === 'start' && !inServiceArea(location)) {
       setAlertContext({ message: NO_SERVICE_AREA_MESSAGE });
+      return false;
+    }
+    if (!ministry) {
+      setAlertContext({ message: NOT_MINISTRY_MESSAGE });
       return false;
     }
     return true;
@@ -740,7 +764,7 @@ export default function SetupAvalancheAreasLayer({
       const found = await lookup;
       if (!found || getPin(key) !== pin) { return; }
 
-      if (!isValidPlacement(key, found.location)) {
+      if (!isValidPlacement(key, found)) {
         revert();
         return;
       }
@@ -808,14 +832,14 @@ export default function SetupAvalancheAreasLayer({
 
     const lookup = locate('start', coordinate);
     const placed = lookup.then((found) => (
-      hasRoad(found?.location) && inServiceArea(found.location) ? found.location : null
+      hasRoad(found?.location) && inServiceArea(found.location) && found.ministry ? found.location : null
     ), () => null);
     startRef.current = placed;
 
     try {
       const found = await lookup;
       if (!found || getPin('start') !== pin) { return; }
-      if (!isValidPlacement('start', found.location)) {
+      if (!isValidPlacement('start', found)) {
         dispatchRef.current({ type: 'close' });
         return;
       }
@@ -855,7 +879,7 @@ export default function SetupAvalancheAreasLayer({
 
       const found = await locate('end', coordinate);
       if (!found) { return; }
-      if (!isValidPlacement('end', found.location)) { return; }
+      if (!isValidPlacement('end', found)) { return; }
       pin.getGeometry().setCoordinates(found.coordinate);
       setEndPending(true);
 
@@ -914,7 +938,7 @@ export default function SetupAvalancheAreasLayer({
       const found = await locate(key, coordinate);
       if (!found || getPin(key) !== pin) { return; }
 
-      if (!isValidPlacement(key, found.location)) {
+      if (!isValidPlacement(key, found)) {
         discard();
         return;
       }
