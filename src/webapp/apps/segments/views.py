@@ -14,7 +14,7 @@ from rest_framework.viewsets import ModelViewSet
 from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.organizations.models import ServiceArea
-from apps.segments.models import AvalancheArea, Segment, Route, ChainUp
+from apps.segments.models import AvalancheArea, Segment, Route, ChainUp, nearest_segment
 from apps.segments.serializers import (
     AvalancheAreaSerializer,
     ChainUpSerializer,
@@ -23,7 +23,7 @@ from apps.segments.serializers import (
     has_active_events,
 )
 from apps.shared.serializers import ReadOnly
-from apps.users.permissions import IsApprover
+from apps.users.permissions import IsApprover, IsSuperuser
 
 
 def get_user_segments(user):
@@ -79,15 +79,7 @@ class ChainUpAPIView(ModelViewSet):
             raise ValidationError({'detail': 'A chain-up already exists at this location'})
 
     def nearest_segment(self, point, route=None):
-        ''' Nearest segment within 150m, as event saving matches segments; route's own first. '''
-        local = point.transform(3005, clone=True)
-        buffered = local.buffer(150)
-        buffered.transform(point.srid or 4326)
-        segments = list(Segment.current.filter(geometry__intersects=buffered).select_related('route'))
-        # overlapping highways: keep the chain-up's route when it's nearby
-        segments = [s for s in segments if s.route_id == getattr(route, 'id', None)] or segments
-
-        nearest = min(segments, key=lambda s: s.geometry.transform(3005, clone=True).distance(local), default=None)
+        nearest = nearest_segment(point, route)
         if not nearest:
             raise ValidationError({'detail': 'Current location is not a valid Ministry road for chain-ups'})
 
@@ -192,7 +184,7 @@ class AvalancheAreaAPIView(ModelViewSet):
     '''
 
     serializer_class = AvalancheAreaSerializer
-    permission_classes = [permissions.IsAdminUser | (permissions.IsAuthenticated & ReadOnly)]
+    permission_classes = [IsSuperuser | (permissions.IsAuthenticated & ReadOnly)]
     lookup_field = 'id'
 
     def get_queryset(self):

@@ -40,6 +40,18 @@ class Segment(SegmentBase):
     pass
 
 
+def nearest_segment(point, route=None):
+    ''' Nearest segment within 150m, as event saving matches segments; route's own first. '''
+    local = point.transform(3005, clone=True)
+    buffered = local.buffer(150)
+    buffered.transform(point.srid or 4326)
+    segments = list(Segment.current.filter(geometry__intersects=buffered).select_related('route'))
+    # overlapping highways: keep the given route when it's nearby
+    segments = [s for s in segments if s.route_id == getattr(route, 'id', None)] or segments
+
+    return min(segments, key=lambda s: s.geometry.transform(3005, clone=True).distance(local), default=None)
+
+
 class ChainUp(SegmentBase):
     area = models.ForeignKey(ServiceArea, on_delete=models.CASCADE)
     direction = models.CharField(max_length=10, choices=Direction.choices, null=True, blank=True)

@@ -1,13 +1,15 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.gis.geos import GeometryCollection, LineString, Point
 from django.test import TestCase
 
 from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.organizations.models import ServiceArea
-from apps.segments.models import AvalancheArea, Route
+from apps.segments.models import AvalancheArea, Route, Segment, nearest_segment
 
 URL = '/api/avalanche-areas'
 ROAD = 'Highway 1'
@@ -46,6 +48,13 @@ class AvalancheAreaTestCase(TestCase):
         User = get_user_model()
         self.superuser = User.objects.create_superuser(username='admin', password='pw')
         self.user = User.objects.create_user(username='user', password='pw')
+        self.staff = User.objects.create_user(username='staff', password='pw', is_staff=True)
+        self.approver = User.objects.create_user(username='approver', password='pw')
+        self.approver.user_permissions.add(Permission.objects.get_or_create(
+            codename='approve_ride_events',
+            content_type=ContentType.objects.get(app_label='users', model='rideuser'),
+            defaults={'name': 'Can approve ride events'},
+        )[0])
 
         self.service_area = ServiceArea.objects.get(id=8)  # 01 - South Island
         x, y = self.service_area.geometry.point_on_surface.coords
@@ -108,6 +117,23 @@ class TestPermissions(AvalancheAreaTestCase):
         ).status_code == 403
         assert self.client.delete(f'{URL}/{area["id"]}').status_code == 403
 
+    def test_approver_can_read_but_not_change(self):
+        area = self.create_area()
+        self.client.force_login(self.approver)
+
+        assert self.client.get(URL).status_code == 200
+        assert self.client.post(URL, self.payload(), content_type='application/json').status_code == 403
+        assert self.client.patch(
+            f'{URL}/{area["id"]}', {'name': 'Renamed'}, content_type='application/json'
+        ).status_code == 403
+
+    def test_staff_who_is_not_superuser_forbidden(self):
+        area = self.create_area()
+        self.client.force_login(self.staff)
+
+        assert self.client.post(URL, self.payload(), content_type='application/json').status_code == 403
+        assert self.client.delete(f'{URL}/{area["id"]}').status_code == 403
+
 
 class TestCreate(AvalancheAreaTestCase):
     def test_create_derives_area_district_route_and_user(self):
@@ -116,7 +142,9 @@ class TestCreate(AvalancheAreaTestCase):
         assert area['id'] == '100000'
         assert area['area'] == self.service_area.id
         assert area['district'] == self.service_area.parent_id
-        route = Route.objects.filter(name=ROAD).first()
+        named = Route.objects.filter(name=ROAD).first()
+        segment = nearest_segment(Point(*self.start, srid=4326), named)
+        route = segment.route if segment else named
         assert area['route'] == (route.id if route else None)
         assert area['user']['id'] == self.superuser.id
         assert area['has_active_events'] is False
@@ -136,9 +164,15 @@ class TestCreate(AvalancheAreaTestCase):
         self.client.force_login(self.superuser)
         response = self.client.post(URL, self.payload(**overrides), content_type='application/json')
         assert response.status_code == 400, response.content
+        return response
 
     def test_name_required(self):
-        self.assert_invalid(name='  ')
+        for name in ('', '  '):
+            response = self.assert_invalid(name=name)
+            assert response.json() == {'name': ['Enter a name for the avalanche area']}
+
+        response = self.assert_invalid(name=None)
+        assert response.json() == {'name': ['Enter a name for the avalanche area']}
 
     def test_two_points_required(self):
         self.assert_invalid(points=[point('start', 'Start', self.start)])
@@ -147,22 +181,150 @@ class TestCreate(AvalancheAreaTestCase):
         self.assert_invalid(points=[point('a', 'Start', self.start), point('a', 'End', self.end)])
 
     def test_point_names_required(self):
-        self.assert_invalid(points=[point('start', 'Start', self.start), point('end', '', self.end)])
+        response = self.assert_invalid(points=[point('start', 'Start', self.start), point('end', '', self.end)])
+        assert response.json() == {'points': ['Enter a name for this point']}
+
+        response = self.assert_invalid(points=[point('start', 'Start', self.start), point('end', 5, self.end)])
+        assert response.json() == {'points': ['Enter a name for this point']}
+
+    def test_point_name_length(self):
+        self.create_area(points=[point('start', 'S' * 90, self.start), point('end', 'End', self.end)])
+
+        response = self.assert_invalid(points=[point('start', 'S' * 91, self.start), point('end', 'End', self.end)])
+        assert response.json() == {'points': ['Each point name must be 90 characters or fewer.']}
+
+    def test_point_description_length(self):
+        end = point('end', 'End', self.end)
+        del end['description']
+        self.create_area(points=[point('start', 'Start', self.start, description='D' * 200), end])
+
+        response = self.assert_invalid(
+            points=[point('start', 'Start', self.start, description='D' * 201), point('end', 'End', self.end)],
+        )
+        assert response.json() == {'points': ['Each point description must be 200 characters or fewer.']}
+
+        response = self.assert_invalid(
+            points=[point('start', 'Start', self.start, description=['D']), point('end', 'End', self.end)],
+        )
+        assert response.json() == {'points': ['Each point description must be text.']}
 
     def test_points_on_same_road(self):
-        self.assert_invalid(points=[
+        response = self.assert_invalid(points=[
             point('start', 'Start', self.start),
             point('end', 'End', self.end, road='Highway 14'),
         ])
+        assert response.json() == {'points': ['Both start and end pin must be on the same road']}
 
     def test_start_in_service_area(self):
-        self.assert_invalid(points=[
-            point('start', 'Start', (-140.0, 40.0)),
-            point('end', 'End', (-140.1, 40.0)),
-        ])
+        self.assert_invalid(
+            points=[
+                point('start', 'Start', (-140.0, 40.0)),
+                point('end', 'End', (-140.1, 40.0)),
+            ],
+            geometry={'type': 'LineString', 'coordinates': [(-140.0, 40.0), (-140.1, 40.0)]},
+        )
 
     def test_geometry_is_line(self):
-        self.assert_invalid(geometry={'type': 'Point', 'coordinates': self.start})
+        for geometry in (
+            {'type': 'Point', 'coordinates': self.start},
+            {'type': 'LineString', 'coordinates': []},
+        ):
+            response = self.assert_invalid(geometry=geometry)
+            assert 'geometry' in response.json()
+
+    def test_coordinates_are_numbers(self):
+        x, y = self.end
+        self.assert_invalid(points=[point('start', 'Start', self.start), point('end', 'End', (str(x), str(y)))])
+
+    def test_coordinates_are_lng_lat(self):
+        response = self.assert_invalid(points=[point('start', 'Start', self.start), point('end', 'End', (500, 500))])
+        assert response.json() == {'points': ['Each point needs a location.']}
+
+    def test_at_least_300m_long(self):
+        x, y = self.start
+        end = (x + 0.002, y)  # about 150m
+        response = self.assert_invalid(
+            points=[point('start', 'Start', self.start), point('end', 'End', end)],
+            geometry={'type': 'LineString', 'coordinates': [self.start, end]},
+        )
+        assert response.json() == {'geometry': ['Place the end point at least 300m from the start point']}
+
+    def test_300m_measured_between_points(self):
+        x, y = self.start
+        end = (x + 0.002, y)  # about 150m
+        padded = [(x - 0.0012, y), (x + 0.0032, y)]  # about 325m, each end about 90m out
+        response = self.assert_invalid(
+            points=[point('start', 'Start', self.start), point('end', 'End', end)],
+            geometry={'type': 'LineString', 'coordinates': padded},
+        )
+        assert response.json() == {'geometry': ['Place the end point at least 300m from the start point']}
+
+    def test_line_runs_from_start_to_end(self):
+        x, y = self.start
+        short_of_end = {'type': 'LineString', 'coordinates': [self.start, (x + 0.006, y)]}
+        past_start = {'type': 'LineString', 'coordinates': [(x + 0.003, y), self.end]}
+
+        for geometry in (short_of_end, past_start):
+            response = self.assert_invalid(geometry=geometry)
+            assert 'geometry' in response.json()
+
+    def assert_midpoint_invalid(self, *midpoints):
+        response = self.assert_invalid(points=[
+            point('start', 'Start', self.start),
+            *[point(f'mid{i}', f'Mid {i}', coords) for i, coords in enumerate(midpoints, 1)],
+            point('end', 'End', self.end),
+        ])
+        assert response.json() == {'points': [f'Midpoints must be on {ROAD} between the start and end points']}
+
+    def test_midpoint_between_start_and_end(self):
+        x, y = self.start
+        self.assert_midpoint_invalid((x + 0.02, y))
+
+    def test_midpoint_near_line(self):
+        x, y = self.start
+        self.assert_midpoint_invalid((x + 0.005, y + 0.002))  # about 220m off
+
+    def test_midpoints_in_order(self):
+        x, y = self.start
+        self.assert_midpoint_invalid((x + 0.006, y), (x + 0.003, y))
+
+    def test_route_from_nearest_segment(self):
+        segment, start, mid, end, geometry = self.along_segment()
+
+        area = self.create_area(
+            points=[
+                point('start', 'Start', start, road='Unknown Road'),
+                point('mid1', 'Mid', mid, road='Unknown Road'),
+                point('end', 'End', end, road='Unknown Road'),
+            ],
+            geometry={'type': 'LineString', 'coordinates': geometry},
+        )
+
+        assert area['route'] == segment.route_id
+
+    def along_segment(self):
+        ''' A stretch of a fixture segment that starts in a service area '''
+        for segment in Segment.current.exclude(geometry=None):
+            line = segment.geometry.transform(3005, clone=True)
+            if line.length < 1000:
+                continue
+
+            def at(distance):
+                found = line.interpolate(distance)
+                found.srid = 3005
+                return found.transform(4326, clone=True).coords
+
+            start = at(200)
+            areas = ServiceArea.objects.filter(parent__isnull=False, geometry__contains=Point(start, srid=4326))
+            if not areas.exists():
+                continue
+
+            inner = [c for c in line.coords if 200 < line.project(Point(c, srid=3005)) < 700]
+            geometry = LineString([line.interpolate(200).coords, *inner, line.interpolate(700).coords], srid=3005)
+            geometry.transform(4326)
+            return segment, start, at(450), at(700), list(geometry.coords)
+
+        raise AssertionError('no fixture segment in a service area')
 
 
 class TestActiveEvents(AvalancheAreaTestCase):
@@ -211,6 +373,21 @@ class TestUpdateAndDelete(AvalancheAreaTestCase):
         assert response.json()['id'] == self.area['id']
         assert response.json()['version'] == 1
         assert self.listed()[self.area['id']]['name'] == 'Renamed'
+
+    def test_update_revalidates_line(self):
+        x, y = self.start
+        short = {'type': 'LineString', 'coordinates': [self.start, (x + 0.002, y)]}
+        response = self.client.patch(self.detail, {'geometry': short}, content_type='application/json')
+        assert response.status_code == 400, response.content
+
+        # points checked against the saved line
+        points = self.payload()['points']
+        points[1]['location']['coords'] = [x + 0.02, y]
+        response = self.client.patch(self.detail, {'points': points}, content_type='application/json')
+        assert response.status_code == 400, response.content
+        assert 'points' in response.json()
+
+        assert self.listed()[self.area['id']]['version'] == 0
 
     def test_delete_is_soft(self):
         assert self.client.delete(self.detail).status_code == 204
