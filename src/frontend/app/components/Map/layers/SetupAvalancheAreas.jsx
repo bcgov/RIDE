@@ -62,6 +62,10 @@ const ROAD_TOLERANCE = 12;
 // start or end dragged past the route snaps to its road this many pixels away
 const SNAP_TOLERANCE = 50;
 
+// a reference lookup still running after this long counts as done, with
+// nothing found, so a slow one doesn't hold the save
+const NEARBY_TIMEOUT_MS = 10000;
+
 const END_HINT = 'Right click again to add an avalanche area end point';
 const MIDPOINT_HINT = 'Right click again between start and end to set midpoints';
 
@@ -394,9 +398,25 @@ export default function SetupAvalancheAreasLayer({
     nearbyRef.current[key] = token;
     if (location.name === 'error') { return; }
 
+    const current = () => nearbyRef.current[key] === token;
+    const pending = new Set();
     getNearby(`set ${key}`, location, (action) => {
-      if (nearbyRef.current[key] === token) { dispatchRef.current(action); }
+      if (!current()) { return; }
+      if (action.type === 'add to pending') {
+        pending.add(action.value);
+      } else if (!pending.delete(action.source)) {
+        return; // timed out
+      }
+      dispatchRef.current(action);
     });
+
+    setTimeout(() => {
+      if (!current()) { return; }
+      pending.forEach((source) => {
+        dispatchRef.current({ type: 'add candidates', subkey: key, value: [], source });
+      });
+      pending.clear();
+    }, NEARBY_TIMEOUT_MS);
   };
 
   // the pin's new spot, once it has passed the checks; the start stays put
