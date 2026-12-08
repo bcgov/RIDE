@@ -8,6 +8,7 @@ export const LOCKED_MESSAGE = 'Avalanche areas can not be changed with active co
 export const SAME_ROAD_MESSAGE = 'Both start and end pin must be on the same road';
 export const NO_ROAD_MESSAGE = 'Avalanche area points must be on a road';
 export const MIDPOINT_MESSAGE = 'Midpoints must be on the road between the start and end points';
+export const LOOKUP_FAILED_MESSAGE = 'The road could not be checked. Try again.';
 
 // Midpoints must be at most this far from the route between start and end
 export const MIDPOINT_TOLERANCE_METRES = 100;
@@ -40,24 +41,27 @@ export function getReferences(location, count = 3) {
   return references.filter(isUsableReference).slice(0, count);
 }
 
-/* True while a pin's road is being looked up.  `pending` is true until then,
- * and later holds the set of reference location lookups still running.
+/* True while a road, route or reference location lookup for the editor runs.
+ * A location's `pending` holds its reference location lookups still running.
  */
-export function isFindingRoad(location) {
-  return location?.pending === true || location?.name === 'pending';
+export function isLookingUp(editor) {
+  return Object.values(editor.lookups).some(Boolean) || Object.values(editor.points).some((point) => (
+    point.location?.pending instanceof Set && point.location.pending.size > 0
+  ));
 }
 
 export function getRoadName(location) {
   // nothing until the road is known
-  if (!location?.name || isFindingRoad(location)) { return ''; }
+  if (!location?.name) { return ''; }
   return roadLabel(location);
 }
 
-export function pointTooltip(key, point) {
+// `finding` while the pin's road is looked up
+export function pointTooltip(key, point, finding = false) {
   const location = point.location || {};
   const lines = [point.name?.trim() || DEFAULT_NAMES[key] || 'Midpoint'];
 
-  if (isFindingRoad(location)) {
+  if (finding) {
     lines.push('• Finding road...');
   } else if (getRoadName(location)) {
     lines.push(`• ${getRoadName(location)}`);

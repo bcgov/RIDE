@@ -553,9 +553,9 @@ function getLine(coords, name) {
 
 /* Finds the nearest road segment on the underlying vector tile to the
  * coordinate, then finds the nearest point on that segment and returns that
- * point.
+ * point, or null when no road is near.
  */
-export function getSnapped(coordinate, pixel, map) {
+export function snapToRoad(coordinate, pixel, map) {
   const point = turf.point(g2ll(coordinate));
   let closest;
   const name = 'snapped lines';
@@ -582,7 +582,18 @@ export function getSnapped(coordinate, pixel, map) {
       return feature;
     });
 
-  if (closest) {
+  if (!closest) { return null; }
+  closest.debugLine.setStyle(lineStyle2);
+  return ll2g(closest.snapped.geometry.coordinates);
+}
+
+/* As snapToRoad, falling back to the coordinate itself, and clearing other
+ * features from the event pins layer once a road is found.
+ */
+export function getSnapped(coordinate, pixel, map) {
+  const snapped = snapToRoad(coordinate, pixel, map);
+
+  if (snapped) {
     map.pins.getSource().getFeatures().forEach((f) => {
       if (
         f.ol_uid === map.start?.ol_uid ||
@@ -593,9 +604,8 @@ export function getSnapped(coordinate, pixel, map) {
       ) { return; }
       map.pins.getSource().removeFeature(f);
     })
-    closest.debugLine.setStyle(lineStyle2);
   }
-  return closest ? ll2g(closest.snapped.geometry.coordinates) : coordinate;
+  return snapped || coordinate;
 }
 
 /* Takes a renderfeatures flat coordinates and returns a nested array of

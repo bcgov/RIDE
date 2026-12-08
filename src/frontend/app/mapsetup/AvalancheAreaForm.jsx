@@ -10,8 +10,9 @@ import SidePanel from './SidePanel';
 import '../events/forms/forms.scss';
 
 /* DBC22-7831: side panel for a new or edited avalanche area, using the event
- * form's markup and styles.  `closing` closes the panel with its content held;
- * `onClosed` runs once it has gone
+ * form's markup and styles.  `lookingUp` holds the save while pins are looked
+ * up.  `closing` closes the panel with its content held; `onClosed` runs once
+ * it has gone
  */
 
 function pointLabel(key, index) {
@@ -68,13 +69,15 @@ function PointRow({ pointKey, label, point, error, dispatch }) {
   );
 }
 
-export default function AvalancheAreaForm({ editor, dispatch, details, saving, closing, onSave, onCancel, onClosed }) {
+export default function AvalancheAreaForm({
+  editor, dispatch, details, saving, lookingUp, closing, onSave, onCancel, onClosed,
+}) {
   const { errors } = editor;
   const hasErrors = !!(errors.name || errors.form || Object.keys(errors.points || {}).length);
   let midpointNumber = 0;
 
   const footer = <>
-    <button type="submit" form="avalanche-area-form" className="primary" disabled={saving || closing}>
+    <button type="submit" form="avalanche-area-form" className="primary" disabled={saving || lookingUp || closing}>
       <FontAwesomeIcon icon={faCircleCheck} />
       { editor.id ? 'Update' : 'Create' }
     </button>
