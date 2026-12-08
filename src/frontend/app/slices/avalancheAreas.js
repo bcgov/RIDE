@@ -25,11 +25,13 @@ const refreshThunk = createAsyncThunk(
 const fetchOneThunk = createAsyncThunk(
   'avalancheAreas/fetchOne',
   async (id, thunkApi) => {
+    // the answer is dropped if a write finishes first
+    const { writes } = thunkApi.getState().avalancheAreas;
     try {
       const response = await client.get(`${API_HOST}/api/avalanche-areas/${id}`);
-      return response.data;
+      return thunkApi.fulfillWithValue(response.data, { writes });
     } catch (err) {
-      return thunkApi.rejectWithValue(err);
+      return thunkApi.rejectWithValue(err, { writes });
     }
   },
   {
@@ -72,6 +74,12 @@ const deleteThunk = createAsyncThunk(
   }
 );
 
+// deleted elsewhere; counted as a write so an earlier read can't bring it back
+const removeDeleted = (state, id) => {
+  state.writes += 1;
+  adapter.removeOne(state, id);
+};
+
 const selectStatus = (state) => state.avalancheAreas.status;
 const selectError = (state) => state.avalancheAreas.error;
 const writeStatus = (state) => state.avalancheAreas.writeStatus;
@@ -81,6 +89,7 @@ export const slice = createSlice({
   initialState: adapter.getInitialState({
     status: 'idle',
     writeStatus: 'idle',
+    writes: 0,
     error: null,
   }),
   reducers: {},
@@ -88,9 +97,11 @@ export const slice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchOneThunk.fulfilled, (state, action) => {
+        if (action.meta.writes !== state.writes) { return; }
         adapter.setOne(state, action.payload);
       })
       .addCase(fetchOneThunk.rejected, (state, action) => {
+        if (action.meta.writes !== state.writes) { return; }
         // deleted elsewhere
         if (action.payload?.status === 404) { adapter.removeOne(state, action.meta.arg); }
       })
@@ -98,16 +109,24 @@ export const slice = createSlice({
       .addCase(addOrUpdateThunk.pending, (state) => { state.writeStatus = 'pending'; })
       .addCase(addOrUpdateThunk.fulfilled, (state, action) => {
         state.writeStatus = 'idle';
+        state.writes += 1;
         adapter.setOne(state, action.payload);
       })
-      .addCase(addOrUpdateThunk.rejected, (state) => { state.writeStatus = 'idle'; })
+      .addCase(addOrUpdateThunk.rejected, (state, action) => {
+        state.writeStatus = 'idle';
+        if (action.payload?.status === 404) { removeDeleted(state, action.meta.arg.id); }
+      })
 
       .addCase(deleteThunk.pending, (state) => { state.writeStatus = 'pending'; })
       .addCase(deleteThunk.fulfilled, (state, action) => {
         state.writeStatus = 'idle';
+        state.writes += 1;
         adapter.removeOne(state, action.payload.id)
       })
-      .addCase(deleteThunk.rejected, (state) => { state.writeStatus = 'idle'; })
+      .addCase(deleteThunk.rejected, (state, action) => {
+        state.writeStatus = 'idle';
+        if (action.payload?.status === 404) { removeDeleted(state, action.meta.arg); }
+      })
 
       .addCase(refreshThunk.pending, (state) => { state.status = 'pending'; })
       .addCase(refreshThunk.fulfilled, (state, action) => {

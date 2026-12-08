@@ -1,6 +1,10 @@
 // React
-import { Fragment } from 'react';
+import { Fragment, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
+
+// External imports
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleDot, faLocationDot, faLock } from '@fortawesome/pro-solid-svg-icons';
 
 // Internal imports
 import Spinner from '../components/shared/spinner';
@@ -38,12 +42,61 @@ export function placeCallout(map, overlay, coordinate, side = 'right') {
   el.style.transformOrigin = `${right ? 'left' : 'right'} ${-top}px`;
 }
 
-// White card in the page's map overlay: bold title, then label / value rows or
-// plain lines. rows: [{ label, value, chip }], chip shows the value as a grey chip
-export default function MapCallout({ overlay, title, rows = [], lines = [], loading = false }) {
+// An avalanche area's marker: a short bar in the area's colour
+export function AreaMarker() {
+  return <span className='area-marker' />;
+}
+
+// An avalanche area point's marker, drawn like its pin: the start and end
+// icons, or a midpoint's number on a dot
+export function PointMarker({ pointKey, number }) {
+  if (pointKey === 'start') {
+    return <FontAwesomeIcon className='point-marker start' icon={faCircleDot} />;
+  }
+  if (pointKey === 'end') {
+    return <FontAwesomeIcon className='point-marker end' icon={faLocationDot} />;
+  }
+  return <span className='point-marker mid'><span>{number}</span></span>;
+}
+
+/* White card in the page's map overlay: an optional status chip, a heading of
+ * marker, bold title and subtitle, then label / value rows or plain lines.
+ * rows: [{ label, value, chip }], chip shows the value as a grey chip.
+ * `passive` lets the pointer through to the map, for a card shown on hover
+ */
+export default function MapCallout({
+  overlay, title, subtitle, marker, chip, rows = [], lines = [], loading = false, passive = false,
+}) {
+  // OpenLayers wraps the overlay element, and sets the wrapper's pointer events
+  useLayoutEffect(() => {
+    if (!passive) { return; }
+
+    const wrapper = overlay.getElement().parentElement;
+    wrapper.style.pointerEvents = 'none';
+    return () => { wrapper.style.pointerEvents = 'auto'; };
+  }, [overlay, passive]);
+
+  const name = <strong className='title'>{title}</strong>;
+
   return createPortal(
     loading ? <Spinner size='sm' label='' /> : <>
-      <strong className='title'>{title}</strong>
+      { chip &&
+        <span className='status'>
+          <FontAwesomeIcon icon={faLock} />
+          {chip}
+        </span>
+      }
+
+      { marker || subtitle
+        ? <div className='heading'>
+            { marker && <span className='marker'>{marker}</span> }
+            <div className='name'>
+              {name}
+              { subtitle && <span className='sub'>{subtitle}</span> }
+            </div>
+          </div>
+        : name
+      }
 
       { (rows.length > 0 || lines.length > 0) && <hr /> }
 

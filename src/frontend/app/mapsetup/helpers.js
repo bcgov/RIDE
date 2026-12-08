@@ -1,6 +1,6 @@
 import * as turf from '@turf/turf';
 
-import { roadLabel } from './EditChainUp';
+import { SNAP_SOURCES, roadLabel } from './EditChainUp';
 
 /* DBC22-7831: shared by the Map Setup page and its avalanche areas layer */
 
@@ -34,6 +34,13 @@ export function pointKey(index, count) {
 
 export const isMidpoint = (key) => key !== 'start' && key !== 'end';
 
+// a point's name until it is given one; `number` counts midpoints along the route
+export function pointTitle(key, number) {
+  if (key === 'start') { return 'Start'; }
+  if (key === 'end') { return 'End'; }
+  return `Mid point ${number}`;
+}
+
 // alert updater that drops an error toast and keeps any other
 export const withoutError = (alert) => (alert && !['success', 'info'].includes(alert.type) ? null : alert);
 
@@ -44,12 +51,18 @@ function isUsableReference(reference) {
     !String(reference.id || '').endsWith('-error');
 }
 
-/* The reference locations shown for a point: those saved with it, or the
- * nearest candidates found while placing its pin
+/* The reference locations shown for a point: the two nearest on its road and
+ * the nearest town, from those saved with it or else the candidates found
+ * while placing its pin
  */
-export function getReferences(location, count = 3) {
-  const references = location?.nearby?.length ? location.nearby : (location?.candidates || []);
-  return references.filter(isUsableReference).slice(0, count);
+export function getReferences(location) {
+  const references = (location?.nearby?.length ? location.nearby : (location?.candidates || []))
+    .filter(isUsableReference)
+    .sort((a, b) => a.distance - b.distance);
+
+  const onRoad = references.filter((reference) => SNAP_SOURCES.has(reference.source)).slice(0, 2);
+  const town = references.find((reference) => reference.source === 'bcgnws');
+  return town ? [...onRoad, town] : onRoad;
 }
 
 /* True while a road, route or reference location lookup for the editor runs.

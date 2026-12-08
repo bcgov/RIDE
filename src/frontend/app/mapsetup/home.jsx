@@ -26,16 +26,16 @@ import ConfirmDialog from '../components/shared/ConfirmDialog';
 import AvalancheAreaForm from './AvalancheAreaForm';
 import EditChainUp, { areaAt, areaLabel, DIRECTIONS } from './EditChainUp';
 import Filters from './Filters';
-import MapCallout, { placeCallout } from './MapCallout';
+import MapCallout, { AreaMarker, placeCallout } from './MapCallout';
 import {
-  LOCKED_MESSAGE, MIDPOINT_TOLERANCE_METRES,
+  DELETED_MESSAGE, LOCKED_MESSAGE, MIDPOINT_TOLERANCE_METRES,
   distanceFromRoute, getReferences, getRoadName, isLookingUp, isMidpoint, midpointMessage, orderPoints,
   withoutError,
 } from './helpers';
 import editorReducer, { getInitialEditor } from './reducer';
 import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
 import {
-  addOrUpdateAvalancheArea, refreshAvalancheAreas, selectAllAvalancheAreas,
+  addOrUpdateAvalancheArea, fetchAvalancheArea, refreshAvalancheAreas, selectAllAvalancheAreas,
 } from '../slices/avalancheAreas';
 import { selectAllDistricts, selectDistrictById } from '../slices/districts';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
@@ -387,6 +387,10 @@ export default function Home() {
     ))[0];
 
     select(e.map, feature || null, e.coordinate);
+
+    // read a clicked area again; its callout follows the current copy
+    const area = feature?.get('avalancheArea');
+    if (area) { storeDispatch(fetchAvalancheArea(area.id)); }
   };
 
   // an editor places its own pin tooltip
@@ -455,6 +459,12 @@ export default function Home() {
     (aa) => aa.id === selected.feature.get('avalancheArea')?.id
   );
   const item = chainup || avalancheArea;
+
+  // a selected area deleted elsewhere leaves no card behind
+  useEffect(() => {
+    if (map && selected?.feature.get('avalancheArea') && !avalancheArea) { select(map, null); }
+  }, [map, selected, avalancheArea]);
+
   const area = item && serviceAreas.find(sa => sa.id === item.area);
   // service_areas API excludes districts
   const district = useSelector(state => area && selectDistrictById(state, area.parent));
@@ -555,6 +565,9 @@ export default function Home() {
       if (error.payload?.data?.error === 'has_active_events') {
         setAlertContext({ message: LOCKED_MESSAGE });
         storeDispatch(refreshAvalancheAreas());
+        setClosing({});
+      } else if (error.payload?.status === 404) {
+        setAlertContext({ message: DELETED_MESSAGE });
         setClosing({});
       } else {
         console.error(error);
@@ -671,7 +684,8 @@ export default function Home() {
               visible={selectedLayer === 'avalanche'}
               canEdit={!!authContext.is_superuser}
               closing={!!closing}
-              onSelect={setSelected} />
+              onSelect={setSelected}
+              callout={callout} />
             <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
             <Filters ref={filtersRef} sections={filterSections} />
           </Map>
@@ -705,11 +719,18 @@ export default function Home() {
       { callout && avalancheArea && !editorOpen &&
         <MapCallout
           overlay={callout}
+          chip={avalancheArea.has_active_events && 'Locked due to active events'}
+          marker={<AreaMarker />}
           title={avalancheArea.name}
+          subtitle={getRoadName(avalancheArea.points[0]?.location)}
           rows={[
             { label: 'District', value: areaLabel(district) },
             { label: 'Service area', value: areaLabel(area) },
-            { label: 'Active events', value: avalancheArea.has_active_events ? 'Yes' : 'No' },
+            {
+              label: 'Active events',
+              value: avalancheArea.has_active_events ? 'Yes' : 'No',
+              chip: avalancheArea.has_active_events,
+            },
           ]} />
       }
     </div>
