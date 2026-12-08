@@ -1,4 +1,4 @@
-const ROAD_ABBREVIATIONS = {
+export const ROAD_ABBREVIATIONS = {
   '\\bHwy\\b': 'Highway',
   '\\bAve\\b': 'Avenue',
   '\\bRd\\.(?=\\s|$)': 'Road',

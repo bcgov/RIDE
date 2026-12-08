@@ -469,7 +469,10 @@ const MIN_ZOOM = {
   'yield': 15,
 };
 
-export function getDRA(coords, point, map) {
+/* `prefer`, if given, is a test of a segment's properties: where roads meet,
+ * a segment that passes it wins over one within a metre that doesn't.
+ */
+export function getDRA(coords, point, map, prefer) {
   /* Resolution is projection unit per pixel.  For EPSG:3857, the unit is
    * meter; if the resolution is 30, then one pixel represents 30m.
    */
@@ -528,7 +531,7 @@ export function getDRA(coords, point, map) {
               snapped = turf.nearestPointOnLine(line, point2, { units: "meters" });
             }
           }
-          if (!closest || snapped.properties.dist < closest.properties.dist) {
+          if (!closest || isNearer(snapped, feat, closest, feature, prefer)) {
             closest = snapped;
             feature = feat;
           }
@@ -542,6 +545,36 @@ export function getDRA(coords, point, map) {
         return {properties: feature.properties, closest };
       }
       return {}; // no acceptable road found
+    });
+}
+
+const DRA_SEGMENT_LIMIT = 1000;
+
+/* DRA road segments inside the extent (in map coordinates) that also match
+ * the CQL filter, as GeoJSON features in lng/lat, or null when there are too
+ * many to fetch them all.  The vector tile roads carry no names, so a road is
+ * found by name here.
+ */
+export function getDRASegments(extent, filter) {
+  const [ minX, minY, maxX, maxY ] = extent;
+  const corners = [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY], [minX, minY]]
+    .map((corner) => g2bc(corner).join(' '));
+  const params = new URLSearchParams({
+    service: 'WFS',
+    version: '2.0.0',
+    request: 'GetFeature',
+    typeNames: 'pub:WHSE_BASEMAPPING.DRA_DGTL_ROAD_ATLAS_MPAR_SP',
+    outputFormat: 'application/json',
+    count: DRA_SEGMENT_LIMIT,
+    srsName: 'EPSG:4326',
+    cql_filter: `INTERSECTS(GEOMETRY, POLYGON((${corners.join(', ')}))) AND ${filter}`,
+  });
+
+  return fetch('https://openmaps.gov.bc.ca/geo/wfs?' + params, {'mode': 'cors'})
+    .then((body) => body.json())
+    .then((data) => {
+      const features = data.features || [];
+      return features.length < DRA_SEGMENT_LIMIT ? features : null;
     });
 }
 
@@ -599,6 +632,16 @@ export const selectStyle = {
     }
   },
 };
+
+// whether a segment's snapped point beats the closest so far, for getDRA
+function isNearer(snapped, feat, closest, feature, prefer) {
+  const diff = snapped.properties.dist - closest.properties.dist;
+  if (prefer && Math.abs(diff) <= 1) {
+    const preferred = !!prefer(feat.properties);
+    if (preferred !== !!prefer(feature.properties)) { return preferred; }
+  }
+  return diff < 0;
+}
 
 function getLine(coords, name) {
   const f = new Feature({
