@@ -9,7 +9,8 @@ import { isMidpoint, pointKey } from './helpers';
  *
  * `route` is the accepted line between start and end, lng/lat.  `lookups`
  * holds the lookups running: a pin's road by its key ('end' also while a new
- * end is checked) and 'route' for the line.
+ * end is checked) and 'route' for the line.  `midpointAdded` is set once a
+ * midpoint's spot is first accepted, and stays set if it is removed.
  *
  * Reference locations come from getNearby, so this reducer also handles the
  * actions it dispatches ('add to pending' and 'add candidates') the way the
@@ -26,6 +27,7 @@ export function getInitialEditor() {
     route: [],
     lookups: {},
     nextMid: 1,
+    midpointAdded: false,
     has_active_events: false,
     errors: {},
   };
@@ -109,7 +111,9 @@ export default function editorReducer(editor, action) {
     }
 
     case 'update location': {
-      return updatePoint(editor, action.key, { location: action.value });
+      const updated = updatePoint(editor, action.key, { location: action.value });
+      if (updated === editor || !isMidpoint(action.key)) { return updated; }
+      return { ...updated, midpointAdded: true };
     }
 
     case 'update point': {

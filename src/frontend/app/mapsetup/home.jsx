@@ -28,8 +28,9 @@ import EditChainUp, { areaAt, areaLabel, DIRECTIONS } from './EditChainUp';
 import Filters from './Filters';
 import MapCallout, { placeCallout } from './MapCallout';
 import {
-  LOCKED_MESSAGE, MIDPOINT_MESSAGE, MIDPOINT_TOLERANCE_METRES,
-  distanceFromRoute, getReferences, getRoadName, isLookingUp, isMidpoint, orderPoints,
+  LOCKED_MESSAGE, MIDPOINT_TOLERANCE_METRES,
+  distanceFromRoute, getReferences, getRoadName, isLookingUp, isMidpoint, midpointMessage, orderPoints,
+  withoutError,
 } from './helpers';
 import editorReducer, { getInitialEditor } from './reducer';
 import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
@@ -168,8 +169,20 @@ export default function Home() {
     getChainUpEvents().then((events) => setActiveChainups(
       new Set(events.filter((e) => e.status === 'Active').map((e) => e.chainup))
     ));
-    storeDispatch(refreshAvalancheAreas());
-  }, [storeDispatch]);
+  }, []);
+
+  // only once the page is the user's, so no toast for someone being sent away
+  const allowed = !!(authContext?.username && authContext.is_approver && authContext.enable_map_setup);
+  useEffect(() => {
+    if (!allowed) { return; }
+
+    storeDispatch(refreshAvalancheAreas()).then((result) => {
+      // not when skipped because a refresh is already running
+      if (result.error && !result.meta.condition) {
+        setAlertContext({ message: 'Avalanche areas could not be loaded' });
+      }
+    });
+  }, [allowed, storeDispatch, setAlertContext]);
 
   // highlights the feature and points the callout at it; null clears both
   const select = (map, feature, coordinate) => {
@@ -399,12 +412,15 @@ export default function Home() {
         map.get('draft').getSource().clear();
         setCreating(null);
       }
-      if (editorRef.current.mode === 'start') { dispatch({ type: 'close' }); }
+      if (editorRef.current.mode === 'start') {
+        setAlertContext(withoutError);
+        dispatch({ type: 'close' });
+      }
     };
 
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, [map, callout]);
+  }, [map, callout, setAlertContext]);
 
   // selected area plus its sub-areas
   const areaIds = useMemo(() => selectedArea === 'All service areas' ? null : new Set(
@@ -420,7 +436,10 @@ export default function Home() {
   // draft pins belong to the chain-up layer, a lone start to avalanche areas
   useEffect(() => {
     if (creating && !creating.panel && selectedLayer !== 'chainups') { finishCreate(null); }
-    if (editor.mode === 'start' && selectedLayer !== 'avalanche') { dispatch({ type: 'close' }); }
+    if (editor.mode === 'start' && selectedLayer !== 'avalanche') {
+      setAlertContext(withoutError);
+      dispatch({ type: 'close' });
+    }
   }, [selectedLayer]);
 
   // drop selection when filters hide it
@@ -488,11 +507,12 @@ export default function Home() {
     if (route.length < 2) {
       errors.form = errors.form || 'The road between the start and end points is still loading';
     } else {
+      const message = midpointMessage(editor.points.start?.location?.name);
       editor.order.filter(isMidpoint).forEach((key) => {
         const coords = editor.points[key].location.coords;
         if (coords && distanceFromRoute(coords, route) > MIDPOINT_TOLERANCE_METRES) {
-          errors.points[key] = MIDPOINT_MESSAGE;
-          errors.form = MIDPOINT_MESSAGE;
+          errors.points[key] = message;
+          errors.form = message;
         }
       });
     }
@@ -632,7 +652,10 @@ export default function Home() {
             lookingUp={isLookingUp(editor)}
             closing={!!closing}
             onSave={saveAvalancheArea}
-            onCancel={() => setClosing({})}
+            onCancel={() => {
+              setAlertContext(withoutError);
+              setClosing({});
+            }}
             onClosed={finishAvalancheArea} />
         }
 

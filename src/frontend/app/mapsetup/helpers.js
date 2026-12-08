@@ -7,9 +7,15 @@ import { roadLabel } from './EditChainUp';
 export const LOCKED_MESSAGE = 'Avalanche areas can not be changed with active control measures';
 export const SAME_ROAD_MESSAGE = 'Both start and end pin must be on the same road';
 export const NO_ROAD_MESSAGE = 'Avalanche area points must be on a road';
-export const MIDPOINT_MESSAGE = 'Midpoints must be on the road between the start and end points';
 export const LOOKUP_FAILED_MESSAGE = 'The road could not be checked. Try again.';
 export const MIN_LENGTH_MESSAGE = 'Place the end point at least 300m from the start point';
+export const DELETED_MESSAGE = 'This avalanche area has already been deleted';
+
+// worded as the server words it
+export function midpointMessage(road) {
+  const name = road ? road.replaceAll('Hwy ', 'Highway ') : 'the road';
+  return `Midpoints must be on ${name} between the start and end points`;
+}
 
 // Midpoints must be at most this far from the route between start and end
 export const MIDPOINT_TOLERANCE_METRES = 100;
@@ -27,6 +33,9 @@ export function pointKey(index, count) {
 }
 
 export const isMidpoint = (key) => key !== 'start' && key !== 'end';
+
+// alert updater that drops an error toast and keeps any other
+export const withoutError = (alert) => (alert && !['success', 'info'].includes(alert.type) ? null : alert);
 
 function isUsableReference(reference) {
   return reference?.phrase &&
@@ -72,9 +81,10 @@ export function positionOnRoute(coords, line) {
 
 /* Check points, lng/lat in order from start to end, against a route: start
  * and end at least 300m apart along it, and every point on it in order.
- * Returns the message for the first rule broken, or null.
+ * Returns the message for the first rule broken, or null.  `road` is the
+ * points' road name.
  */
-export function routeProblem(points, route) {
+export function routeProblem(points, route, road) {
   const line = turf.lineString(route);
   const positions = points.map((coords) => positionOnRoute(coords, line));
 
@@ -86,7 +96,7 @@ export function routeProblem(points, route) {
   const onRoute = points.slice(1, -1).every((coords) => (
     distanceFromRoute(coords, route) <= MIDPOINT_TOLERANCE_METRES
   ));
-  return inOrder && onRoute ? null : MIDPOINT_MESSAGE;
+  return inOrder && onRoute ? null : midpointMessage(road);
 }
 
 /* Order the editor's points along the route: start, midpoints, end */

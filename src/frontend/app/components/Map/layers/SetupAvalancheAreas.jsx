@@ -3,12 +3,12 @@ import { use, useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 
 // External imports
-import { faTrash } from '@fortawesome/pro-regular-svg-icons';
+import { faLocationDot, faPencil, faPlus, faTrash, faXmark } from '@fortawesome/pro-regular-svg-icons';
+import { faCircleDot } from '@fortawesome/pro-solid-svg-icons';
 import * as turf from '@turf/turf';
 
 // OpenLayers
 import { LineString, Point } from 'ol/geom';
-import { linear } from 'ol/easing';
 import GeoJSON from 'ol/format/GeoJSON';
 import VectorLayer from 'ol/layer/Vector';
 import { getPointResolution } from 'ol/proj';
@@ -22,11 +22,11 @@ import { getRoute } from '../../../shared';
 import { get } from '../../../shared/helpers';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import {
-  LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
-  NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, isMidpoint, orderPoints, pointKey, positionOnRoute,
-  routeProblem,
+  DELETED_MESSAGE, LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
+  NO_ROAD_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute, isMidpoint, midpointMessage, orderPoints, pointKey,
+  positionOnRoute, routeProblem, withoutError,
 } from '../../../mapsetup/helpers';
-import { deleteAvalancheArea, refreshAvalancheAreas } from '../../../slices/avalancheAreas';
+import { deleteAvalancheArea, fetchAvalancheArea } from '../../../slices/avalancheAreas';
 import RideFeature from '../feature';
 import { coordsMatch, featuresAtPixel, g2ll, getDRA, ll2g, selectFeature, snapToRoad } from '../helpers';
 import { avalancheAreaStyles, avalanchePinStyle, avalancheRouteStyles } from '../styles';
@@ -50,6 +50,19 @@ const DRAG_MARGIN_METRES = 10;
 // areas, the route and pins are found this many pixels away, for hover,
 // click and right-click alike
 const HIT_TOLERANCE = 6;
+
+// a right-click this many pixels from a road or the route is on it
+const ROAD_TOLERANCE = 12;
+
+const END_HINT = 'Right click again to add an avalanche area end point';
+const MIDPOINT_HINT = 'Right click again between start and end to set midpoints';
+
+const hasRoad = (location) => !!location?.name && location.name !== 'error';
+
+function isOnRoad(map, pixel) {
+  return map.getFeaturesAtPixel(pixel, { hitTolerance: ROAD_TOLERANCE })
+    .some((feature) => feature.get('mvt:layer')?.startsWith('DRA Roads'));
+}
 
 function layerStyle(feature) {
   if (!feature.get('visible')) { return null; }
@@ -140,7 +153,7 @@ function pinStyles(key, number) {
 export default function SetupAvalancheAreasLayer({
   areas, editor, dispatch, filter, visible = true, canEdit = false, closing = false, onSelect,
 }) {
-  const { setAlertContext } = use(AlertContext);
+  const { setAlertContext, setHint } = use(AlertContext);
   const { map } = use(MapContext);
   const storeDispatch = useDispatch();
 
@@ -154,10 +167,12 @@ export default function SetupAvalancheAreasLayer({
   const dispatchRef = useRef(dispatch);
   const activeRef = useRef(visible && canEdit);
   const onSelectRef = useRef(onSelect);
+  const closingRef = useRef(closing);
   editorRef.current = editor;
   dispatchRef.current = dispatch;
   activeRef.current = visible && canEdit;
   onSelectRef.current = onSelect;
+  closingRef.current = closing;
 
   const featuresRef = useRef({});  // area features by area id
   const pinsRef = useRef({});  // pins by editor key
@@ -173,6 +188,8 @@ export default function SetupAvalancheAreasLayer({
   const startRef = useRef(null);
   // the accepted route measured for the pin being dragged
   const dragRef = useRef(null);
+  // the latest area read again before Edit or Delete
+  const fetchRef = useRef(0);
 
   /* Helpers */
   const getPin = (key) => pinsRef.current[key];
@@ -311,6 +328,7 @@ export default function SetupAvalancheAreasLayer({
   // the pin's new spot, once it has passed the checks; the start stays put
   // while an end is checked
   const accept = (key, pin, { location, coordinate }) => {
+    clearError();
     pin.getGeometry().setCoordinates(coordinate);
     setDraggable(pin, !(key === 'start' && endCheckRef.current));
     dispatchRef.current({ type: 'update location', key, value: location });
@@ -322,32 +340,37 @@ export default function SetupAvalancheAreasLayer({
     setAlertContext({ message: LOOKUP_FAILED_MESSAGE });
   };
 
+  // a step that worked clears an error toast left from one that didn't
+  const clearError = () => {
+    setAlertContext(withoutError);
+  };
+
   /* Check a placed pin: on a road, on the same road as the other points, and
    * for midpoints, on the route between start and end.  Shows a toast and
    * returns false when it isn't.
    */
   const isValidPlacement = (key, location) => {
-    if (!location?.name || location.name === 'error') {
+    const { points, route: line } = editorRef.current;
+    const others = Object.values(points).filter((point) => point.key !== key && point.location?.name);
+    const sameRoad = hasRoad(location) && others.every((point) => point.location.name === location.name);
+
+    // one message for every midpoint rule
+    if (isMidpoint(key)) {
+      if (!sameRoad || line.length < 2 || distanceFromRoute(location.coords, line) > MIDPOINT_TOLERANCE_METRES) {
+        setAlertContext({ message: midpointMessage(points.start?.location?.name) });
+        return false;
+      }
+      return true;
+    }
+
+    if (!hasRoad(location)) {
       setAlertContext({ message: NO_ROAD_MESSAGE });
       return false;
     }
-
-    const others = Object.values(editorRef.current.points).filter((point) => (
-      point.key !== key && point.location?.name
-    ));
-    if (others.some((point) => point.location.name !== location.name)) {
+    if (!sameRoad) {
       setAlertContext({ message: SAME_ROAD_MESSAGE });
       return false;
     }
-
-    if (isMidpoint(key)) {
-      const line = editorRef.current.route;
-      if (line.length < 2 || distanceFromRoute(location.coords, line) > MIDPOINT_TOLERANCE_METRES) {
-        setAlertContext({ message: MIDPOINT_MESSAGE });
-        return false;
-      }
-    }
-
     return true;
   };
 
@@ -536,7 +559,7 @@ export default function SetupAvalancheAreasLayer({
         const coords = order
           .filter((k) => k === key || points[k]?.location?.coords)
           .map((k) => (k === key ? found.location.coords : points[k].location.coords));
-        const problem = routeProblem(coords, line);
+        const problem = routeProblem(coords, line, found.location.name);
         if (problem) {
           setAlertContext({ message: problem });
           revert();
@@ -567,18 +590,21 @@ export default function SetupAvalancheAreasLayer({
   /* Context menu actions */
   const newStart = async (coordinate) => {
     selectArea(null);
+    clearError();
     dispatchRef.current({ type: 'new' });
     const pin = addPin('start', coordinate);
-    map.getView().animate({ center: coordinate, duration: 250, easing: linear });
-    setAlertContext({ message: 'Right click again to add an avalanche area end point' });
 
     const lookup = locate('start', coordinate);
-    const placed = lookup.then((found) => found?.location || null, () => null);
+    const placed = lookup.then((found) => (hasRoad(found?.location) ? found.location : null), () => null);
     startRef.current = placed;
 
     try {
       const found = await lookup;
       if (!found || getPin('start') !== pin) { return; }
+      if (!isValidPlacement('start', found.location)) {
+        dispatchRef.current({ type: 'close' });
+        return;
+      }
       accept('start', pin, found);
 
     } catch (error) {
@@ -620,12 +646,19 @@ export default function SetupAvalancheAreasLayer({
         return;
       }
 
+      // at least 300m along the road
+      const problem = routeProblem([start, found.location.coords], line, found.location.name);
+      if (problem) {
+        setAlertContext({ message: problem });
+        return;
+      }
+
+      clearError();
       dispatchRef.current({ type: 'add point', key: 'end', location: found.location });
       dispatchRef.current({ type: 'update route', value: line });
       dispatchRef.current({ type: 'update mode', value: 'open' });
       addPin('end', found.coordinate, true);
       findNearby('end', found.location);
-      setAlertContext({ message: 'Right click again between start and end to set midpoints' });
 
     } catch (error) {
       if (endCheckRef.current !== check) { return; }
@@ -669,20 +702,42 @@ export default function SetupAvalancheAreasLayer({
     }
   };
 
-  const removeMidpoint = (key) => {
-    dispatchRef.current({ type: 'remove point', key });
-  };
-
   const cancelNew = () => {
+    clearError();
     dispatchRef.current({ type: 'close' });
   };
 
-  const editArea = (area) => {
-    if (area.has_active_events) {
-      setAlertContext({ message: LOCKED_MESSAGE });
-      return;
-    }
+  /* The area as saved now, so its lock is current.  Null when it has been
+   * deleted or is locked, both with a toast, and when the answer comes after
+   * another Edit or Delete, or once the editor or Type has changed.
+   */
+  const currentArea = async (area) => {
+    const token = ++fetchRef.current;
+    const result = await storeDispatch(fetchAvalancheArea(area.id));
+    if (token !== fetchRef.current || editorRef.current.mode || !activeRef.current) { return null; }
+    // skipped while a save or delete runs
+    if (result.meta.condition) { return null; }
 
+    if (result.payload?.status === 404) {
+      setAlertContext({ message: DELETED_MESSAGE });
+      return null;
+    }
+    // the copy already loaded, if the area could not be read
+    if (result.error) { console.error(result.payload || result.error); }
+    const current = result.error ? area : result.payload;
+
+    if (current.has_active_events) {
+      setAlertContext({ message: LOCKED_MESSAGE });
+      return null;
+    }
+    return current;
+  };
+
+  const editArea = async (saved) => {
+    const area = await currentArea(saved);
+    if (!area) { return; }
+
+    clearError();
     selectArea(null);
     dispatchRef.current({ type: 'edit', value: area });
     area.points.forEach((point, ii) => {
@@ -693,13 +748,9 @@ export default function SetupAvalancheAreasLayer({
     map.getView().fit(new LineString(coords).getExtent(), { duration: 300, padding: [100, 100, 100, 100] });
   };
 
-  const confirmDelete = (area) => {
-    if (area.has_active_events) {
-      setAlertContext({ message: LOCKED_MESSAGE });
-      return;
-    }
-
-    setDeleting(area);
+  const confirmDelete = async (saved) => {
+    const area = await currentArea(saved);
+    if (area) { setDeleting(area); }
   };
 
   const deleteArea = (area) => {
@@ -716,7 +767,7 @@ export default function SetupAvalancheAreasLayer({
     }).catch((error) => {
       if (error.payload?.data?.error === 'has_active_events') {
         setAlertContext({ message: LOCKED_MESSAGE });
-        storeDispatch(refreshAvalancheAreas());
+        storeDispatch(fetchAvalancheArea(area.id));
       } else {
         console.error(error);
         setAlertContext({ message: 'Avalanche area delete unsuccessful.' });
@@ -724,9 +775,28 @@ export default function SetupAvalancheAreasLayer({
     });
   };
 
+  /* On the route, within the road tolerance, and strictly between start and
+   * end along it
+   */
+  const isBetweenEnds = (coordinate) => {
+    const { points, route: line } = editorRef.current;
+    const start = points.start?.location?.coords;
+    const end = points.end?.location?.coords;
+    if (!start || !end || line.length < 2) { return false; }
+
+    const view = map.getView();
+    const resolution = getPointResolution(view.getProjection(), view.getResolution(), coordinate, 'm');
+    const coords = g2ll(coordinate);
+    if (distanceFromRoute(coords, line) > ROAD_TOLERANCE * resolution) { return false; }
+
+    const route = turf.lineString(line);
+    const position = positionOnRoute(coords, route);
+    return positionOnRoute(start, route) < position && position < positionOnRoute(end, route);
+  };
+
   // the menu rows for a right-click on the map, by editor mode; none for no menu
   const contextHandler = (e) => {
-    if (!activeRef.current) { return []; }
+    if (!activeRef.current || closingRef.current) { return []; }
 
     const editor = editorRef.current;
     const coordinate = e.coordinate;
@@ -735,7 +805,6 @@ export default function SetupAvalancheAreasLayer({
     const found = featuresAtPixel(e.map, pixel, (layer) => layer.listenForClicks);
     const pin = found.find((feature) => feature.get('type') === 'avalanche pin');
     const area = found.find((feature) => feature.get('type') === 'avalanche area');
-    const onRoute = found.includes(routeFeature(e.map));
 
     // the start is placed or still being looked up, and no end is being checked
     const canEnd = !endCheckRef.current && !editor.lookups.route && (
@@ -750,25 +819,34 @@ export default function SetupAvalancheAreasLayer({
     if (!editor.mode) {
       if (area) {
         selectArea(area);
-        items.push(
-          { label: 'Edit avalanche area', action: () => editArea(area.get('avalancheArea')) },
-          { label: 'Delete avalanche area', action: () => confirmDelete(area.get('avalancheArea')) },
-        );
-      } else {
-        items.push({ label: 'New avalanche area start', action: () => newStart(coordinate) });
+        items.push({
+          label: 'Edit avalanche area',
+          icon: faPencil,
+          action: () => editArea(area.get('avalancheArea')),
+        }, {
+          label: 'Delete avalanche area',
+          icon: faTrash,
+          action: () => confirmDelete(area.get('avalancheArea')),
+        });
+      } else if (isOnRoad(e.map, pixel)) {
+        items.push({ label: 'New avalanche area start', icon: faCircleDot, action: () => newStart(coordinate) });
       }
 
     } else if (editor.mode === 'start') {
-      if (!pin && canEnd) {
-        items.push({ label: 'New avalanche area end', action: () => newEnd(coordinate) });
+      if (isOnRoad(e.map, pixel)) {
+        if (!pin && canEnd) {
+          items.push({ label: 'New avalanche area end', icon: faLocationDot, action: () => newEnd(coordinate) });
+        }
+        items.push({ label: 'Cancel new avalanche area', icon: faXmark, action: cancelNew });
       }
-      items.push({ label: 'Cancel new avalanche area', action: cancelNew });
 
-    } else if (pin && isMidpoint(pin.get('key'))) {
-      items.push({ label: 'Remove midpoint', action: () => removeMidpoint(pin.get('key')) });
-
-    } else if (onRoute && !pin && canMid) {
-      items.push({ label: 'Add midpoint here', action: () => addMidpoint(coordinate) });
+    // pins are dragged, not added to; a midpoint pin is already between the ends
+    } else if (canMid && !(pin && isMidpoint(pin.get('key')))) {
+      if (!pin && isBetweenEnds(coordinate)) {
+        items.push({ label: 'Add avalanche midpoint', icon: faPlus, action: () => addMidpoint(coordinate) });
+      } else {
+        setAlertContext({ message: midpointMessage(editor.points.start?.location?.name) });
+      }
     }
 
     const target = pin || area;
@@ -804,6 +882,30 @@ export default function SetupAvalancheAreasLayer({
   }, [map]);
 
   useEffect(() => { map?.get('avalancheAreas')?.setVisible(visible); }, [map, visible]);
+
+  // a new area's next step, until its first midpoint; gone with the page
+  const hint = (() => {
+    if (!visible || !canEdit || closing) { return null; }
+    if (editor.mode === 'start') { return END_HINT; }
+    if (editor.mode === 'open' && !editor.id && !editor.midpointAdded) { return MIDPOINT_HINT; }
+    return null;
+  })();
+  useEffect(() => { setHint(hint); }, [hint, setHint]);
+  useEffect(() => () => setHint(null), [setHint]);
+
+  // answers still on their way when the page goes are not wanted
+  useEffect(() => () => {
+    lookupsRef.current = {};
+    nearbyRef.current = {};
+    routeRef.current += 1;
+    endCheckRef.current = null;
+    startRef.current = null;
+    dragRef.current = null;
+    fetchRef.current += 1;
+  }, []);
+
+  // an area read for Edit or Delete is not wanted once the editor changes
+  useEffect(() => { fetchRef.current += 1; }, [editor.mode]);
 
   // areas highlight on hover only while nothing is edited
   useEffect(() => {
@@ -893,14 +995,14 @@ export default function SetupAvalancheAreasLayer({
   return (
     <ConfirmDialog
       open={!!deleting}
-      title={`Delete ${deletedRef.current?.name || ''}`}
+      title='Delete avalanche area?'
       confirmLabel='Delete'
       confirmIcon={faTrash}
       danger
       onConfirm={() => deleteArea(deleting)}
       onCancel={() => setDeleting(null)}
     >
-      Are you sure you want to delete this avalanche area? This can not be undone.
+      Are you sure you want to delete {deletedRef.current?.name}? This can not be undone.
     </ConfirmDialog>
   );
 }

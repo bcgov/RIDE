@@ -21,6 +21,22 @@ const refreshThunk = createAsyncThunk(
   }
 );
 
+// one area, read again so its lock is current; not while a write is running
+const fetchOneThunk = createAsyncThunk(
+  'avalancheAreas/fetchOne',
+  async (id, thunkApi) => {
+    try {
+      const response = await client.get(`${API_HOST}/api/avalanche-areas/${id}`);
+      return response.data;
+    } catch (err) {
+      return thunkApi.rejectWithValue(err);
+    }
+  },
+  {
+    condition(arg, thunkApi) { return writeStatus(thunkApi.getState()) === 'idle'; }
+  }
+);
+
 const addOrUpdateThunk = createAsyncThunk(
   'avalancheAreas/addOrUpdate',
   async (area, thunkApi) => {
@@ -71,6 +87,14 @@ export const slice = createSlice({
 
   extraReducers: (builder) => {
     builder
+      .addCase(fetchOneThunk.fulfilled, (state, action) => {
+        adapter.setOne(state, action.payload);
+      })
+      .addCase(fetchOneThunk.rejected, (state, action) => {
+        // deleted elsewhere
+        if (action.payload?.status === 404) { adapter.removeOne(state, action.meta.arg); }
+      })
+
       .addCase(addOrUpdateThunk.pending, (state) => { state.writeStatus = 'pending'; })
       .addCase(addOrUpdateThunk.fulfilled, (state, action) => {
         state.writeStatus = 'idle';
@@ -107,6 +131,7 @@ export {
   selectStatus as selectAvalancheAreasStatus,
   selectError as selectAvalancheAreasError,
   refreshThunk as refreshAvalancheAreas,
+  fetchOneThunk as fetchAvalancheArea,
   addOrUpdateThunk as addOrUpdateAvalancheArea,
   deleteThunk as deleteAvalancheArea,
 };
