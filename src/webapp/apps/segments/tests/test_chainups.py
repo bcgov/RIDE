@@ -136,8 +136,10 @@ class TestChainUpUpdate(TestCase):
         assert created.name == 'New'
         assert created.user == self.user
         self.assert_line_on(created, segment)
+        # the point may sit where two highways overlap, so the route can be either one;
+        # first on its route in this area starts at 1, as the view does
         siblings = ChainUp.current.filter(area=created.area, route=created.route).exclude(id=created.id)
-        assert created.sorting_order == max(c.sorting_order for c in siblings) + 1
+        assert created.sorting_order == max((c.sorting_order for c in siblings), default=0) + 1
 
     def test_create_on_existing_location_rejected(self):
         response = self.create(list(self.chainup.primary_point.coords))
