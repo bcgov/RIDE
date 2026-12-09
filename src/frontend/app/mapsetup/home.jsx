@@ -97,6 +97,14 @@ function toSavedPoint(point) {
   };
 }
 
+// an avalanche area's line and end dots in pixels, for its callout to keep clear of
+const AREA_END_RADIUS = 6;
+function clearOfArea(map, feature) {
+  const pixels = feature.getGeometry().getCoordinates().map((coordinate) => map.getPixelFromCoordinate(coordinate));
+  const ends = pixels.length > 1 ? [pixels[0], pixels.at(-1)] : [];
+  return { lines: [pixels], points: ends.map(([ x, y ]) => [x, y, AREA_END_RADIUS]) };
+}
+
 /* The first message in a DRF error response, e.g. { points: ['...'] } */
 function firstErrorMessage(data) {
   if (!data) { return null; }
@@ -228,7 +236,9 @@ export default function Home() {
 
     // keep it beside its point as the map resizes or moves, or the content changes
     const replace = () => {
-      if (overlay.getPosition()) { placeCallout(map, overlay, overlay.getPosition(), overlay.calloutSide); }
+      if (overlay.getPosition()) {
+        placeCallout(map, overlay, overlay.getPosition(), overlay.calloutSide, overlay.calloutAvoid);
+      }
     };
     map.on(['change:size', 'moveend'], replace);
     const resizeObserver = new ResizeObserver(replace);
@@ -461,7 +471,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!callout || editorOpen) { return; }
-    placeCallout(map, callout, selected?.coordinate);
+    const line = selected?.feature.get('avalancheArea') && selected.feature;
+    placeCallout(map, callout, selected?.coordinate, 'right', line && (() => clearOfArea(map, line)));
   }, [map, callout, selected, editorOpen]);
 
   // one thing per press: the right-click menu and dialogs take theirs first

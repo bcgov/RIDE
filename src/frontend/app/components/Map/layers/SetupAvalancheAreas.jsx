@@ -286,28 +286,68 @@ function dragRange(key, drag, gap) {
   return [ low, high ];
 }
 
+// how far each kind of pin is drawn around its spot, hovered, as [x, y, radius]
+// in pixels; the end pin stands above its tip
+const PIN_EXTENTS = { start: [0, 0, 17], end: [0, -15, 16], mid: [0, 0, 13] };
+
+const pinRank = (pin) => {
+  const key = pin.get('key');
+  if (key === 'start') { return -Infinity; }
+  return key === 'end' ? Infinity : pin.get('number') || 0;
+};
+
+/* Every shown pin card, in order along the route, each kept clear of the
+ * route, every pin and the cards placed before it
+ */
+function placeTips(map) {
+  const pins = map.get('avalanchePins')?.getSource().getFeatures() || [];
+  if (!map.isRendered() || !pins.some((pin) => pin.tip.getPosition())) { return; }
+
+  const pixel = (coordinate) => map.getPixelFromCoordinate(coordinate);
+  const route = routeFeature(map).getGeometry().getCoordinates().map(pixel);
+  const points = pins.map((pin) => {
+    const [ x, y ] = pixel(pin.getGeometry().getCoordinates());
+    const [ dx, dy, radius ] = PIN_EXTENTS[isMidpoint(pin.get('key')) ? 'mid' : pin.get('key')];
+    return [ x + dx, y + dy, radius ];
+  });
+  const boxes = [];
+  const avoid = () => ({ lines: [route], points, boxes });
+
+  pins.sort((a, b) => pinRank(a) - pinRank(b)).forEach((pin) => {
+    const coordinate = pin.tip.getPosition();
+    if (!coordinate) { return; }
+
+    const box = placeCallout(map, pin.tip, coordinate, pin.tip.calloutSide, avoid);
+    if (box) { boxes.push(box); }
+  });
+}
+
 /* A pin's own card while its area is edited, beside the pin and moving with
- * it; while the pin is dragged it waits where the drag started.  It is placed
- * again as the map moves or resizes and as its content changes, and lets the
- * pointer through to the map.  `raised` puts it above the others
+ * it; while the pin is dragged it waits where the drag started.  Every card is
+ * placed again as one moves or its content changes, and lets the pointer
+ * through to the map.  `raised` puts it above the others
  */
 function PinTip({ map, pin, raised, ...props }) {
   const overlay = pin.tip;
 
   useEffect(() => {
     const geometry = pin.getGeometry();
-    const place = (coordinate) => placeCallout(map, overlay, coordinate, overlay.calloutSide);
-    const follow = () => place(pin.get('dragStartCoordinate') || geometry.getCoordinates());
-    const replace = () => { if (overlay.getPosition()) { place(overlay.getPosition()); } };
+    const anchor = () => pin.get('dragStartCoordinate') || geometry.getCoordinates();
+    const place = () => placeTips(map);
+    const follow = () => {
+      const position = overlay.getPosition();
+      if (position && coordsMatch(anchor(), position)) { return; }
+      overlay.setPosition(anchor());
+      place();
+    };
 
-    follow();
+    overlay.setPosition(anchor());
+    place();
     geometry.on('change', follow);
-    map.on(['change:size', 'moveend'], replace);
-    const resizeObserver = new ResizeObserver(replace);
+    const resizeObserver = new ResizeObserver(place);
     resizeObserver.observe(overlay.getElement());
     return () => {
       geometry.un('change', follow);
-      map.un(['change:size', 'moveend'], replace);
       resizeObserver.disconnect();
       overlay.setPosition(undefined);
     };
@@ -1261,6 +1301,13 @@ export default function SetupAvalancheAreasLayer({
     addRouteLayer(map);
     addPinsLayer(map);
 
+    // pin cards follow the map, and the route but not while a pin is dragged
+    const place = () => placeTips(map);
+    const placeForRoute = () => { if (!draggingRef.current) { placeTips(map); } };
+    const route = routeFeature(map).getGeometry();
+    map.on(['change:size', 'moveend'], place);
+    route.on('change', placeForRoute);
+
     // the pointer left the map from a pin, e.g. for the side panel
     const leave = () => {
       leftRef.current = draggingRef.current;
@@ -1271,6 +1318,8 @@ export default function SetupAvalancheAreasLayer({
     viewport.addEventListener('pointerleave', leave);
     viewport.addEventListener('pointerenter', enter);
     return () => {
+      map.un(['change:size', 'moveend'], place);
+      route.un('change', placeForRoute);
       viewport.removeEventListener('pointerleave', leave);
       viewport.removeEventListener('pointerenter', enter);
     };
