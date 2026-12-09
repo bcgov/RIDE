@@ -163,7 +163,7 @@ export class RcsForm extends EventForm {
 
     return (
       <div className="form rcs-form-container">
-        <form id='event-form' className={'rcs-form'}>
+        <form id='event-form' className={'rcs-form'} ref={this.formRef}>
           <div className="section form-header">
             <div className="title">
               <button type="button" onClick={cancel}>

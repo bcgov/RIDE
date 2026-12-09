@@ -1,4 +1,4 @@
-import { Component } from 'react';
+import { Component, createRef } from 'react';
 import { connect } from 'react-redux';
 
 import * as turf from '@turf/turf';
@@ -167,10 +167,13 @@ export class EventForm extends Component {
       errors: {},
       clearing: false,
     };
+    this.formRef = createRef();
   }
 
   handleSubmit = (e, submitLabel, overrides={}) => {
-    e.target.disabled = true;
+    // currentTarget is the button even when the click lands on its icon
+    const button = e.currentTarget;
+    button.disabled = true;
     e.preventDefault();
     const err = {};
     const { event, map, dispatch, visibleLayers, cancel, setAlertContext, computed } = this.props;
@@ -416,12 +419,12 @@ export class EventForm extends Component {
             message: `${event_type} successfully ${label}`,
           });
         })
-        .finally(() => e.target.disabled = false);
+        .finally(() => button.disabled = false);
 
     } else {
       if (err.ivr) { setAlertContext?.({ message: err.ivr }); }
       console.log('Errors', err);
-      e.target.disabled = false;
+      button.disabled = false;
     }
   }
 
@@ -441,7 +444,7 @@ export class EventForm extends Component {
   }
 
   componentDidUpdate() {
-    document.querySelector('.error')?.parentNode?.scrollIntoView(true);
+    this.formRef.current?.querySelector('[data-invalid], .error')?.parentNode?.scrollIntoView(true);
   }
 
   clearEvent = (id) => {
@@ -504,7 +507,7 @@ export class EventForm extends Component {
 
     return (
     <div className="form">
-      <form id='event-form'>
+      <form id='event-form' ref={this.formRef}>
         <div className="section form-header">
           <div className="title">
             <h4>
