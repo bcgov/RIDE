@@ -441,7 +441,7 @@ export class EventForm extends Component {
         .then(({ ok, data }) => {
           if (!ok) {
             const prefix = data?.open511 ? 'Sync to Open511 failed: ' : '';
-            const messages = data?.open511 || [data?.detail || 'Could not save event'];
+            const messages = data?.open511 || data?.schedules || [data?.detail || 'Could not save event'];
             console.error(data);
             setAlertContext?.({ message: `${prefix}${messages.join('\n')}` });
             return;
