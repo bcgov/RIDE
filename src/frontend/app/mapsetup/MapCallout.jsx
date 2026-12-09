@@ -56,7 +56,7 @@ export function PointMarker({ pointKey, number }) {
   if (pointKey === 'end') {
     return <FontAwesomeIcon className='point-marker end' icon={faLocationDot} />;
   }
-  return <span className='point-marker mid'><span>{number}</span></span>;
+  return <span className='point-marker mid' aria-hidden='true'><span>{number}</span></span>;
 }
 
 /* White card in the page's map overlay: an optional status chip, a heading of
