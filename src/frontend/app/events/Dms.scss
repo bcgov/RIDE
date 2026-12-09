@@ -2,10 +2,23 @@
 
 .preview {
   &.sign {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    height: 100%;
+
+    h3 {
+      font-weight: normal;
+    }
+
     .header {
       background: #fef0d8;
 
       .icons {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+
         img {
           height: 24px;
         }
@@ -22,6 +35,17 @@
       }
     }
     .body {
+      padding: 1rem;
+      flex: 1;
+      overflow-y: auto;
+
+      h5 {
+        margin-top: 1rem;
+        margin-bottom: 0.5rem;
+        font-size: 1.1rem;
+        font-weight: bold;
+      }
+
       .last-updated {
         font-size: 0.75rem;
         color: #605e5c;
@@ -67,6 +91,9 @@
     }
     .footer {
       cursor: help;
+      font-size: 0.875rem;
+      color: $Type-Secondary;
+      padding: 1rem;
     }
   }
 }

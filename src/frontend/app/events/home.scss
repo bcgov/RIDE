@@ -75,9 +75,11 @@
       }
     }
 
-    .preview {
-      min-width: 400px;
-      max-width: 400px;
+    // Above the map, as the old preview was
+    .preview, .event-preview {
+      z-index: 2;
+      min-width: 392px;
+      max-width: 392px;
     }
   }
 }

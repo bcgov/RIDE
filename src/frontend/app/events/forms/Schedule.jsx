@@ -2,7 +2,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
 // External imports
-import { format } from 'date-fns';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCircleExclamation, faPlus } from '@fortawesome/pro-regular-svg-icons';
 
@@ -12,80 +11,13 @@ import DateTimeField from './fields/DateTimeField';
 import DayToggles from './fields/DayToggles';
 import TimeField from './fields/TimeField';
 import {
-  DAYS, DAY_LONG, DAY_PRESETS, DAY_SHORT, MAX_SCHEDULES, newScheduleId,
+  DAY_PRESETS, MAX_SCHEDULES, newScheduleId,
   scheduleDays, scheduleHours, scheduleProblems, unusedDays,
 } from './schedules';
 import FormCard from '../../components/shared/FormCard';
 import FormField from '../../components/shared/FormField';
 import RadioTiles from '../../components/shared/RadioTiles';
 
-
-function getDate(time) {
-  if (!time) { return null; }
-  time = time.split(':');
-  const date = new Date();
-  date.setHours(parseInt(time[0]));
-  date.setMinutes(parseInt(time[1]));
-  return date;
-}
-
-function printTime(time) {
-  if (!time) { return; }
-  return format(time, 'h:mm b');
-}
-
-export function desc(schedule, short=false) {
-  const all = [];
-  let curr = [];
-  all.push(curr);
-
-  for (const day of DAYS) {
-    if (schedule[day]) {
-      if (short) {
-        curr.push(DAY_SHORT[day]);
-      } else {
-        curr.push(DAY_LONG[day]);
-      }
-    } else {
-      curr = [];
-      all.push(curr);
-    }
-  }
-
-  const names = all.reduce((acc, curr) => {
-    if (curr.length > 0) {
-      if (curr.length === 7) {
-        acc.push(schedule.allDay ? 'every day' : 'Every day');
-      } else if (curr.length > 2) {
-        acc.push(`${curr[0]} to ${curr.pop()}`);
-      } else {
-        for (const item of curr) { acc.push(item); }
-      }
-    }
-    return acc;
-  }, [])
-
-  let final = names.join(', ');
-
-  if (schedule.allDay) {
-    final = `All day${final ? ` ${final}` : ''}`;
-  } else {
-    const start = getDate(schedule.startTime);
-    const end = getDate(schedule.endTime);
-    if (start) {
-      if (end) {
-        let timeDescription = `${printTime(start)} to ${printTime(end)}`;
-        if (end < start) { timeDescription += ' next day'}
-        final = final ? `${final}, ${timeDescription}` : timeDescription;
-      } else {
-        final = final ? `${final}, from ${printTime(start)}` : `from ${printTime(start)}`;
-      }
-    } else if (end) {
-      final = final ? `${final}, until ${printTime(end)}` : `until ${printTime(end)}`;
-    }
-  }
-  return (final.length > 40 && !short) ? desc(schedule, true) : final ;
-}
 
 const HOURS = [
   { value: 'all', label: '24 hours a day' },

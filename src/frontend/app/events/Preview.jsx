@@ -1,29 +1,92 @@
 // React
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 // External imports
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faXmark } from '@fortawesome/pro-regular-svg-icons';
+import {
+  faArrowUpRightFromSquare, faCircleDot, faClock, faDoNotEnter, faLocationDot, faTriangleExclamation,
+} from '@fortawesome/pro-regular-svg-icons';
+import { faXmark } from '@fortawesome/pro-solid-svg-icons';
+import * as turf from '@turf/turf';
 import { format } from 'date-fns';
+import { getLength } from 'ol/sphere';
 import Skeleton from 'react-loading-skeleton';
 import 'react-loading-skeleton/dist/skeleton.css';
 
 // Internal imports
-import { desc } from './forms/Schedule';
+import { scheduleTitle } from './forms/schedules';
 import { getConditionIcon, getPlainIcon } from './icons';
 import { PHRASES_LOOKUP } from './references';
 import { selectFeature } from '../components/Map/helpers';
+import RIDEDropdown from "../components/shared/dropdown";
+import StatusPill from '../components/shared/StatusPill';
 import { post } from '../shared/helpers';
 import { API_HOST } from '../env';
 
 // Styling
 import './Preview.scss';
-import RIDEDropdown from "../components/shared/dropdown";
 
-const formatTimestamp = (date) => date ? format(new Date(date), "MMM d, yyyy 'at' h:mmaaa") : '';
+const formatWhen = (date) => date ? format(new Date(date), "EEE, MMM d, yyyy 'at' h:mm aaa") : '';
 const inEffectUntilFormat = (date) => date ? format(new Date(date), "h:mm a 'on' EEE, MMM d, yyyy") : '';
 
-export default function Preview({ event, dispatch, mapRef, segments, onComputed }) {
+// Length in km of a saved route; the form writes "Linestring", the server "LineString"
+function savedLength(geometry) {
+  const line = (geometry?.geometries || []).find((geo) => geo.type?.toLowerCase() === 'linestring');
+  if (!(line?.coordinates?.length > 1)) { return null; }
+  return turf.length(turf.lineString(line.coordinates));
+}
+
+// Planned event: the date range, or "From …, ongoing"
+function inEffectRange(timing) {
+  const { startTime, endTime, ongoing } = timing;
+  if (startTime) {
+    return (ongoing || !endTime)
+      ? `From ${formatWhen(startTime)}, ongoing`
+      : `${formatWhen(startTime)} to ${formatWhen(endTime)}`;
+  }
+  return (ongoing || !endTime) ? 'Until further notice' : `Until ${formatWhen(endTime)}`;
+}
+
+// A titled card in the preview body
+function PreviewCard({ title, deep, children }) {
+  return (
+    <section className="event-preview-section">
+      <h3 className="event-preview-section-title">{title}</h3>
+      <div className={`event-preview-card ${deep ? 'event-preview-card--deep' : ''}`}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+// One line in a card, after its icon
+function PreviewRow({ icon, children }) {
+  return (
+    <div className="event-preview-row">
+      {icon && <FontAwesomeIcon icon={icon} className="event-preview-row-icon" aria-hidden="true" />}
+      <span>{children}</span>
+    </div>
+  );
+}
+
+// Starts / Ends card on the location rail: the point name, then one nearby phrase per line
+function RailPoint({ label, name, lines }) {
+  return (
+    <div className="event-preview-point">
+      <span className="event-preview-point-label">{label}</span>
+      <strong>{name}</strong>
+      {lines.map((line) => <strong key={line}>{line}</strong>)}
+    </div>
+  );
+}
+
+// Props:
+//   event, dispatch, mapRef: the event, its form's dispatch and the map, as before
+//   segments: road condition segments, picked in the dark bar
+//   onComputed: called with the server's { description, ivr }
+//   hideRestrictions: leaves out the Restrictions card
+//   lengthKm: length to show on the location rail, in place of the route's
+export default function Preview({ event, dispatch, mapRef, segments, onComputed, hideRestrictions, lengthKm }) {
   const displayed = event.preview || event;
 
   const start = displayed.location.start || {};
@@ -40,21 +103,21 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
 
   const cleared = displayed.status === 'Inactive' && (!displayed.approved || lastUpdated > Date.now() - 60000 * 15);  // TODO: time window move to env variable
 
-  const icon = getPlainIcon(displayed, 'active');
-
-  let banner = [];
-  if (displayed.version !== event.version) {
-    banner.push(`Version ${displayed.version} at ${inEffectUntilFormat(displayed.last_updated)}`);
-  }
-  if (displayed.approved === false) {
-    banner.push('Event awaiting approval');
-  }
-
-  banner = banner.length > 0 ? <>{banner.map((item) => <p key={item}>{item}</p>)}</> : null;
+  const icon = getPlainIcon(displayed, 'static');
 
   // States
   const [selectedSeg, setSelectedSeg] = useState(segments ? segments[0] : null);
   const [computed, setComputed] = useState(null);
+
+  // Live route length while the event is being edited on the map
+  const editing = !!event.showForm && !event.preview;
+  const routeGeometry = editing ? mapRef?.current?.route?.getGeometry() : null;
+  const subscribeRoute = useCallback((onChange) => {
+    if (!routeGeometry) { return () => {}; }
+    routeGeometry.on('change', onChange);
+    return () => routeGeometry.un('change', onChange);
+  }, [routeGeometry]);
+  const liveMetres = useSyncExternalStore(subscribeRoute, () => routeGeometry ? getLength(routeGeometry) : 0);
 
   // Description / IVR with EventPreview (build_event_description)
   useEffect(() => {
@@ -83,321 +146,261 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
 
   const isRoadCondition = event.type === 'ROAD_CONDITION';
   const isChainup = event.type === 'CHAIN_UP';
+  const isMajor = !isRoadCondition && !isChainup &&
+    (displayed.is_closure || displayed.details.severity.startsWith('Major'));
 
-  /* Rendering */
-  // Sub-components
-  const EventName = () => {
-    let headerText = '';
-
-    if (isRoadCondition) {
-      headerText = conditions[0]?.label || 'Road condition';
-
-    } else if (isChainup) {
-      headerText = 'Commercial chain-up';
-
-    } else {
-      headerText = `${displayed.details.severity} ${displayed.type === 'Incident' ? 'incident' : 'delay'}`
-    }
-
-    return <p className={'event-name'}>{headerText}</p>;
+  let title;
+  if (isRoadCondition) {
+    title = conditions[0]?.label || 'Road condition';
+  } else if (isChainup) {
+    title = 'Commercial chain-up';
+  } else if (displayed.is_closure) {
+    title = 'Closure';
+  } else {
+    title = `${displayed.details.severity} ${displayed.type === 'Incident' ? 'incident' : 'delay'}`;
   }
+  const cause = PHRASES_LOOKUP[displayed.details.situation];
 
   const startError = start.name === 'error';
   const endError = end.name === 'error';
   const hasError = startError || endError;
 
+  let road = start.name;
+  if (isLinear && end.name !== start.name) { road = `${start.name} to ${end.name}`; }
+  const direction = !isRoadCondition && displayed.details?.direction;
+
+  let km = lengthKm;
+  if (km == null) { km = liveMetres > 0 ? liveMetres / 1000 : savedLength(displayed.geometry); }
+  const showKm = km != null && km >= 0.1;
+
+  const theme = (isChainup && 'chainup') || (isMajor && 'major') || 'minor';
+  const awaitingApproval = displayed.approved === false;
+  const showStatusBar = awaitingApproval || !!segments;
+
+  const close = () => {
+    if (displayed.showForm) {
+      dispatch({ type: 'set', value: { showPreview: false } });
+    } else {
+      if (mapRef.current) {
+        selectFeature(mapRef.current, null);
+      }
+      dispatch({ type: 'reset form' });
+    }
+  };
+
+  /* Rendering */
   // Main component
   return (
-    <div className={`preview ${displayed.details.severity.startsWith("Major") ? 'major' : 'minor'} ${displayed.status.toLowerCase()} ${displayed.is_closure ? 'closure' : ''} ${isChainup ? 'chainup' : ''} ${cleared ? 'cleared' : ''}`}>
-      {segments &&
-        <div className={'segments-tab'}>
-          <RIDEDropdown
-            label={'Preview'}
-            extraClasses={`extra-margin-right user-form`}
-            items={segments}
-            value={selectedSeg}
-            handler={setSelectedSeg} />
+    <section
+      aria-label="Event preview"
+      className={`event-preview event-preview--${theme} ${displayed.status === 'Inactive' ? 'event-preview--inactive' : ''} ${cleared ? 'event-preview--cleared' : ''}`}>
+
+      {/* Beside an open edit panel its bar shows the pill instead (PanelPair.scss); the segment picker stays */}
+      {showStatusBar &&
+        <div className={`event-preview-status ${segments ? '' : 'panel-pair-status'}`}>
+          {segments &&
+            <RIDEDropdown
+              label={'Preview'}
+              extraClasses={'event-preview-segments'}
+              items={segments}
+              value={selectedSeg}
+              handler={setSelectedSeg} />
+          }
+
+          {awaitingApproval &&
+            <span className={`event-preview-status-pill ${segments ? 'panel-pair-status' : ''}`}>
+              <StatusPill />
+            </span>
+          }
         </div>
       }
 
-      <div className="header">
-        { banner && <div className="banner">{ banner }</div> }
-        <div style={{padding: '1rem'}}>
-          <div className="icons">
-            <img src={icon} />
+      <div className="event-preview-head">
+        <img className="event-preview-icon" src={icon} alt="" />
 
-            <button
-              type="button"
-              className="close"
-              onClick={() => {
-                if (displayed.showForm) {
-                  dispatch({ type: 'set', value: { showPreview: false } });
-                } else {
-                  if (mapRef.current) {
-                    selectFeature(mapRef.current, null);
-                  }
-                  dispatch({ type: 'reset form' });
-                }
-              }}
-            ><FontAwesomeIcon icon={faXmark} /></button>
-          </div>
-
-          <h3>{ PHRASES_LOOKUP[displayed.details.situation] }</h3>
-
-          <EventName />
+        <div className="event-preview-heading">
+          <strong>{title}</strong>
+          {cause && <span>{cause}</span>}
         </div>
+
+        <button type="button" className="event-preview-close" aria-label="Close preview" onClick={close}>
+          <FontAwesomeIcon icon={faXmark} aria-hidden="true" />
+        </button>
       </div>
 
-      <div className="body">
-        { hasError && <h3 className='direction error'>
-            {startError && !endError && 'Start pin must be on a valid road'}
-            {!startError && endError && 'End pin must be on a valid road'}
-            {startError && endError && 'Start and end pins must be on valid roads'}
-          </h3>}
-        {!segments && !isChainup && !hasError &&
-          <h3 className="direction">
-            {start.name}
-            {isLinear && end.name !== start.name && <>&nbsp;to {end.name}</>}
-            {!isRoadCondition && !startError && ` ${displayed.details?.direction}`}
-          </h3>
-        }
-
-        {selectedSeg &&
-          <div>
-            <h3 className="direction">
-              {selectedSeg.name}
-            </h3>
-
-            <p>
-              {selectedSeg.description}
-            </p>
-          </div>
-        }
-
-        { start.useAlias && !isRoadCondition && !startError &&
-          <p className="direction">
-            {start.alias}
-            {end.alias && end.useAlias && end.alias !== start.alias &&
-              <>&nbsp;to {end.alias}</>
-            }
-          </p>
-        }
-
-        { isLinear ?
-          <>
-            { (startNearbies.length > 1 || endNearbies.length > 1) ?
-              <>
-                <p>between:</p>
-                <ul className="unboxed">
-                  {startNearbies.map((loc, ii) => <li key={`loc ${ii}`}>{loc}</li>)}
-                </ul>
-              </> :
-              <>{ startNearbies.length === 1 && <p>between {startNearbies[0]}</p> }</>
-            }
-            { (startNearbies.length > 1 || endNearbies.length > 1) ?
-              <>
-                <p>and:</p>
-                <ul className="unboxed">
-                  {endNearbies.map((loc, ii) => <li key={`loc ${ii}`}>{loc}</li>)}
-                </ul>
-              </> :
-              <>{ endNearbies.length === 1 && <p>and {endNearbies[0]}</p> }</>
-            }
-          </> :
-          <>
-            { startNearbies?.map((loc, ii) => <p key={`loc ${ii}`}>{loc}</p>) }
-          </>
-        }
-
-        {isChainup && event.chainup &&
-          <div>
-            <h3 className="direction">
-              {event.name || event.chainup.name}
-            </h3>
-
-            <div className="preview__group">
-              <h5>Detailed location</h5>
-              <ul className="preview__group__shadow-box">
-                <li>
-                  {event.chainup.description}
-                </li>
-              </ul>
+      <div className="event-preview-scroll">
+        <div className="event-preview-content">
+          {displayed.version !== event.version &&
+            <div className="event-preview-version">
+              {`Version ${displayed.version} at ${inEffectUntilFormat(displayed.last_updated)}`}
             </div>
+          }
 
-            <div className="preview__group">
-              <h5>Who does this impact?</h5>
-              <ul className="preview__group__shadow-box">
-                <li>
-                  Chain-up requirements apply to a commercial vehicle with a weight of 11,794 kg or greater
-                </li>
-              </ul>
+          {hasError &&
+            <h2 className="event-preview-road event-preview-road--error">
+              {startError && !endError && 'Start pin must be on a valid road'}
+              {!startError && endError && 'End pin must be on a valid road'}
+              {startError && endError && 'Start and end pins must be on valid roads'}
+            </h2>
+          }
+
+          {!segments && !isChainup && !hasError &&
+            <div>
+              <h2 className="event-preview-road">{direction ? `${direction} on ${road}` : road}</h2>
+
+              {start.useAlias && !isRoadCondition &&
+                <div className="event-preview-alias">
+                  {start.alias}
+                  {end.alias && end.useAlias && end.alias !== start.alias && <>&nbsp;to {end.alias}</>}
+                </div>
+              }
             </div>
-          </div>
-        }
+          }
 
-        {!isChainup &&
-          <div className="preview__group">
-            <h5>Description</h5>
-            <ul className="preview__group__shadow-box">
-              <li>
-                {description == null ?
-                  <Skeleton width="100%" height={16} count={2} /> :
-                  description
+          {selectedSeg &&
+            <div>
+              <h2 className="event-preview-road">{selectedSeg.name}</h2>
+              {selectedSeg.description &&
+                <div className="event-preview-alias">{selectedSeg.description}</div>
+              }
+            </div>
+          }
+
+          {isChainup && event.chainup &&
+            <>
+              <h2 className="event-preview-road">{event.name || event.chainup.name}</h2>
+
+              <PreviewCard title="Detailed location">{event.chainup.description}</PreviewCard>
+
+              <PreviewCard title="Who does this impact?">
+                Chain-up requirements apply to a commercial vehicle with a weight of 11,794 kg or greater
+              </PreviewCard>
+            </>
+          }
+
+          {start.name && !hasError &&
+            <section className={`event-preview-rail ${isLinear ? 'event-preview-rail--linear' : ''}`} aria-label="Location">
+              <FontAwesomeIcon icon={faCircleDot} className="event-preview-rail-start" aria-hidden="true" />
+              <RailPoint label="Starts" name={start.name} lines={startNearbies} />
+
+              {isLinear && <>
+                {showKm ?
+                  <span className="event-preview-km">For {Math.round(km * 10) / 10} km</span> :
+                  <span className="event-preview-rail-gap" />
                 }
-              </li>
-            </ul>
-          </div>
-        }
 
-        {!isChainup &&
-          <div className="preview__group">
-            <h5>IVR</h5>
-            <ul className="preview__group__shadow-box">
-              <li>
+                <FontAwesomeIcon icon={faLocationDot} className="event-preview-rail-end" aria-hidden="true" />
+                <RailPoint label="Ends" name={end.name} lines={endNearbies} />
+              </>}
+            </section>
+          }
+
+          {displayed.impacts.length > 0 &&
+            <PreviewCard title="Traffic impact" deep>
+              {displayed.impacts.map((impact) => (
+                <PreviewRow key={impact.id ?? impact.label} icon={/delay/i.test(impact.label) ? faClock : faDoNotEnter}>
+                  {impact.label}
+                </PreviewRow>
+              ))}
+            </PreviewCard>
+          }
+
+          {conditions.length > 0 &&
+            <PreviewCard title="Conditions" deep>
+              {conditions.map((condition) => (
+                <PreviewRow key={condition.id} icon={getConditionIcon(condition.id)}>{condition.label}</PreviewRow>
+              ))}
+            </PreviewCard>
+          }
+
+          {!hideRestrictions && displayed.restrictions.length > 0 &&
+            <PreviewCard title="Restrictions" deep>
+              {displayed.restrictions.map((restriction) => (
+                <PreviewRow key={restriction.id ?? restriction.label} icon={faTriangleExclamation}>
+                  {restriction.label}&nbsp;{restriction.text}
+                </PreviewRow>
+              ))}
+            </PreviewCard>
+          }
+
+          {displayed.delays.amount > 0 &&
+            <PreviewCard title="Estimated delay" deep>
+              <PreviewRow icon={faClock}>
+                Estimated {displayed.delays.amount} {displayed.delays.unit} delay
+              </PreviewRow>
+            </PreviewCard>
+          }
+
+          {displayed.type === 'Planned event' &&
+            <PreviewCard title="In effect">
+              <div className="event-preview-line">{inEffectRange(displayed.timing)}</div>
+              {(displayed.timing.schedules || []).map((schedule) => (
+                <div key={schedule.id} className="event-preview-line">{scheduleTitle(schedule)}</div>
+              ))}
+            </PreviewCard>
+          }
+
+          {(displayed.additional || displayed?.external?.url) &&
+            <PreviewCard title={isRoadCondition ? 'Notes' : 'Additional information'}>
+              {displayed.additional &&
+                <div className="event-preview-additional">{displayed.additional}</div>
+              }
+
+              {displayed?.external?.url &&
+                <a className="event-preview-more" href={displayed.external.url}>
+                  More information
+                  <FontAwesomeIcon icon={faArrowUpRightFromSquare} aria-hidden="true" />
+                </a>
+              }
+            </PreviewCard>
+          }
+
+          {!isChainup &&
+            <PreviewCard title="Description">
+              {description == null ?
+                <Skeleton width="100%" height={16} count={2} /> :
+                description
+              }
+            </PreviewCard>
+          }
+
+          {!isChainup &&
+            <div>
+              <PreviewCard title="IVR">
                 {ivr == null ?
                   <Skeleton width="100%" height={16} count={4} /> :
                   ivr
                 }
-              </li>
-            </ul>
+              </PreviewCard>
 
-            {ivr &&
-              <div className={'word-count' + (ivr.length > 480 ? ' error' : '')}>{ivr.length}/480</div>
-            }
-          </div>
-        }
-
-        { displayed.impacts.length > 0 &&
-          <>
-            <h5>Traffic Impacts</h5>
-            <ul>
-              { displayed.impacts.map((impact, ii) => {
-                  return (
-                    <li key={'item ' + ii}>
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M320 112C434.9 112 528 205.1 528 320C528 434.9 434.9 528 320 528C205.1 528 112 434.9 112 320C112 205.1 205.1 112 320 112zM320 576C461.4 576 576 461.4 576 320C576 178.6 461.4 64 320 64C178.6 64 64 178.6 64 320C64 461.4 178.6 576 320 576zM232 296C218.7 296 208 306.7 208 320C208 333.3 218.7 344 232 344L408 344C421.3 344 432 333.3 432 320C432 306.7 421.3 296 408 296L232 296z"/></svg>
-                      {impact.label}
-                    </li>
-                  )
-                })
+              {ivr &&
+                <div className={'event-preview-count' + (ivr.length > 480 ? ' event-preview-count--error' : '')}>{ivr.length}/480</div>
               }
-            </ul>
-          </>
-        }
-
-        { displayed.type === 'Planned event' &&
-          <>
-            <h5>In effect</h5>
-            <div className="additional">
-              <div>
-                { displayed.timing.startTime && `From ${inEffectUntilFormat(displayed.timing.startTime)}`}
-
-                { displayed.timing.ongoing
-                  ? <p>until further notice</p>
-                  : <p>{` ${displayed.timing.startTime ? 'to' : 'until'} ${inEffectUntilFormat(displayed.timing.endTime)}`}</p>
-                }
-              </div>
-              <ul className='inner'>
-                { displayed.timing.schedules.map((schedule) => (
-                  <li key={schedule.id}>{desc(schedule)}</li>
-                ))}
-              </ul>
-            </div>
-          </>
-        }
-
-        { displayed.restrictions.length > 0 &&
-          <>
-            <h5>Restrictions</h5>
-            <ul>
-              { displayed.restrictions.map((restriction, ii) => {
-                  return (
-                    <li key={'item ' + ii}>
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M117.4 496L320 120.8L522.6 496L117.4 496zM355.2 85C348.2 72.1 334.7 64 320 64C305.3 64 291.8 72.1 284.8 85L68.8 485C62.1 497.4 62.4 512.4 69.6 524.5C76.8 536.6 89.9 544 104 544L536 544C550.1 544 563.1 536.6 570.4 524.5C577.7 512.4 577.9 497.4 571.2 485L355.2 85zM320 232C306.7 232 296 242.7 296 256L296 368C296 381.3 306.7 392 320 392C333.3 392 344 381.3 344 368L344 256C344 242.7 333.3 232 320 232zM346.7 448C347.3 438.1 342.4 428.7 333.9 423.5C325.4 418.4 314.7 418.4 306.2 423.5C297.7 428.7 292.8 438.1 293.4 448C292.8 457.9 297.7 467.3 306.2 472.5C314.7 477.6 325.4 477.6 333.9 472.5C342.4 467.3 347.3 457.9 346.7 448z"/></svg>
-                      {restriction.label}&nbsp;{restriction.text}
-                    </li>
-                  )
-                })
-              }
-            </ul>
-          </>
-        }
-
-        { displayed.delays.amount > 0 &&
-          <>
-            <h5>Estimated Delay</h5>
-            <ul>
-              <li>
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" color="currentColor"><path d="M528 320C528 434.9 434.9 528 320 528C205.1 528 112 434.9 112 320C112 205.1 205.1 112 320 112C434.9 112 528 205.1 528 320zM64 320C64 461.4 178.6 576 320 576C461.4 576 576 461.4 576 320C576 178.6 461.4 64 320 64C178.6 64 64 178.6 64 320zM296 184L296 320C296 328 300 335.5 306.7 340L402.7 404C413.7 411.4 428.6 408.4 436 397.3C443.4 386.2 440.4 371.4 429.3 364L344 307.2L344 184C344 170.7 333.3 160 320 160C306.7 160 296 170.7 296 184z"/></svg>
-                Estimated {displayed.delays.amount} {displayed.delays.unit} delay
-              </li>
-            </ul>
-          </>
-        }
-
-        {conditions.length > 0 &&
-          <div className={'conditions'}>
-            <h5>Conditions</h5>
-            <ul>
-              {conditions.map((condition, ii) => {
-                return (
-                  <li key={'item ' + ii}>
-                    <FontAwesomeIcon icon={getConditionIcon(condition.id)} className={'condition-icon'}/>
-                    {condition.label}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        }
-
-        { (displayed.additional || displayed?.external?.url) &&
-          <>
-            <h5>{displayed.type === 'ROAD_CONDITION' ? 'Notes' : 'Additional Information'}</h5>
-            { displayed.additional &&
-              <div className="additional">{displayed.additional}</div>
-            }
-            { displayed?.external?.url &&
-              <div className="more-info">
-                <a href={displayed.external.url}>
-                  More information
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M352 88C352 101.3 362.7 112 376 112L494.1 112L263.1 343C253.7 352.4 253.7 367.6 263.1 376.9C272.5 386.2 287.7 386.3 297 376.9L528 145.9L528 264C528 277.3 538.7 288 552 288C565.3 288 576 277.3 576 264L576 88C576 74.7 565.3 64 552 64L376 64C362.7 64 352 74.7 352 88zM144 160C99.8 160 64 195.8 64 240L64 496C64 540.2 99.8 576 144 576L400 576C444.2 576 480 540.2 480 496L480 408C480 394.7 469.3 384 456 384C442.7 384 432 394.7 432 408L432 496C432 513.7 417.7 528 400 528L144 528C126.3 528 112 513.7 112 496L112 240C112 222.3 126.3 208 144 208L232 208C245.3 208 256 197.3 256 184C256 170.7 245.3 160 232 160L144 160z"/></svg>
-                </a>
-              </div>
-            }
-          </>
-        }
-
-        { displayed.type === 'Incident' && displayed.timing.endTime &&
-          <>
-            <h5>In effect until</h5>
-            <ul>
-              <li>{inEffectUntilFormat(displayed.timing.endTime)}</li>
-            </ul>
-          </>
-        }
-
-        <div className="timing">
-          { !isNaN(lastUpdated) &&
-            <div className="time">
-              <strong>{displayed?.status === 'Inactive' ? 'Cleared' : 'Last updated'}</strong><br />
-              {formatTimestamp(lastUpdated)}
             </div>
           }
 
-          { ['Incident', 'ROAD_CONDITION', 'CHAIN_UP'].includes(event.type) && displayed?.status !== 'Inactive' &&
-            <div className="time">
-              <strong>Next update</strong><br />
-              {!isNaN(nextUpdate) && formatTimestamp(nextUpdate)}
-            </div>
+          {!isNaN(lastUpdated) &&
+            <PreviewCard title={displayed?.status === 'Inactive' ? 'Cleared' : 'Last update'}>
+              {formatWhen(lastUpdated)}
+            </PreviewCard>
+          }
+
+          {['Incident', 'ROAD_CONDITION', 'CHAIN_UP'].includes(event.type) && displayed?.status !== 'Inactive' &&
+            nextUpdate && !isNaN(nextUpdate) &&
+            <PreviewCard title="Next update">{formatWhen(nextUpdate)}</PreviewCard>
+          }
+
+          {displayed.type === 'Incident' && displayed.timing.endTime &&
+            <PreviewCard title="End time">{formatWhen(displayed.timing.endTime)}</PreviewCard>
           }
         </div>
+
+        {displayed.id &&
+          <div className="event-preview-ref" onClick={() => console.log(displayed)}>
+            Reference ID: {displayed.id} v{displayed.version}
+          </div>
+        }
       </div>
-
-      { displayed.id &&
-        <div className="footer" onClick={() => console.log(displayed)}>
-          Reference ID: { displayed.id } v{displayed.version}
-        </div>
-      }
-    </div>
-  )
+    </section>
+  );
 }

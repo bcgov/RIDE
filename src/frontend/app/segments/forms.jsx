@@ -12,6 +12,7 @@ import {
 } from "../events/forms";
 import { FormGroup } from "../components/shared/FormCard";
 import PanelShell from "../components/shared/PanelShell";
+import StatusPill from "../components/shared/StatusPill";
 
 // External imports
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -175,6 +176,7 @@ export class RcsForm extends EventForm {
           className={'rcs-form'}
           ref={this.formRef}
           onClose={cancel}
+          barStatus={event.approved === false && <StatusPill />}
           title={'Road condition details'}
           actions={
             <PreviewToggle pressed={event.showPreview} onClick={() => preview()} />

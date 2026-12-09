@@ -1,254 +1,350 @@
 @use "../styles/variables.scss" as *;
 
-.preview {
+// Event preview, after the DriveBC side panel redesign: a themed head, a start and
+// end rail and cards. The theme sets the head and the rail line and pill.
+.event-preview {
+  --event-preview-bg: #{$Sidepanel-bg-minor};
+  --event-preview-text: #{$Sidepanel-text-minor};
+
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  z-index: 2;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: $White;
+  color: $Type-Primary;
 
-  .preview__group {
-    margin: 1rem 0;
-
-    &__shadow-box {
-      margin: 12px 0;
-    }
+  &--major {
+    --event-preview-bg: #{$Sidepanel-bg-major};
+    --event-preview-text: #{$Sidepanel-text-major};
   }
 
-  .word-count {
-    font-size: 0.75rem;
-    color: $Type-Secondary;
-    display: flex;
-    justify-content: flex-end;
-
-    &.error {
-      color: $Error;
-      font-weight: bolder;
-    }
+  &--chainup {
+    --event-preview-bg: #{$Yellow-10};
+    --event-preview-text: #{$Type-Primary};
   }
 
-  .segments-tab {
-    background: $Type-Primary;
-
-    .ride-dropdown {
-      padding: .4rem 1rem;
-      margin: 0;
-
-      .ride-dropdown-label {
-        color: white;
-        font-size: 20px;
-        line-height: 34px;
-      }
-
-      .ride-dropdown-button{
-        max-width: 50%;
-
-        .selected-text {
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-      }
-    }
+  &--inactive {
+    --event-preview-bg: #{$Grey-invert};
   }
 
-  h3, h5 {
-    font-weight: normal;
+  &--cleared {
+    --event-preview-bg: #{$Surface-green};
+    --event-preview-text: #{$Success};
+  }
+}
 
-    &.error {
-      color: $Error;
-    }
+// Dark bar on top: the status pill, and the segment picker for road conditions
+.event-preview-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px;
+  background: $Edit-bar;
+}
+
+.event-preview-status-pill {
+  display: flex;
+}
+
+.event-preview-segments.ride-dropdown {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0 0 8px;
+
+  .ride-dropdown-label {
+    flex: none;
+    max-width: none;
+    margin: 0 8px 0 0;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
+    color: $White;
   }
 
-  &.minor {
-    .header {
-      background: $Gold30;
-      color: $Gold110;
-    }
+  .ride-dropdown-button {
+    min-width: 0;
+    max-width: 60%;
+    height: 28px;
+    border-color: $Divider;
   }
 
-  &.major, &.closure {
-    .header {
-      background: $Surface-major;
-      color: $Red-dark;
-    }
+  .selected-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 
-    .direction {
-      color: $Red-dark;
-    }
+// Themed head: map icon, title over cause, close
+.event-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 8px 16px;
+  background: var(--event-preview-bg);
+  color: var(--event-preview-text);
+}
+
+.event-preview-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.event-preview-heading {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.event-preview-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-right: -11px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.06);
   }
 
-  &.chainup {
-    .header {
-      background: $Yellow-10;
-      color: $Type-Primary;
-    }
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
   }
 
-  &.inactive {
-    .header {
-      background: $Grey-invert;
-    }
+  svg {
+    display: block;
+    width: 10.5px;
+    height: 14px;
+  }
+}
+
+.event-preview-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.event-preview-content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 12px 12px 0;
+}
+
+// History: the version shown
+.event-preview-version {
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
+}
+
+.event-preview-road {
+  @include heading-reset;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 36px;
+  overflow-wrap: anywhere;
+
+  &--error {
+    color: $Error;
+  }
+}
+
+.event-preview-alias {
+  font-size: 14px;
+  line-height: 21px;
+  color: $Grey80;
+}
+
+// Location rail: Starts, the theme line with the length, Ends
+.event-preview-rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  column-gap: 12px;
+
+  &--linear::before {
+    content: '';
+    position: absolute;
+    top: 31px;
+    bottom: 34px;
+    left: 6px;
+    width: 6px;
+    border-radius: 3px;
+    background: var(--event-preview-text);
   }
 
-  &.cleared {
-    .header {
-      background: $Surface-green;
-      color: $Success;
-    }
-    .direction {
-      color: $Success;
-    }
+  > svg {
+    display: block;
+    justify-self: center;
+    color: $Grey80;
+  }
+}
+
+.event-preview-rail-start {
+  width: 12px;
+  height: 12px;
+  margin-top: 11px;
+}
+
+.event-preview-rail-end {
+  align-self: end;
+  width: 12px;
+  height: 16px;
+  margin-bottom: 10px;
+}
+
+.event-preview-point {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  grid-column: 2;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: $White;
+  font-size: 14px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+  filter: drop-shadow(0 0.6px 0.9px rgba(0, 0, 0, 0.1)) drop-shadow(0 3.2px 3.6px rgba(0, 0, 0, 0.13));
+}
+
+.event-preview-point-label {
+  height: 18px;
+  color: $Grey80;
+}
+
+.event-preview-km {
+  grid-column: 2;
+  justify-self: start;
+  margin: 13px 0;
+  padding: 2px 12px;
+  border-radius: 80px;
+  background: var(--event-preview-text);
+  color: $White;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.event-preview-rail-gap {
+  grid-column: 2;
+  height: 24px;
+}
+
+// Cards
+.event-preview-section-title {
+  @include heading-reset;
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+.event-preview-card {
+  padding: 12px;
+  border-radius: 8px;
+  background: $White;
+  opacity: 0.9;
+  box-shadow: $Shadow-depth-4;
+  font-size: 14px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+
+  &--deep {
+    box-shadow: $Shadow-depth-8;
+  }
+}
+
+.event-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  & + & {
+    margin-top: 12px;
+  }
+}
+
+.event-preview-row-icon {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  color: $Type-Secondary;
+}
+
+.event-preview-line + .event-preview-line {
+  margin-top: 12px;
+}
+
+.event-preview-additional {
+  white-space: pre-line;
+}
+
+.event-preview-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 4px;
+  background: $Grey10;
+  color: $ViewDetailsText;
+  font-weight: 700;
+
+  &:hover {
+    background: $ViewDetailsText;
+    color: $Grey10;
   }
 
-  .header {
-
-    .banner {
-      color: #faf9f8;
-      background-color: #2d2d2d;
-      padding: 0.5rem 1rem;
-
-      p {
-        color: inherit;
-      }
-    }
-
-    .icons {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-
-      .close { cursor: pointer; }
-
-      img {
-        height: 40px;
-      }
-    }
-
-    .event-name {
-      font-size: 20px;
-      line-height: 34px;
-      margin-top: .75rem;
-    }
+  .event-preview-additional + & {
+    margin-top: 8px;
   }
 
-  .body {
-    padding: 1rem;
-    flex: 1;
-    overflow-y: auto;
-
-    h5 {
-      margin-top: 1rem;
-      margin-bottom: 0.5rem;
-      font-size: 1.1rem;
-      font-weight: bold;
-    }
-
-    ul, div.additional {
-      word-wrap: break-word;
-      border-radius: 8px;
-      box-shadow: 0px 3px 7px rgba(0, 0, 0, 0.2);
-      padding: 0.75rem 0.75rem 0.75rem 0.75rem;
-
-      &.unboxed {
-        padding: 0 0 0 1rem;
-        border: none;
-        box-shadow: none;
-        li {
-          &+li {
-            margin-top: 0rem;
-          }
-        }
-      }
-
-      li {
-        &+li {
-          margin-top: 0.75rem;
-        }
-
-        svg {
-          margin-right: 10px;
-        }
-      }
-
-      ul.inner {
-        list-style: disc;
-        box-shadow: none;
-        padding: 0.25rem 0 0 2rem;
-
-        li {
-          text-indent: 0;
-          margin-left: 0;
-          &+li {
-            margin-top: 0.25rem;
-          }
-        }
-      }
-    }
-
-    .additional {
-      white-space: pre-line;
-    }
-
-    .more-info {
-      text-align: center;
-      padding: 0.5rem;
-      color: $ViewDetailsText;
-      border-radius: 4px;
-      background: $Grey10;
-
-      &:hover {
-        background: $ViewDetailsText;
-        color: $Grey10;
-        cursor: pointer;
-
-        a {
-          color: $Grey10;
-          text-decoration: underline;
-        }
-      }
-
-      a {
-        font-weight: bold;
-        color: $ViewDetailsText;
-      }
-
-      svg {
-        margin-left: 8px;
-      }
-    }
-
-    .additional + .more-info {
-      margin-top: 0.5rem;
-    }
-
-    .timing {
-      font-size: 0.875rem;
-      display: flex;
-      justify-content: space-between;
-      gap: 1rem;
-      padding-top: 1rem;
-
-      strong {
-        font-size: 0.75rem;
-      }
-
-      .time {
-        width: 50%;
-      }
-    }
-
-    .conditions {
-      .condition-icon {
-        width: 20px;
-        margin-right: 1rem;
-      }
-    }
+  svg {
+    display: block;
+    width: 14px;
+    height: 14px;
   }
+}
 
-  .footer {
-    font-size: 0.875rem;
-    color: $Type-Secondary;
-    padding: 1rem;
+// IVR length, under its card
+.event-preview-count {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Type-Secondary;
+
+  &--error {
+    color: $Error;
+    font-weight: 700;
   }
+}
+
+.event-preview-ref {
+  padding: 48px 16px 16px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
 }
