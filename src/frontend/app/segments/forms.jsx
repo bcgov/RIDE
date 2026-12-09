@@ -202,9 +202,7 @@ export class RcsForm extends EventForm {
           </FormGroup>
 
           <FormGroup title="Optional details">
-            <div className="section additional">
-              <AdditionalMessaging event={event} dispatch={dispatch} errors={errors} />
-            </div>
+            <AdditionalMessaging event={event} dispatch={dispatch} errors={errors} />
           </FormGroup>
         </PanelShell>
       </div>

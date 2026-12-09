@@ -251,3 +251,21 @@ $Stale-Notification: #E0DEDC;
   line-height: 18px;
   color: $Type-Secondary;
 }
+
+// Form control (text field, dropdown): 32px, 1px border, 4px radius, 14/20
+@mixin form-control {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid $Divider;
+  border-radius: 4px;
+  background-color: $White;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Primary;
+
+  &::placeholder {
+    color: $Type-Disabled;
+  }
+}

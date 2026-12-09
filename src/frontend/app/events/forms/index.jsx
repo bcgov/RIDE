@@ -20,7 +20,6 @@ import InternalNotes from './Internal';
 import Location from './Location';
 import Restrictions from './Restrictions';
 import AdditionalMessaging from './Additional';
-import External from './External';
 import {
   CHANGE_TYPE_FORMS, CONDITIONS_FORMS, DELAYS_FORMS, DETAILS_FORMS,
   EXTERNAL_FORMS, IMPACTS_FORMS, INTERNAL_FORMS, RESTRICTIONS_FORMS,
@@ -677,9 +676,7 @@ export class EventForm extends Component {
                     </div>
 
                     { DETAILS_FORMS.includes(event.type) &&
-                      <div className="section details">
-                        <Details errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
+                      <Details errors={errors} event={event} dispatch={eventDispatch} />
                     }
 
                     { IMPACTS_FORMS.includes(event.type) &&
@@ -720,21 +717,15 @@ export class EventForm extends Component {
                     }
 
                     { DELAYS_FORMS.includes(event.type) &&
-                      <div className="section delays">
-                        <Delays errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
+                      <Delays errors={errors} event={event} dispatch={eventDispatch} />
                     }
 
                     { event.type &&
-                      <div className="section additional">
-                        <AdditionalMessaging event={event} dispatch={eventDispatch} errors={errors} />
-                      </div>
-                    }
-
-                    { EXTERNAL_FORMS.includes(event.type) &&
-                      <div className="section external">
-                        <External event={event} dispatch={eventDispatch} errors={errors} />
-                      </div>
+                      <AdditionalMessaging
+                        event={event}
+                        dispatch={eventDispatch}
+                        errors={errors}
+                        showExternal={EXTERNAL_FORMS.includes(event.type)} />
                     }
 
                     { INTERNAL_FORMS.includes(event.type) &&
