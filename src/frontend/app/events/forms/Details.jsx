@@ -57,8 +57,8 @@ export default function Details({ errors, event, dispatch, lockedCategory }) {
       </FormField>
 
       { lockedCategory
-        ? <FormField label="Category">
-            <p className="event-details-locked">{lockedCategory}</p>
+        ? <FormField label="Category" plainLabel>
+            <p className="event-field-text">{lockedCategory}</p>
           </FormField>
 
         : <FormField label="Category" htmlFor={categoryId} error={errors.category}>

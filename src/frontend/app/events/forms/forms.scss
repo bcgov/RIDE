@@ -16,19 +16,6 @@
     display: none !important;
   }
 
-  // Older cards only; the new cards style their own controls
-  .section {
-    input, select {
-      border: solid 1px #000;
-      border-radius: 4px;
-      padding-left: 5px;
-    }
-
-    input::placeholder {
-      font-size: 0.8rem;
-    }
-  }
-
   form {
     height: 100%;
     display: flex;
@@ -41,11 +28,6 @@
     flex-direction: column;
     gap: 24px;
     padding: 16px 12px 24px;
-  }
-
-  // Cards are still the older .section boxes; the group spaces them
-  .ride-form-group .section {
-    margin: 0;
   }
 
   // The create-time type switch, read as part of the title ("New incident")
@@ -149,396 +131,304 @@
   .event-form-cancel {
     margin-left: auto;
   }
+}
 
-  .section {
-    border: solid 1px black;
-    border-radius: 8px;
-    padding: 0.5rem 1rem;
-    margin: 0.5rem;
+// Location: green circle-dot before the title, 24px under the tabs
+.ride-form-card.event-location-card {
+  padding-bottom: 24px;
+
+  .ride-form-card-title svg {
+    color: $Start-green;
+  }
+
+  // End location missing on a road condition
+  .event-location-error.ride-field-message {
+    margin: 0;
+  }
+
+  // The pins' own inputs and selects (Point.jsx)
+  .tab-control {
+    input, select {
+      border: solid 1px #000;
+      border-radius: 4px;
+      padding-left: 5px;
+    }
+
+    input::placeholder {
+      font-size: 0.8rem;
+    }
+  }
+
+  .react-loading-skeleton {
+    margin-bottom: 1rem;
+  }
+
+  .toggleable {
+    display: flex;
+    padding-top: 0rem;
+    padding-bottom: 0.5rem;
     background: white;
 
-    .title, .subtitle {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
+    .toggle {
+      padding-top: 0.4rem;
+      .unfold {
+        display: none;
+      }
+      svg {
+        cursor: pointer;
+      }
+    }
 
-      &.error {
-        p, strong {
-
-          color: red;
-
-          .error-message {
-            display: inline-block;
-            font-size: 80%;
-            margin-left: 3rem;
-          }
+    &.folded {
+      .toggle {
+        .fold { display: none; }
+        .unfold { display: inline-block; }
+      }
+      .toggled {
+        margin-bottom: 0.5rem;
+        > div:not(:first-child) {
+          display: none;
         }
       }
-
-      button.cancel {
-          background: none;
-          color: #666;
-        border-radius: 4px;
-        padding: 0.25rem 0.5rem;
-        cursor: pointer;
-        border: solid 1px transparent;
-
-          &:hover {
-            border-color: #666;
-          }
-
-          &:active {
-            border-color: black;
-            color: black;
-            background: #eee;
-          }
-        }
-
     }
 
-    .subtitle {
-      font-size: 14px;
-    }
-
-    .row {
-      display: flex;
-      justify-content: space-between;
-      gap: 0.5rem;
-      margin-bottom: 0.5rem;
+    .toggled {
+      flex: 1;
 
       div {
-        flex: 1;
-      }
 
-    }
-
-    .toggleable {
-      padding-top: 0.25rem;
-      padding-bottom: 0.5rem;
-
-      .toggle {
-        padding: 0 0.5rem 0 0.25rem;
-      }
-    }
-    .input {
-      display: block !important;
-
-      label {
-        display: block;
-        font-size: 0.675rem;
-        margin-bottom: 0.25rem;
-        &.error {
-          color: red;
-          font-weight: bold;
+        &.nearby-error {
+          font-style: italic;
+          font-size: 0.9rem;
+          color: #888;
+          padding-left: 2rem;
+          margin-bottom: 0.5rem;
         }
 
-        .error-message {
-          display: inline-block;
-          margin-left: 2rem;
-          color: red;
-          font-weight: normal;
+        &:last-child {
+          margin-bottom: 0;
         }
 
-      }
+        .label {
+          margin: 0.75rem 0;
+        }
 
-      input, select {
-        width: 100%;
+        &.road-name {
+          font-size: 1.3rem;
+          display: flex;
+          align-items: flex-start;
+          margin-top: 0.5rem;
+          margin-bottom: 0.5rem;
 
-        &.with-timezone {
-          position: relative;
-          font-size: 0.85rem;
-
-          &::after {
-            content: attr(data-tz);
-            position: absolute;
-            right: 25px;
-            top: 0;
+          .tooltip {
+            margin: 0.25rem 0 0 0.5rem;
           }
-        }
-      }
 
-      .inline {
-        display: flex;
-        justify-content: flex-start;
-        input, select {
-          width: fit-content;
-          flex: 0;
-        }
-      }
-
-      &.error {
-        label {
-          color: red;
-          font-weight: bold;
-        }
-        select, input {
-          border-color: red;
-        }
-      }
-    }
-
-    &.location {
-      .go-to {
-        cursor: pointer;
-      }
-
-      .react-loading-skeleton {
-        margin-bottom: 1rem;
-      }
-
-      .toggleable {
-        display: flex;
-        padding-top: 0rem;
-        padding-bottom: 0.5rem;
-        background: white;
-
-        .toggle {
-          padding-top: 0.4rem;
-          .unfold {
-            display: none;
-          }
-          svg {
-            cursor: pointer;
+          .error {
+            font-size: 1rem;
+            color: $Error;
+            padding-right: 1rem;
           }
         }
 
-        &.folded {
-          .toggle {
-            .fold { display: none; }
-            .unfold { display: inline-block; }
+        &.landmarks {
+          .highlight {
+            font-weight: bold;
+            color: $BC-Blue;
           }
-          .toggled {
+
+          .control {
+            flex: 1;
+            display: flex;
+            padding: 0.25rem 0.5rem;
+            border: solid 1px black;
+            border-radius: 4px;
+            align-items: baseline;
+          }
+
+          .landmark {
+            display: flex;
+            justify-content: space-between;
+            align-items: first baseline;
+            cursor: default;
+            background: white;
+
             margin-bottom: 0.5rem;
-            > div:not(:first-child) {
-              display: none;
+
+            &.no-results {
+              font-style: italic;
+            }
+
+            .icon {
+              cursor: pointer;
+              img {
+                margin-bottom: -0.1rem;
+              }
+            }
+
+            &.suggestion {
+              padding: 0.25rem 0.5rem;
+              border-color: transparent;
+              margin-bottom: 0;
+              cursor: default;
+
+              .icon {
+                cursor: pointer;
+              }
+            }
+
+            &.error {
+              .icon {
+                .fa-road, .fa-sign-hanging {
+                  --fa-primary-color: #CE3E39;
+                  --fa-secondary-color: #CE3E39;
+                  --fa-secondary-opacity: 0.3;
+                }
+              }
+              .phrase {
+                font-style: italic;
+              }
+            }
+
+            .phrase {
+              flex: 1;
+              text-align: left;
+              white-space: pre-wrap;
+
+              input { flex: 1; }
+              &.phrase-other { display: flex; }
+            }
+
+            .handle {
+              flex: 0;
+              cursor: grab;
+              user-select: none;
+              font-size: 1rem;
+              font-weight: bold;
+              padding: 0 0.25rem;
+              display: grid;
+              align-items: start;
+
+              &.delete {
+                color: $Error;
+                cursor: pointer;
+              }
+            }
+
+            .icon {
+              margin-right: 0.5rem;
+            }
+
+            .close {
+              margin-left: 0.5rem;
+              cursor: pointer;
+              svg {
+                width: 14px;
+                height: 14px;
+              }
+            }
+            &[aria-pressed="true"] {
+              position: relative;
+              box-shadow: 0px 5px 5px rgba(0, 0, 0, 0.1);
+              z-index: 10;
+            }
+          }
+
+          .fa-road, .fa-tree {
+            color: #584215;
+            --fa-secondary-color: #f9c430;
+            --fa-secondary-opacity: 0.7;
+          }
+
+          .fa-archway, .fa-map-location, .fa-sign-hanging {
+            color: rgb(30, 83, 167);
+            --fa-secondary-color: rgba(24, 148, 230, 0.75);
+            --fa-secondary-opacity: 0.75;
+          }
+
+          .fa-house-building, .fa-building {
+            width: 1.1em;
+          }
+
+          input {
+            outline: none;
+            border: solid 1px #ccc;
+            border-radius: 4px;
+          }
+
+          .search-box {
+            position: relative;
+
+            .search-icon {
+              position: absolute;
+              right: 10px;
+              top: 0.2rem;
+              display: inline-block;
+              color: #ccc;
+
+              svg {
+                height: 14px;
+                width: 14px;
+              }
+            }
+            input:focus + button.search-icon {
+              svg {
+                color: black !important;
+              }
+            }
+
+          }
+          .landmark-search {
+            width: 100%;
+            padding: 0.25rem 0.5rem;
+            margin-bottom: 0.5rem;
+          }
+
+          .sublabel {
+            font-size: 13px;
+            font-weight: 700;
+            margin: 0.5rem 0 0.25rem 0;
+
+            button {
+              margin-left: 0.5rem;
+              cursor: pointer;
+
+              svg {
+                height: 12px;
+                width: 12px;
+              }
+            }
+          }
+
+          .filters {
+            display: flex;
+            align-items: flex-start;
+            font-size: 13px;
+            margin: 0.25rem 0;
+
+            button {
+              border-radius: 16px;
+              padding: 0.25rem 0.75rem;
+
+              &.active {
+                background: black;
+                color: white;
+                margin: 0 0.25rem;
+              }
             }
           }
         }
 
-        .toggled {
-          flex: 1;
-
-          div {
-
-            &.nearby-error {
-              font-style: italic;
-              font-size: 0.9rem;
-              color: #888;
-              padding-left: 2rem;
-              margin-bottom: 0.5rem;
-            }
-
-            &:last-child {
-              margin-bottom: 0;
-            }
-
-            .label {
-              margin: 0.75rem 0;
-            }
-
-            &.road-name {
-              font-size: 1.3rem;
-              display: flex;
-              align-items: flex-start;
-              margin-top: 0.5rem;
-              margin-bottom: 0.5rem;
-
-              .tooltip {
-                margin: 0.25rem 0 0 0.5rem;
-              }
-
-              .error {
-                font-size: 1rem;
-                color: $Error;
-                padding-right: 1rem;
-              }
-            }
-
-            &.landmarks {
-              .highlight {
-                font-weight: bold;
-                color: $BC-Blue;
-              }
-
-              .control {
-                flex: 1;
-                display: flex;
-                padding: 0.25rem 0.5rem;
-                border: solid 1px black;
-                border-radius: 4px;
-                align-items: baseline;
-              }
-
-              .landmark {
-                display: flex;
-                justify-content: space-between;
-                align-items: first baseline;
-                cursor: default;
-                background: white;
-
-                margin-bottom: 0.5rem;
-
-                &.no-results {
-                  font-style: italic;
-                }
-
-                .icon {
-                  cursor: pointer;
-                  img {
-                    margin-bottom: -0.1rem;
-                  }
-                }
-
-                &.suggestion {
-                  padding: 0.25rem 0.5rem;
-                  border-color: transparent;
-                  margin-bottom: 0;
-                  cursor: default;
-
-                  .icon {
-                    cursor: pointer;
-                  }
-                }
-
-                &.error {
-                  .icon {
-                    .fa-road, .fa-sign-hanging {
-                      --fa-primary-color: #CE3E39;
-                      --fa-secondary-color: #CE3E39;
-                      --fa-secondary-opacity: 0.3;
-                    }
-                  }
-                  .phrase {
-                    font-style: italic;
-                  }
-                }
-
-                .phrase {
-                  flex: 1;
-                  text-align: left;
-                  white-space: pre-wrap;
-
-                  input { flex: 1; }
-                  &.phrase-other { display: flex; }
-                }
-
-                .icon {
-                  margin-right: 0.5rem;
-                }
-
-                .close {
-                  margin-left: 0.5rem;
-                  cursor: pointer;
-                  svg {
-                    width: 14px;
-                    height: 14px;
-                  }
-                }
-                &[aria-pressed="true"] {
-                  position: relative;
-                  box-shadow: 0px 5px 5px rgba(0, 0, 0, 0.1);
-                  z-index: 10;
-                }
-              }
-
-              .fa-road, .fa-tree {
-                color: #584215;
-                --fa-secondary-color: #f9c430;
-                --fa-secondary-opacity: 0.7;
-              }
-
-              .fa-archway, .fa-map-location, .fa-sign-hanging {
-                color: rgb(30, 83, 167);
-                --fa-secondary-color: rgba(24, 148, 230, 0.75);
-                --fa-secondary-opacity: 0.75;
-              }
-
-              .fa-house-building, .fa-building {
-                width: 1.1em;
-              }
-
-              input {
-                outline: none;
-                border: solid 1px #ccc;
-                border-radius: 4px;
-
-              }
-
-              .search-box {
-                position: relative;
-
-                .search-icon {
-                  position: absolute;
-                  right: 10px;
-                  top: 0.2rem;
-                  display: inline-block;
-                    color: #ccc;
-
-                  svg {
-                    height: 14px;
-                    width: 14px;
-                  }
-                }
-                input:focus + button.search-icon {
-                  svg {
-                    color: black !important;
-                  }
-                }
-
-              }
-              .landmark-search {
-                width: 100%;
-                padding: 0.25rem 0.5rem;
-                margin-bottom: 0.5rem;
-              }
-
-              .sublabel {
-                font-size: 13px;
-                font-weight: 700;
-                margin: 0.5rem 0 0.25rem 0;
-
-                button {
-                  margin-left: 0.5rem;
-                  cursor: pointer;
-
-                  svg {
-                    height: 12px;
-                    width: 12px;
-                  }
-                }
-              }
-
-              .filters {
-                display: flex;
-                align-items: flex-start;
-                font-size: 13px;
-                margin: 0.25rem 0;
-
-                button {
-                  border-radius: 16px;
-                  padding: 0.25rem 0.75rem;
-
-                  &.active {
-                    background: black;
-                    color: white;
-                    margin: 0 0.25rem;
-                  }
-                }
-              }
-            }
-              .tooltip {
-                /* margin: 0.25rem 0 0 0.5rem; */
-                min-width: max-content;
-              }
-          }
+        .tooltip {
+          min-width: max-content;
         }
       }
     }
   }
 }
 
-// Event details: a fixed category shows as text under its label
-.event-details-locked {
+// Read-only value under its label (a fixed category, a bulk segment)
+.event-field-text {
   max-width: none;
   margin: 0;
   font-size: 14px;

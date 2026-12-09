@@ -48,6 +48,9 @@ export function FieldSelect(props) {
 // Props:
 //   label: the label text
 //   htmlFor: the control's id, for controls that are not Headless UI ones
+//   plainLabel: the label is plain text, not a <label>, as there is no single control
+//     for it: a group that names itself with labelId, or read-only text. On by default
+//     when children is a function and there is no htmlFor
 //   aside: optional content at the right of the label row (a count, a link)
 //   description: optional hint under the control
 //   error: error text; also marks the field with data-invalid
@@ -62,6 +65,7 @@ export default function FormField(props) {
   // Props
   const {
     label, htmlFor, aside, description, error, disabled, children, className,
+    plainLabel = typeof children === 'function' && !htmlFor,
   } = props;
 
   const baseId = useId();
@@ -71,9 +75,10 @@ export default function FormField(props) {
 
   const describedBy = [description && descriptionId, error && errorId].filter(Boolean).join(' ') || undefined;
 
-  const labelNode = (
-    <Label id={labelId} className="ride-field-label" htmlFor={htmlFor}>{label}</Label>
-  );
+  // A Headless Label points at the field's control id, which no element has without a control
+  const labelNode = plainLabel ?
+    <span id={labelId} className="ride-field-label">{label}</span> :
+    <Label id={labelId} className="ride-field-label" htmlFor={htmlFor}>{label}</Label>;
 
   /* Rendering */
   // Main Component
