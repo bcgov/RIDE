@@ -44,6 +44,11 @@
     padding: 2px 0;
   }
 
+  // Can't be turned off right now (the last field shown); stays pressed
+  &[aria-disabled="true"] {
+    cursor: default;
+  }
+
   &[aria-pressed="true"] {
     background: $Blue10;
     border-color: $Focus;

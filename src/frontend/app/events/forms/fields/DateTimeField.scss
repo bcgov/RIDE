@@ -1,0 +1,134 @@
+@use "../../../styles/variables.scss" as *;
+
+// Date and time field: 32px, grey fill, calendar-clock at the left and
+// delete-left at the right; the native input shows only while focused
+.ride-datetime {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid $Divider;
+  border-radius: 4px;
+  background: $Grey-invert;
+  cursor: pointer;
+
+  &:hover {
+    border-color: $Input-border;
+  }
+
+  &[data-focused] {
+    outline: 2px solid $Focus;
+    outline-offset: 1px;
+  }
+
+  &-icon {
+    display: block;
+    flex: none;
+    width: 16px;
+    height: 12px;
+    color: $Grey80;
+  }
+
+  &-value {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  &-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: $Type-Primary;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &.empty &-text {
+    color: $Type-Disabled;
+  }
+
+  // Under the text until focused; the field's own click opens the picker
+  &-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    color: $Type-Primary;
+    opacity: 0;
+    pointer-events: none;
+
+    &:focus {
+      outline: none;
+    }
+
+    &::-webkit-calendar-picker-indicator {
+      display: none;
+    }
+  }
+
+  &[data-focused] &-input {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  &[data-focused] &-text {
+    visibility: hidden;
+  }
+
+  &-zone {
+    flex: none;
+    font-size: 14px;
+    line-height: 20px;
+    color: $Grey80;
+  }
+
+  &-clear {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: $ViewDetailsText;
+    cursor: pointer;
+
+    &:hover {
+      background: $Grey40;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 1px;
+    }
+
+    svg {
+      display: block;
+      width: 16px;
+      height: 12px;
+    }
+  }
+}
+
+// Error state, inside a FormField
+.ride-field[data-invalid] .ride-datetime {
+  border-color: $Error;
+}

@@ -591,31 +591,6 @@
       }
     }
 
-    &.timing {
-
-      svg {
-        cursor: pointer;
-      }
-
-      .timezone {
-        display: inline-block;
-        width: 3rem;
-      }
-
-      .row {
-        display: block;
-
-        input[type=datetime-local] {
-          width: fit-content;
-          margin-right: 0.5rem;
-          padding-left: 0.25rem;
-        }
-        select {
-          width: fit-content;
-        }
-      }
-    }
-
     &.internal {
       .table {
         display: flex;
@@ -874,6 +849,29 @@
     font-weight: 700;
     color: $Red-dark;
   }
+}
+
+// Event timing: chips in the head, fields 8px apart and 16px from the card sides, labels 12/16
+.event-timing-card {
+  .event-timing-body.ride-form-card-body {
+    gap: 8px;
+    padding-inline: 16px;
+  }
+
+  .ride-field-label {
+    line-height: 16px;
+  }
+}
+
+.event-timing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+// "Must set one or both", before the chips
+.event-timing-error.ride-field-message {
+  margin: 0;
 }
 
 @keyframes fa-spin {
