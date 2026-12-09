@@ -37,7 +37,7 @@ class TestEventsXml(TestCase):
         self.assertEqual(root.tag, 'open511')
         self.assertEqual(root.get('version'), 'v1')
         self.assertEqual(root.get('{http://www.w3.org/XML/1998/namespace}lang'), 'en')
-        self.assertEqual(root.get('{http://www.w3.org/XML/1998/namespace}base'), 'http://testserver')
+        self.assertEqual(root.get('{http://www.w3.org/XML/1998/namespace}base'), 'http://testserver/api/open511')
         self.assertEqual([(c.tag, c.get('rel')) for c in root], [(c.tag, c.get('rel')) for c in live])
         self.assertEqual(shape(root.find('events/event')), shape(live.find('events/event')))
 
@@ -134,6 +134,12 @@ class TestEventsXml(TestCase):
         Event.objects.filter(uuid=event.uuid).update(ivr='Road closed.\x0b Use detour\x1b.\ufffe')
         root = self.get_xml()
         self.assertEqual(root.findtext('events/event/description'), 'Road closed. Use detour.')
+
+    def test_base_is_the_api_root(self):
+        make_event()
+        root = self.get_xml()
+        self.assertEqual(root.get('{http://www.w3.org/XML/1998/namespace}base'), 'http://testserver/api/open511')
+        self.assertEqual(root.find('link[@rel="up"]').get('href'), '')
 
     def test_single_event(self):
         event = make_event()

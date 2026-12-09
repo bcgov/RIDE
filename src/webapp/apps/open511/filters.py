@@ -124,11 +124,10 @@ def parse_pagination(params):
     overflow the query.
     '''
     limit = parse_int(params, 'limit', DEFAULT_LIMIT)
-    if limit < 1 or limit > MAX_LIMIT:
-        raise Open511Error(
-            f"Invalid parameter value: 'limit' must be between 1 and {MAX_LIMIT}",
-            ERROR_INVALID_VALUE,
-        )
+    if limit > MAX_LIMIT:
+        raise Open511Error(f"Limit out of acceptable range: 'limit' cannot exceed {MAX_LIMIT}", ERROR_INVALID_VALUE)
+    if limit < 1:
+        raise Open511Error("Invalid parameter value: 'limit' must be at least 1", ERROR_INVALID_VALUE)
 
     value = params.get('offset')
     if value is None or value.strip() == '':
@@ -330,8 +329,15 @@ def in_effect_on_q(value):
             ERROR_INVALID_VALUE,
         )
 
-    start = parse_datetime(parts[0], 'in_effect_on')
-    end = parse_datetime(parts[-1], 'in_effect_on')
+    try:
+        start = parse_datetime(parts[0], 'in_effect_on')
+        end = parse_datetime(parts[-1], 'in_effect_on')
+    except Open511Error:
+        # The original worded this one differently from created and updated
+        raise Open511Error(
+            "Invalid parameter value: 'in_effect_on' date is not in valid ISO-8601 format.",
+            ERROR_INVALID_VALUE,
+        )
     if end < start:
         raise Open511Error(
             "Invalid parameter value: 'in_effect_on' end must not be before its start",
