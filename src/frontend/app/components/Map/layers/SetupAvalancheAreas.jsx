@@ -104,10 +104,20 @@ function roadFilter(name) {
   const highway = /^(?:Hwy|Highway) (\d\S*)$/.exec(name);
   if (highway) {
     const number = highway[1];
-    return `(HIGHWAY_ROUTE_NUMBER = ${quoted(number)} OR HIGHWAY_ROUTE_NUMBER LIKE ${quoted(`${number}+%`)})`;
+    const prefix = `${number}+%`;
+    return `(HIGHWAY_ROUTE_NUMBER = ${quoted(number)} OR HIGHWAY_ROUTE_NUMBER LIKE ${quoted(prefix)})`;
   }
   const words = name.split(/\s+/).filter((word) => word && !EXPANDED_WORDS.has(word));
-  return `ROAD_NAME_FULL LIKE ${quoted(`%${words.join('%')}%`)}`;
+  const pattern = `%${words.join('%')}%`;
+  return `ROAD_NAME_FULL LIKE ${quoted(pattern)}`;
+}
+
+/* Midpoints are checked against the route, so not while it may change, and
+ * one new midpoint at a time: one still being placed has no spot to order by
+ */
+function canAddMidpoint(editor) {
+  return !editor.lookups.start && !editor.lookups.end && !editor.lookups.route &&
+    !editor.order.some((key) => isMidpoint(key) && !editor.points[key]?.location?.coords);
 }
 
 function isOnRoad(map, pixel) {
@@ -202,6 +212,29 @@ function pinStyles(key, number) {
   const label = number ? String(number) : '';
   const normal = avalanchePinStyle(kind, 1, label);
   return { static: normal, hover: avalanchePinStyle(kind, 1.2, label), active: normal };
+}
+
+/* The stretch of the route a dragged pin may take, in metres along it, from
+ * its positions as measured for the drag and the gap kept from its neighbours
+ */
+function dragRange(key, drag, gap) {
+  // no gap where it would leave a midpoint no room, and start and end get
+  // no closer than they began; one metre keeps the order
+  let spacing;
+  if (isMidpoint(key)) {
+    spacing = drag.next - drag.previous >= 2 * gap ? gap : 1;
+  } else {
+    const neighbour = key === 'start' ? drag.next : drag.previous;
+    spacing = Math.max(1, Math.min(gap, Math.abs(neighbour - drag.own)));
+  }
+
+  let low = drag.previous === undefined ? 0 : drag.previous + spacing;
+  let high = drag.next === undefined ? drag.length : drag.next - spacing;
+  if (key === 'start') { high = Math.min(high, drag.end - MIN_LENGTH_METRES - DRAG_MARGIN_METRES); }
+  if (key === 'end') { low = Math.max(low, drag.start + MIN_LENGTH_METRES + DRAG_MARGIN_METRES); }
+  high = Math.max(0, Math.min(high, drag.length));
+  low = Math.min(Math.max(low, 0), high);
+  return [ low, high ];
 }
 
 /* A pin's own card while its area is edited, beside the pin and moving with
@@ -315,7 +348,7 @@ export default function SetupAvalancheAreasLayer({
   };
 
   // a new pin stays put until its spot is accepted
-  const addPin = (key, coordinate, canDrag = false, number) => {
+  const addPin = (key, coordinate, number, canDrag = false) => {
     const pin = new RideFeature({
       styles: pinStyles(key, number),
       geometry: new Point(coordinate),
@@ -336,7 +369,10 @@ export default function SetupAvalancheAreasLayer({
       const on = !!pin.get('hovered');
       // ready for a drag
       if (on && pin.get('canDrag')) { findRoad(); }
-      setHovered((current) => (on ? key : (current === key ? null : current)));
+      setHovered((current) => {
+        if (on) { return key; }
+        return current === key ? null : current;
+      });
       dispatchRef.current({ type: 'update linked', key, value: on });
     });
     pin.on('change:dragStartCoordinate', () => {
@@ -706,24 +742,7 @@ export default function SetupAvalancheAreasLayer({
     const drag = measureDrag(pin);
     const view = map.getView();
     const resolution = getPointResolution(view.getProjection(), view.getResolution(), coordinate, 'm');
-    const gap = DRAG_GAP_PIXELS * resolution;
-
-    // no gap where it would leave a midpoint no room, and start and end get
-    // no closer than they began; one metre keeps the order
-    let spacing;
-    if (isMidpoint(key)) {
-      spacing = drag.next - drag.previous >= 2 * gap ? gap : 1;
-    } else {
-      const neighbour = key === 'start' ? drag.next : drag.previous;
-      spacing = Math.max(1, Math.min(gap, Math.abs(neighbour - drag.own)));
-    }
-
-    let low = drag.previous === undefined ? 0 : drag.previous + spacing;
-    let high = drag.next === undefined ? drag.length : drag.next - spacing;
-    if (key === 'start') { high = Math.min(high, drag.end - MIN_LENGTH_METRES - DRAG_MARGIN_METRES); }
-    if (key === 'end') { low = Math.max(low, drag.start + MIN_LENGTH_METRES + DRAG_MARGIN_METRES); }
-    high = Math.max(0, Math.min(high, drag.length));
-    low = Math.min(Math.max(low, 0), high);
+    const [ low, high ] = dragRange(key, drag, DRAG_GAP_PIXELS * resolution);
 
     const clamp = (position) => Math.min(Math.max(position, low), high);
     const along = (position) => ll2g(turf.along(drag.line, position, { units: 'meters' }).geometry.coordinates);
@@ -772,16 +791,33 @@ export default function SetupAvalancheAreasLayer({
       return;
     }
 
+    await dropPin(key, pin, previous);
+  };
+
+  // the other end's pin and lng/lat, for a start or end whose other end is placed
+  const otherEnd = (key) => {
+    const otherKey = key === 'start' ? 'end' : 'start';
+    const other = !isMidpoint(key) && editorRef.current.points[otherKey]?.location?.coords && getPin(otherKey);
+    return { other, otherCoords: other && editorRef.current.points[otherKey].location.coords };
+  };
+
+  // a dropped start or end routed again to the other end; its road isn't
+  // settled until it is routed
+  const rerouteDrop = (key, coords, otherCoords) => {
+    dispatchRef.current({ type: 'update lookup', key, value: true });
+    return key === 'start' ? route(coords, otherCoords) : route(otherCoords, coords);
+  };
+
+  // a dragged pin moved to a new spot, from its accepted location `previous`
+  const dropPin = async (key, pin, previous) => {
     const revert = () => {
       pin.getGeometry().setCoordinates(ll2g(previous.coords));
       showRoute();
     };
-    const otherKey = key === 'start' ? 'end' : 'start';
-    const other = !isMidpoint(key) && editorRef.current.points[otherKey]?.location?.coords && getPin(otherKey);
+    const { other, otherCoords } = otherEnd(key);
     if (other) { setDraggable(other, false); }
 
     // locate sets the key's token before its first await
-    const otherCoords = other && editorRef.current.points[otherKey].location.coords;
     const lookup = locate(key, pin.getGeometry().getCoordinates(), findRoad(), otherCoords);
     const token = lookupsRef.current[key];
 
@@ -796,38 +832,10 @@ export default function SetupAvalancheAreasLayer({
 
       let line = editorRef.current.route;
       if (other) {
-        // its road isn't settled until it is routed
-        dispatchRef.current({ type: 'update lookup', key, value: true });
-        line = key === 'start'
-          ? await route(found.location.coords, otherCoords)
-          : await route(otherCoords, found.location.coords);
+        line = await rerouteDrop(key, found.location.coords, otherCoords);
         if (!line || !isCurrent(key, token) || getPin(key) !== pin) { return; }
-
-        if (!line.length) {
-          lookupFailed(new Error('No route between the start and end points'));
-          revert();
-          return;
-        }
       }
-
-      // order, 300m and midpoints, once there is an end
-      const { order, points } = editorRef.current;
-      if (points.end?.location?.coords && line.length > 1) {
-        const coords = order
-          .filter((k) => k === key || points[k]?.location?.coords)
-          .map((k) => (k === key ? found.location.coords : points[k].location.coords));
-        // named for the start's road, as everywhere else
-        const road = key === 'start' ? found.location.name : points.start?.location?.name;
-        const problem = routeProblem(coords, line, road);
-        if (problem) {
-          setAlertContext({ message: problem });
-          revert();
-          return;
-        }
-      }
-
-      if (other) { dispatchRef.current({ type: 'update route', value: line }); }
-      accept(key, pin, found);
+      finishDrop(key, pin, found, line, !!other, revert);
 
     } catch (error) {
       if (!isCurrent(key, token) || getPin(key) !== pin) { return; }
@@ -841,6 +849,36 @@ export default function SetupAvalancheAreasLayer({
         setDraggable(other, true);
       }
     }
+  };
+
+  /* A dropped pin's new spot checked against its route, `rerouted` for start
+   * or end, and accepted if it passes; otherwise the pin goes back
+   */
+  const finishDrop = (key, pin, found, line, rerouted, revert) => {
+    if (rerouted && !line.length) {
+      lookupFailed(new Error('No route between the start and end points'));
+      revert();
+      return;
+    }
+
+    // order, 300m and midpoints, once there is an end
+    const { order, points } = editorRef.current;
+    if (points.end?.location?.coords && line.length > 1) {
+      const coords = order
+        .filter((k) => k === key || points[k]?.location?.coords)
+        .map((k) => (k === key ? found.location.coords : points[k].location.coords));
+      // named for the start's road, as everywhere else
+      const road = key === 'start' ? found.location.name : points.start?.location?.name;
+      const problem = routeProblem(coords, line, road);
+      if (problem) {
+        setAlertContext({ message: problem });
+        revert();
+        return;
+      }
+    }
+
+    if (rerouted) { dispatchRef.current({ type: 'update route', value: line }); }
+    accept(key, pin, found);
   };
 
   // select an area, or nothing, without the page's tooltip
@@ -954,7 +992,7 @@ export default function SetupAvalancheAreasLayer({
     dispatchRef.current({ type: 'add point', key });
     // ordered along the route where it was clicked, until its spot is accepted
     const order = reorder(key, { coords: g2ll(coordinate) });
-    const pin = addPin(key, coordinate, false, order.filter(isMidpoint).indexOf(key) + 1);
+    const pin = addPin(key, coordinate, order.filter(isMidpoint).indexOf(key) + 1);
 
     const discard = () => {
       removePin(key);
@@ -1018,7 +1056,7 @@ export default function SetupAvalancheAreasLayer({
     selectArea(null);
     dispatchRef.current({ type: 'edit', value: area });
     area.points.forEach((point, ii) => {
-      addPin(pointKey(ii, area.points.length), ll2g(point.location.coords), true, ii);
+      addPin(pointKey(ii, area.points.length), ll2g(point.location.coords), ii, true);
     });
   };
 
@@ -1070,6 +1108,52 @@ export default function SetupAvalancheAreasLayer({
     return positionOnRoute(start, route) < position && position < positionOnRoute(end, route);
   };
 
+  // the start is placed or still being looked up, and no end is being checked
+  const canAddEnd = (editor) => !endCheckRef.current && !editor.lookups.route && (
+    !!startRef.current || (!!editor.points.start?.location?.coords && !editor.lookups.start)
+  );
+
+  // menu rows with nothing edited: an area's, or a new start on a road
+  const areaItems = (e, coordinate, area) => {
+    if (area) {
+      selectArea(area);
+      return [{
+        label: 'Edit avalanche area',
+        icon: faPencil,
+        action: () => editArea(area.get('avalancheArea')),
+      }, {
+        label: 'Delete avalanche area',
+        icon: faTrash,
+        action: () => confirmDelete(area.get('avalancheArea')),
+      }];
+    }
+    if (isOnRoad(e.map, e.pixel)) {
+      return [{ label: 'New avalanche area start', icon: faCircleDot, action: () => newStart(coordinate) }];
+    }
+    return [];
+  };
+
+  // menu rows on a road while a new area has only its start
+  const endItems = (e, coordinate, pin, canEnd) => {
+    if (!isOnRoad(e.map, e.pixel)) { return []; }
+
+    const items = [];
+    if (!pin && canEnd) {
+      items.push({ label: 'New avalanche area end', icon: faLocationDot, action: () => newEnd(coordinate) });
+    }
+    items.push({ label: 'Cancel new avalanche area', icon: faXmark, action: cancelNew });
+    return items;
+  };
+
+  // a midpoint between the ends, or why there can't be one
+  const midpointItems = (coordinate, editor, pin) => {
+    if (!pin && isBetweenEnds(coordinate)) {
+      return [{ label: 'Add avalanche midpoint', icon: faPlus, action: () => addMidpoint(coordinate) }];
+    }
+    setAlertContext({ message: midpointMessage(editor.points.start?.location?.name) });
+    return [];
+  };
+
   // the menu rows for a right-click on the map, by editor mode; none for no menu
   const contextHandler = (e) => {
     if (!activeRef.current || closingRef.current) { return []; }
@@ -1082,47 +1166,17 @@ export default function SetupAvalancheAreasLayer({
     const pin = found.find((feature) => feature.get('type') === 'avalanche pin');
     const area = found.find((feature) => feature.get('type') === 'avalanche area');
 
-    // the start is placed or still being looked up, and no end is being checked
-    const canEnd = !endCheckRef.current && !editor.lookups.route && (
-      !!startRef.current || (!!editor.points.start?.location?.coords && !editor.lookups.start)
-    );
-    // midpoints are checked against the route, so not while it may change
-    // one new midpoint at a time: one still being placed has no spot to order by
-    const canMid = !editor.lookups.start && !editor.lookups.end && !editor.lookups.route &&
-      !editor.order.some((key) => isMidpoint(key) && !editor.points[key]?.location?.coords);
+    const canEnd = canAddEnd(editor);
+    const canMid = canAddMidpoint(editor);
 
     const items = [];
     if (!editor.mode) {
-      if (area) {
-        selectArea(area);
-        items.push({
-          label: 'Edit avalanche area',
-          icon: faPencil,
-          action: () => editArea(area.get('avalancheArea')),
-        }, {
-          label: 'Delete avalanche area',
-          icon: faTrash,
-          action: () => confirmDelete(area.get('avalancheArea')),
-        });
-      } else if (isOnRoad(e.map, pixel)) {
-        items.push({ label: 'New avalanche area start', icon: faCircleDot, action: () => newStart(coordinate) });
-      }
-
+      items.push(...areaItems(e, coordinate, area));
     } else if (editor.mode === 'start') {
-      if (isOnRoad(e.map, pixel)) {
-        if (!pin && canEnd) {
-          items.push({ label: 'New avalanche area end', icon: faLocationDot, action: () => newEnd(coordinate) });
-        }
-        items.push({ label: 'Cancel new avalanche area', icon: faXmark, action: cancelNew });
-      }
-
+      items.push(...endItems(e, coordinate, pin, canEnd));
     // pins are dragged, not added to; a midpoint pin is already between the ends
     } else if (canMid && !(pin && isMidpoint(pin.get('key')))) {
-      if (!pin && isBetweenEnds(coordinate)) {
-        items.push({ label: 'Add avalanche midpoint', icon: faPlus, action: () => addMidpoint(coordinate) });
-      } else {
-        setAlertContext({ message: midpointMessage(editor.points.start?.location?.name) });
-      }
+      items.push(...midpointItems(coordinate, editor, pin));
     }
 
     const target = pin || area;
