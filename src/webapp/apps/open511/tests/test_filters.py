@@ -228,6 +228,11 @@ class TestTimeFilters(TestCase):
             response = self.get(in_effect_on=value)
             self.assertEqual(response.status_code, 400, value)
 
+        self.assertEqual(self.get(in_effect_on='soon').json(), {
+            'error': "Invalid parameter value: 'in_effect_on' date is not in valid ISO-8601 format.",
+            'error_code': 1005,
+        })
+
 
 @patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
 class TestSpatialFilters(TestCase):
