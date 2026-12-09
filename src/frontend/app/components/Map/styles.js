@@ -1,3 +1,4 @@
+import { faHillAvalanche } from '@fortawesome/pro-regular-svg-icons';
 import { MultiPoint } from 'ol/geom';
 import { Circle, Fill, Stroke, Style, Icon, Text } from 'ol/style';
 
@@ -388,6 +389,50 @@ export const avalancheAreaStyles = {
   hover: [...areaLine(AREA_PURPLE_DARK, 7), areaEnds],
   active: [...areaLine(AREA_PURPLE_DARK, 7), areaEnds],
 };
+
+/* An area as one marker while the map is zoomed out: the hill-avalanche icon
+ * on a white-ringed circle, `size` pixels across
+ */
+function areaMarker(color, size) {
+  const [ width, height, , , path ] = faHillAvalanche.icon;
+  const glyphHeight = 14 * height / width;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 26 26">` +
+    `<circle cx="13" cy="13" r="11.5" fill="${color}" stroke="#FFFFFF" stroke-width="2"/>` +
+    `<svg x="6" y="${(26 - glyphHeight) / 2}" width="14" height="${glyphHeight}" viewBox="0 0 ${width} ${height}">` +
+    `<path fill="#FFFFFF" d="${path}"/></svg></svg>`;
+  return new Style({
+    image: new Icon({
+      src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), width: size, height: size,
+    }),
+  });
+}
+
+export const avalancheMarkerStyles = {
+  static: areaMarker(AREA_PURPLE, 26),
+  hover: areaMarker(AREA_PURPLE_DARK, 30),
+  active: areaMarker(AREA_PURPLE_DARK, 30),
+};
+
+// markers close together, as one with their count
+const countStyles = {};
+export function avalancheCountStyle(count) {
+  if (!countStyles[count]) {
+    countStyles[count] = new Style({
+      image: new Circle({
+        radius: 12,
+        fill: new Fill({ color: AREA_PURPLE }),
+        stroke: new Stroke({ color: '#FFFFFF', width: 2 }),
+      }),
+      text: new Text({
+        font: '700 12px BC Sans',
+        fill: new Fill({ color: '#FFFFFF' }),
+        text: String(count),
+        offsetY: 1,
+      }),
+    });
+  }
+  return countStyles[count];
+}
 
 // the route between the pins while an area is created or edited
 const avalancheRouteStyle = areaLine(AREA_PURPLE, 5);

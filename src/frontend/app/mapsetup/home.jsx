@@ -10,6 +10,7 @@ import { faPencil, faPlus, faTrash } from '@fortawesome/pro-regular-svg-icons';
 
 // OpenLayers
 import Overlay from 'ol/Overlay';
+import { buffer, createEmpty, extend, getCenter } from 'ol/extent';
 import { LineString, Point } from 'ol/geom';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
@@ -59,6 +60,16 @@ function storedLayer() {
 
 // the closest a new or edited avalanche area is fitted, in map units per pixel
 const FIT_MIN_RESOLUTION = 19.1;
+
+/* A marker zooms the map to this, in map units per pixel: no further out for
+ * one area, so its line shows, and no further in for several
+ */
+const MARKER_ZOOM_RESOLUTION = 156543.03392804097 / 2 ** 10.5;
+
+// the space kept around areas a marker zooms to, in pixels, and around
+// several, in map units
+const MARKER_ZOOM_PADDING = 80;
+const MARKER_ZOOM_BUFFER = 3000;
 
 const motion = (duration) => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration;
 
@@ -313,6 +324,8 @@ export default function Home() {
 
     map.on('contextmenu', (e) => {
       e.preventDefault();
+      // a marker zoom still running must not select its area beside this menu
+      map.getView().cancelAnimations();
       hideCallout(overlay);
       menuRef.current.style.left = (e.pixel[0] + 4) + 'px';
       menuRef.current.style.top = (e.pixel[1] + 4) + 'px';
@@ -376,6 +389,39 @@ export default function Home() {
     }).catch((err) => setAlertContext({ message: err.message || 'Could not delete chain-up' }));
   };
 
+  // a marker for several areas zooms to fit them
+  const zoomToAreas = (map, lines) => {
+    const extent = createEmpty();
+    lines.forEach((line) => extend(extent, line.getGeometry().getExtent()));
+    map.getView().fit(buffer(extent, MARKER_ZOOM_BUFFER), {
+      padding: Array(4).fill(MARKER_ZOOM_PADDING),
+      duration: motion(300),
+      minResolution: MARKER_ZOOM_RESOLUTION,
+    });
+  };
+
+  // an area's marker zooms in until its line shows, then selects it, so the
+  // zoom doesn't hide its callout
+  const zoomToArea = (map, line) => {
+    const view = map.getView();
+    const extent = line.getGeometry().getExtent();
+    const [ width, height ] = map.getSize();
+    const fitted = view.getResolutionForExtent(extent, [
+      width - 2 * MARKER_ZOOM_PADDING, height - 2 * MARKER_ZOOM_PADDING,
+    ]);
+
+    view.animate({
+      center: getCenter(extent),
+      resolution: Math.min(Math.max(fitted, FIT_MIN_RESOLUTION), MARKER_ZOOM_RESOLUTION),
+      duration: motion(300),
+    }, (complete) => {
+      // not once a drag, another zoom, an editor or a filter has taken over
+      if (!complete || busyRef.current || editorRef.current.mode || !line.get('visible')) { return; }
+      select(map, line, line.getGeometry().getCoordinateAt(0.5));
+      storeDispatch(fetchAvalancheArea(line.get('avalancheArea').id));
+    });
+  };
+
   // bound once by Map, so only use e.map, refs and state setters here
   const clickHandler = (e) => {
     // also while an avalanche area start waits for its end
@@ -388,8 +434,20 @@ export default function Home() {
     }
 
     const feature = featuresAtPixel(e.map, e.pixel, (layer) => (
-      layer === e.map.get('chainups') || layer === e.map.get('avalancheAreas')
+      layer === e.map.get('chainups') || layer === e.map.get('avalancheAreas') ||
+      layer === e.map.get('avalancheMarkers')
     ))[0];
+
+    // avalanche area markers, while zoomed out
+    const members = feature?.get('features');
+    if (members) {
+      zoomToAreas(e.map, members.map((member) => member.get('marker').get('line')));
+      return;
+    }
+    if (feature?.get('line')) {
+      zoomToArea(e.map, feature.get('line'));
+      return;
+    }
 
     select(e.map, feature || null, e.coordinate);
 

@@ -8,12 +8,14 @@ import { faCircleDot } from '@fortawesome/pro-solid-svg-icons';
 import * as turf from '@turf/turf';
 
 // OpenLayers
+import { Feature } from 'ol';
 import { containsExtent } from 'ol/extent';
 import { LineString, Point } from 'ol/geom';
 import GeoJSON from 'ol/format/GeoJSON';
 import Overlay from 'ol/Overlay';
 import VectorLayer from 'ol/layer/Vector';
 import { getPointResolution } from 'ol/proj';
+import Cluster from 'ol/source/Cluster';
 import VectorSource from 'ol/source/Vector';
 
 // Internal imports
@@ -38,7 +40,9 @@ import RideFeature from '../feature';
 import {
   coordsMatch, featuresAtPixel, g2ll, getDRA, getDRASegments, ll2g, selectFeature, snapToRoad,
 } from '../helpers';
-import { avalancheAreaStyles, avalanchePinStyle, avalancheRouteStyles } from '../styles';
+import {
+  avalancheAreaStyles, avalancheCountStyle, avalancheMarkerStyles, avalanchePinStyle, avalancheRouteStyles,
+} from '../styles';
 import { pinLocation } from './Pins';
 
 /* DBC22-7831: avalanche areas on the Map Setup page, and, for approvers, the
@@ -59,6 +63,12 @@ const DRAG_MARGIN_METRES = 10;
 // areas, the route and pins are found this many pixels away, for hover,
 // click and right-click alike
 const HIT_TOLERANCE = 6;
+
+// zoomed out past this, in map units per pixel, each area is one marker
+const MARKER_RESOLUTION = 156543.03392804097 / 2 ** 10;
+
+// markers this many pixels apart or closer show as one, with their count
+const MARKER_DISTANCE = 30;
 
 // a right-click this many pixels from a road or the route is on it
 const ROAD_TOLERANCE = 12;
@@ -148,6 +158,7 @@ function addAvalancheAreasLayer(map) {
       source: new VectorSource({ format: new GeoJSON() }),
       style: layerStyle,
       renderBuffer: 30,
+      maxResolution: MARKER_RESOLUTION,
     });
     layer.listenForHover = true;
     layer.listenForClicks = true;
@@ -157,6 +168,44 @@ function addAvalancheAreasLayer(map) {
     map.set('avalancheAreas', layer);
   }
   return map.get('avalancheAreas');
+}
+
+// a marker darkens with its area, and a count shows how many areas it stands for
+function markerStyle(feature) {
+  const members = feature.get('features');
+  if (members) { return avalancheCountStyle(members.length); }
+  return feature.get('hovered') || feature.get('line').get('selected') ? feature.hover : feature.normal;
+}
+
+// one area's own marker, or a new one for several
+function createCluster(point, features) {
+  if (features.length > 1) { return new RideFeature({ geometry: point, features, isVisible: true }); }
+
+  const marker = features[0].get('marker');
+  marker.setGeometry(point);
+  return marker;
+}
+
+// the areas shown, each as a marker at the middle of its line, while zoomed out
+function addMarkersLayer(map) {
+  if (!map.get('avalancheMarkers')) {
+    const layer = new VectorLayer({
+      classname: 'avalanche-markers',
+      visible: true,
+      source: new Cluster({ distance: MARKER_DISTANCE, source: new VectorSource(), createCluster }),
+      style: markerStyle,
+      minResolution: MARKER_RESOLUTION,
+    });
+    layer.listenForHover = true;
+    layer.listenForClicks = true;
+    layer.hitTolerance = HIT_TOLERANCE;
+    layer.setZIndex(251);  // above the areas
+    // for an area selected or not
+    addAvalancheAreasLayer(map).getSource().on('change', () => layer.changed());
+    map.addLayer(layer);
+    map.set('avalancheMarkers', layer);
+  }
+  return map.get('avalancheMarkers');
 }
 
 // the route between start and end, while creating or editing an area
@@ -1164,7 +1213,8 @@ export default function SetupAvalancheAreasLayer({
 
     const found = featuresAtPixel(e.map, pixel, (layer) => layer.listenForClicks);
     const pin = found.find((feature) => feature.get('type') === 'avalanche pin');
-    const area = found.find((feature) => feature.get('type') === 'avalanche area');
+    const area = found.find((feature) => feature.get('type') === 'avalanche area') ||
+      found.find((feature) => feature.get('type') === 'avalanche area marker')?.get('line');
 
     const canEnd = canAddEnd(editor);
     const canMid = canAddMidpoint(editor);
@@ -1207,6 +1257,7 @@ export default function SetupAvalancheAreasLayer({
     if (!map) { return; }
 
     addAvalancheAreasLayer(map);
+    addMarkersLayer(map);
     addRouteLayer(map);
     addPinsLayer(map);
 
@@ -1225,7 +1276,10 @@ export default function SetupAvalancheAreasLayer({
     };
   }, [map]);
 
-  useEffect(() => { map?.get('avalancheAreas')?.setVisible(visible); }, [map, visible]);
+  useEffect(() => {
+    map?.get('avalancheAreas')?.setVisible(visible);
+    map?.get('avalancheMarkers')?.setVisible(visible);
+  }, [map, visible]);
 
   // a new area's next step, until its first midpoint; gone with the page
   const hint = (() => {
@@ -1257,14 +1311,15 @@ export default function SetupAvalancheAreasLayer({
     if (!map) { return; }
 
     addAvalancheAreasLayer(map).listenForHover = !editor.mode;
-    if (editor.mode && map.hoveredFeature?.get('type') === 'avalanche area') {
+    addMarkersLayer(map).listenForHover = !editor.mode;
+    if (editor.mode && map.hoveredFeature?.get('type')?.startsWith('avalanche area')) {
       map.hoveredFeature.set('hovered', false);
       map.hoveredFeature = null;
     }
   }, [map, editor.mode]);
 
-  // draw areas, hiding those filtered out and the one being edited until its
-  // panel starts to close
+  // draw areas and their markers, hiding those filtered out and the one being
+  // edited until its panel starts to close
   useEffect(() => {
     if (!map) { return; }
 
@@ -1281,6 +1336,12 @@ export default function SetupAvalancheAreasLayer({
           styles: avalancheAreaStyles,
           geometry: new LineString(coords),
           type: 'avalanche area',
+          isVisible: true,
+        });
+        feature.marker = new RideFeature({
+          styles: avalancheMarkerStyles,
+          type: 'avalanche area marker',
+          line: feature,
           isVisible: true,
         });
         featuresRef.current[area.id] = feature;
@@ -1300,6 +1361,15 @@ export default function SetupAvalancheAreasLayer({
       source.removeFeature(feature);
       delete featuresRef.current[id];
     });
+
+    const markers = addMarkersLayer(map).getSource().getSource();
+    markers.clear(true);
+    markers.addFeatures(Object.values(featuresRef.current)
+      .filter((feature) => feature.get('visible'))
+      .map((feature) => new Feature({
+        geometry: new Point(feature.getGeometry().getCoordinateAt(0.5)),
+        marker: feature.marker,
+      })));
   }, [map, areas, editor.id, filter, closing]);
 
   // remove the pins when the editor closes, or as soon as its panel starts to
