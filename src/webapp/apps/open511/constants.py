@@ -16,12 +16,12 @@ BASE_PATH = '/api/open511'
 GML_NAMESPACE = 'http://www.opengis.net/gml'
 EXTENSIONS_NAMESPACE = 'https://drivebc.ca/api/open511-extensions'
 # The original put road delays in an http namespace, unlike every other extension
-ROAD_EXTENSIONS_NAMESPACE = 'http://drivebc.ca/api/open511-extensions'  # NOSONAR: XML namespace name
+ROAD_EXTENSIONS_NAMESPACE = 'http://drivebc.ca/api/open511-extensions'  # NOSONAR(S5332) XML namespace name
 GML_SRS_NAME = 'urn:ogc:def:crs:EPSG::4326'
 
 # Service type identifiers defined by the Open511 standard
-EVENTS_SERVICE_TYPE = 'http://open511.org/services/events'  # NOSONAR: identifier, not fetched
-AREAS_SERVICE_TYPE = 'http://open511.org/services/areas'  # NOSONAR: identifier, not fetched
+EVENTS_SERVICE_TYPE = 'http://open511.org/services/events'  # NOSONAR(S5332) identifier, not fetched
+AREAS_SERVICE_TYPE = 'http://open511.org/services/areas'  # NOSONAR(S5332) identifier, not fetched
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 500
@@ -78,7 +78,7 @@ JURISDICTION_NAME = 'Province of British Columbia'
 JURISDICTION_DESCRIPTION = 'Road information for highways managed by the Government of British Columbia.'
 JURISDICTION_PHONE = '(250) 387 7767'
 JURISDICTION_EMAIL = 'DriveBC@gov.bc.ca'
-JURISDICTION_LICENSE_URL = 'http://www.data.gov.bc.ca/local/dbc/docs/license/OGL-vbc2.0.pdf'  # NOSONAR: as served
+JURISDICTION_LICENSE_URL = 'http://www.data.gov.bc.ca/local/dbc/docs/license/OGL-vbc2.0.pdf'  # NOSONAR(S5332) as served
 JURISDICTION_TIMEZONE = 'America/Vancouver'
 
 
@@ -87,7 +87,7 @@ def area_id(number):
 
 
 def geonames_url(geonames_id):
-    return f'http://www.geonames.org/{geonames_id}'  # NOSONAR: area link as the original served it
+    return f'http://www.geonames.org/{geonames_id}'  # NOSONAR(S5332) area link as the original served it
 
 
 def path(suffix=''):
