@@ -1,4 +1,4 @@
-import { useState, useContext } from 'react';
+import { use, useState, useContext } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router';
 import Select from 'react-select';
@@ -16,6 +16,7 @@ import { selectAllServiceAreas } from '../slices/serviceAreas';
 import { selectAllRoutes } from '../slices/routes';
 import { selectFeature } from '../components/Map/helpers.js';
 import { ONE_MINUTE_MS, ONE_HOUR_MS } from '../shared';
+import { editsOnAvalanchePage } from '../shared/data/avalanche';
 
 import { getPlainIcon } from './icons';
 
@@ -110,6 +111,7 @@ function matchRoad(event, road) {
 function Event({ event, goToFunc, dispatch, map, selected }) {
 
   const navigate = useNavigate();
+  const { authContext } = use(AuthContext);
 
   const isOverdue = event.delta < 0;
   const isClose = event.delta > 0 && event.delta < (ONE_MINUTE_MS * 10);
@@ -181,6 +183,9 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
                 e.stopPropagation();
                 if (isChainUp) {
                   navigate('/chainups/');
+                } else if (editsOnAvalanchePage(event, authContext)) {
+                  // DBC22-7472: approvers edit an avalanche area's events on the Avalanche page
+                  navigate('/avalanche/', { state: { openId: event.id } });
                 } else {
                   dispatch({ type: 'reset form', value: event, showPreview: true, showForm: true });
                   goToFunc(event.location.start.coords)

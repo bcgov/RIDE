@@ -1,5 +1,6 @@
 import { useContext } from 'react';
 import { useSelector } from 'react-redux';
+import { useNavigate } from 'react-router';
 
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronRight } from '@fortawesome/pro-solid-svg-icons';
@@ -9,6 +10,7 @@ import { AuthContext } from '../contexts';
 import { PHRASES_LOOKUP } from './references';
 import { EventCardLocation } from './EventCardLocation.jsx';
 import { selectFeature } from '../components/Map/helpers';
+import { editsOnAvalanchePage } from '../shared/data/avalanche';
 
 import { memoizedPending } from '../slices/events';
 
@@ -16,6 +18,7 @@ import './Queue.scss';
 
 
 function Pending({ event, dispatch, goToFunc, map }) {
+  const navigate = useNavigate();
   const { authContext } = useContext(AuthContext);
   const canReview = authContext?.is_approver || authContext?.is_superuser;
 
@@ -58,6 +61,11 @@ function Pending({ event, dispatch, goToFunc, map }) {
             type='button'
             onClick={(e) => {
               e.stopPropagation();
+              // DBC22-7472: approvers review an avalanche area's events on the Avalanche page
+              if (editsOnAvalanchePage(event, authContext)) {
+                navigate('/avalanche/', { state: { openId: event.id } });
+                return;
+              }
               dispatch({ type: 'reset form', value: event, showPreview: true, showForm: true });
               goToFunc(event.location.start.coords)
             }}

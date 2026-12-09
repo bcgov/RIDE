@@ -149,7 +149,7 @@ function getLabel(eventType) {
 }
 
 
-function getVisibilityLayer(event) {
+export function getVisibilityLayer(event) {
   if (event.is_closure) {
     return 'closures';
 

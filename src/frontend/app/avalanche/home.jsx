@@ -1,15 +1,16 @@
 // React
-import { use, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 // Navigation
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 // Internal imports
 import { AlertContext, AuthContext } from '../contexts';
 import { EVENT_POLLING_REFRESH } from '../env.js';
 import { ONE_MINUTE_MS } from '../shared';
 import { clearEvent, getAvalancheEvent, reconfirmAvalancheEvent } from '../shared/data/avalanche';
+import { NotFoundError } from '../shared/helpers';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
 import Spinner from '../components/shared/spinner.jsx';
 import EventForm from '../events/forms';
@@ -43,7 +44,10 @@ export function meta() {
 export default function Home() {
   /* Setup */
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
+  // an event to open, from Edit on the Events map
+  const openId = location.state?.openId;
 
   /* Hooks */
   // Context
@@ -155,13 +159,13 @@ export default function Home() {
   };
 
   // opener: the row or button to focus when the panel closes
-  const openForm = (value, opener, showPreview = false) => {
+  const openForm = useCallback((value, opener, showPreview = false) => {
     eventDispatch({ type: 'reset form', cancel: true, value, showForm: true, showPreview });
     setFormKey((key) => key + 1);
     setFormOpen(true);
     setPreviewId(null);
     openerRef.current = opener || null;
-  };
+  }, []);
 
   const closeForm = ({ refocus = true } = {}) => {
     setFormOpen(false);
@@ -191,7 +195,11 @@ export default function Home() {
       return;
     }
 
-    if (!row.avalanche) { return; }
+    // Added on the map, so edited there; router state, since layout.jsx clears the query string
+    if (!row.avalanche) {
+      navigate('/events/', { state: { editId: row.id } });
+      return;
+    }
 
     openForm(toFormEvent(row), rowElement, !!livePreview);
   };
@@ -293,6 +301,40 @@ export default function Home() {
 
     }).finally(() => setBusy(id, false));
   };
+
+  // The event sent from Edit on the Events map opens in its panel, read on its own so
+  // it needn't wait for the list
+  useEffect(() => {
+    if (!openId || !isApprover) { return; }
+
+    let current = true;
+    getAvalancheEvent(openId).then((row) => {
+      if (!current) { return; }
+      if (!row.avalanche) {
+        setAlertContext({ type: 'info', message: 'This event is no longer in an avalanche area' });
+        return;
+      }
+
+      dispatch(upsertAvalancheEvent(row));
+      // the form's times are dates, as the table's rows are
+      openForm(toFormEvent(withTzDates({ ...row, timing: { ...row.timing } })));
+
+    }).catch((error) => {
+      if (!current) { return; }
+
+      // the page lists only active events, so one it can't find is no longer active
+      if (error instanceof NotFoundError) {
+        setAlertContext({ type: 'info', message: 'This event is no longer active' });
+      } else {
+        setAlertContext({ message: error.message });
+      }
+
+    }).finally(() => {
+      if (current) { navigate(location.pathname, { replace: true, state: null }); }
+    });
+
+    return () => { current = false; };
+  }, [openId, isApprover, dispatch, openForm, setAlertContext, navigate, location.pathname]);
 
   // Escape closes the form, otherwise the preview; keys a field or dialog already took are left alone
   useEffect(() => {
