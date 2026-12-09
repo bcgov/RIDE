@@ -28,6 +28,39 @@
   }
 }
 
+// Names the page, as no main nav link is current here
+.mapsetup-page-label {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  max-width: none;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: $White;
+  box-shadow: $Shadow-map-control;
+  color: $Grey80;
+  font-size: 14px;
+  line-height: 1.43;
+  white-space: nowrap;
+  pointer-events: none;
+
+  svg {
+    flex: none;
+    width: 8px;
+    height: 8px;
+  }
+
+  strong {
+    color: $Type-Primary;
+    font-weight: 700;
+  }
+}
+
 // While a side panel is open the header drops its hairline and toasts centre
 // over the map. The toast shift ends as soon as the panel starts to close
 body:has(.mapsetup-panel) > header {
