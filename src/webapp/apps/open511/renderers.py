@@ -24,8 +24,10 @@ from .constants import (
 )
 
 
-# Characters XML 1.0 can't contain, such as control characters pasted into event text
-ILLEGAL_XML_CHARACTERS = re.compile('[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
+# Characters XML 1.0 can't contain: control characters other than tab, line
+# feed and carriage return (e.g. pasted into event text), lone surrogates, and
+# U+FFFE and U+FFFF. Everything above U+FFFF is allowed.
+ILLEGAL_XML_CHARACTERS = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
 
 
 def clean(value):
@@ -216,6 +218,26 @@ def error_body(data):
     return element('error', data['error']) + element('error_code', data['error_code'])
 
 
+# The body builder for each kind of document, by the key that identifies it
+DOCUMENT_BODIES = (
+    ('error', error_body),
+    ('events', events_body),
+    ('areas', areas_body),
+    ('geographies', geographies_body),
+    ('services', discovery_body),
+    ('jurisdictions', jurisdiction_body),
+)
+
+
+def document_body(data):
+    for key, body in DOCUMENT_BODIES:
+        if key in data:
+            return body(data)
+
+    # e.g. DRF's own errors, such as a method not allowed
+    return element('error', data.get('detail', '') if isinstance(data, dict) else data)
+
+
 class Open511JSONRenderer(JSONRenderer):
     '''
     Compact JSON with non-ASCII text escaped, and errors indented by four
@@ -245,22 +267,7 @@ class Open511XMLRenderer(BaseRenderer):
         base = request.build_absolute_uri(BASE_PATH) if request else ''
         uses_gml = 'events' in data or 'geographies' in data
 
-        if 'error' in data:
-            body = error_body(data)
-        elif 'events' in data:
-            body = events_body(data)
-        elif 'areas' in data:
-            body = areas_body(data)
-        elif 'geographies' in data:
-            body = geographies_body(data)
-        elif 'services' in data:
-            body = discovery_body(data)
-        elif 'jurisdictions' in data:
-            body = jurisdiction_body(data)
-        else:
-            # e.g. DRF's own errors, such as a method not allowed
-            body = element('error', data.get('detail', '') if isinstance(data, dict) else data)
-
+        body = document_body(data)
         namespaces = f' xmlns:gml={quoteattr(GML_NAMESPACE)}' if uses_gml else ''
         if 'error' in data:
             # The original's error documents had no base or language
