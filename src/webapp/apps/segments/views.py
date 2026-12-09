@@ -212,7 +212,11 @@ class AvalancheAreaAPIView(ModelViewSet):
 
         return Response(RouteSerializer(routes, many=True).data)
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
+        # one avalanche write at a time, as create, so overlap checks see each other
+        AvalancheArea.lock_ids()
+
         if has_active_events(self.get_object()):
             return Response({'error': 'has_active_events'}, status=status.HTTP_400_BAD_REQUEST)
 
