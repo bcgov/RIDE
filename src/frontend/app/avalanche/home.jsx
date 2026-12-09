@@ -1,5 +1,5 @@
 // React
-import { use, useEffect, useReducer, useRef, useState } from 'react';
+import { use, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 // Navigation
@@ -14,10 +14,11 @@ import ConfirmDialog from '../components/shared/ConfirmDialog';
 import Spinner from '../components/shared/spinner.jsx';
 import EventForm from '../events/forms';
 import eventReducer from '../events/forms/reducer';
+import Preview from '../events/Preview';
 import { refreshAvalancheAreas, selectAllAvalancheAreas } from '../slices/avalancheAreas';
 import {
-  refreshAvalancheEvents, removeAvalancheEvent, selectAllAvalancheEvents, selectAvalancheEventsError,
-  selectAvalancheEventsLoaded, upsertAvalancheEvent,
+  refreshAvalancheEvents, removeAvalancheEvent, selectAllAvalancheEvents, selectAvalancheEventById,
+  selectAvalancheEventsError, selectAvalancheEventsLoaded, upsertAvalancheEvent,
 } from '../slices/avalancheEvents';
 import { withTzDates } from '../slices/events';
 import { refreshRoutes, selectAllRoutes } from '../slices/routes';
@@ -27,6 +28,7 @@ import AvalancheTable from './AvalancheTable';
 import { getInitialAvalancheEvent, rowRoute, rowServiceArea, sortRows, toFormEvent } from './helpers';
 
 // External imports
+import { Transition } from '@headlessui/react';
 import { faTrashCan } from '@fortawesome/pro-regular-svg-icons';
 
 // Styling
@@ -65,15 +67,22 @@ export default function Home() {
   const [ clearing, setClearing ] = useState(null);
   const [ clearOpen, setClearOpen ] = useState(false);
 
-  // The event in the edit form, while it is open
+  // The event in the edit form; kept after the form closes, so it holds while the panel leaves
   const [ event, eventDispatch ] = useReducer(eventReducer, 'Incident', getInitialAvalancheEvent);
   const [ formOpen, setFormOpen ] = useState(false);
   // a new form for each event opened, so no field or error carries over
   const [ formKey, setFormKey ] = useState(0);
+  // A saved event previewed on its own, once its form has closed (after publishing)
+  const [ previewId, setPreviewId ] = useState(null);
+  const previewRow = useSelector((state) => selectAvalancheEventById(state, previewId));
+  // the last event previewed, kept while the preview leaves
+  const [ heldPreview, setHeldPreview ] = useState(null);
 
   // Refs
   // the open form's event, for requests that finish after it may have changed
   const formEventRef = useRef(null);
+  // the row or button that opened the panels, for focus when they close
+  const openerRef = useRef(null);
   const [ busyIds, setBusyIds ] = useState([]);
 
   // Effects
@@ -123,27 +132,60 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
+  // The preview: the form's event beside it once it has a start, otherwise a saved event on its own
+  const savedPreview = useMemo(() => previewRow ? toFormEvent(previewRow) : null, [previewRow]);
+  const livePreview = formOpen
+    ? ((event.showPreview && event.location.start.name) ? event : null)
+    : savedPreview;
+  if (livePreview && livePreview !== heldPreview) {
+    setHeldPreview(livePreview);
+  }
+
   /* Handlers */
-  const openForm = (value) => {
-    eventDispatch({ type: 'reset form', cancel: true, value, showForm: true });
+  const returnFocus = () => {
+    if (openerRef.current?.isConnected) { openerRef.current.focus({ preventScroll: true }); }
+  };
+
+  // opener: the row or button to focus when the panel closes
+  const openForm = (value, opener, showPreview = false) => {
+    eventDispatch({ type: 'reset form', cancel: true, value, showForm: true, showPreview });
     setFormKey((key) => key + 1);
     setFormOpen(true);
+    setPreviewId(null);
+    openerRef.current = opener || null;
   };
 
-  const closeForm = () => {
+  const closeForm = ({ refocus = true } = {}) => {
     setFormOpen(false);
-    eventDispatch({ type: 'reset form', cancel: true, value: getInitialAvalancheEvent });
+    if (refocus) { returnFocus(); }
   };
 
-  // An area event's row opens it for editing, and closes it when it is open
-  const openRow = (row) => {
+  // The preview's close button; beside the form it only hides the preview
+  const closePreview = () => {
+    if (formOpen) {
+      eventDispatch({ type: 'set', value: { showPreview: false } });
+    } else {
+      setPreviewId(null);
+      returnFocus();
+    }
+  };
+
+  // The open row (its form, or its preview on its own)
+  const selectedId = formOpen ? event.id : previewId;
+
+  // An area event's row opens it for editing, and closes it when it is open;
+  // an open preview follows the row
+  const openRow = (row, rowElement) => {
+    if (row.id && row.id === selectedId) {
+      if (formOpen) { closeForm({ refocus: false }); }
+      setPreviewId(null);
+      rowElement?.focus({ preventScroll: true });
+      return;
+    }
+
     if (!row.avalanche) { return; }
 
-    if (formOpen && event.id === row.id) {
-      closeForm();
-    } else {
-      openForm(toFormEvent(row));
-    }
+    openForm(toFormEvent(row), rowElement, !!livePreview);
   };
 
   const onSaved = (saved, submitLabel) => {
@@ -157,6 +199,9 @@ export default function Home() {
     }
 
     closeForm();
+    // a new event's preview opens on its own, once its row is in
+    if (submitLabel === 'Publish') { setPreviewId(saved.id); }
+
     // its row, counted as a write so a poll already under way reads the list again
     getAvalancheEvent(saved.id)
       .then((row) => dispatch(upsertAvalancheEvent(row)))
@@ -164,9 +209,31 @@ export default function Home() {
     setAlertContext({ type: 'success', message });
   };
 
+  // A row's element in the table, found by its event id
+  const rowElement = (id) => [...document.querySelectorAll('.avalanche-rows [role="row"][data-id]')]
+    .find((element) => element.dataset.id === id);
+
+  // Where focus goes once a row is cleared: the row after it, or before it at the
+  // end, or the first New button when it was the only one
+  const neighbourOf = (id) => {
+    const row = rowElement(id);
+    const neighbour = row?.nextElementSibling || row?.previousElementSibling;
+    return neighbour?.matches('[role="row"][data-id]') ? neighbour : document.querySelector('.avalanche-new-btn');
+  };
+
+  // Focus left on the cleared row, its closed form or nothing goes to the neighbour
+  const focusAfterClear = (id, neighbour, formClosed) => {
+    const active = document.activeElement;
+    const lost = !active || active === document.body || rowElement(id)?.contains(active) ||
+      (formClosed && !!active.closest('.avalanche-form'));
+    if (lost && neighbour?.isConnected) { neighbour.focus({ preventScroll: true }); }
+  };
+
   const onCleared = (cleared) => {
-    closeForm();
+    const neighbour = neighbourOf(cleared.id);
+    closeForm({ refocus: false });
     dispatch(removeAvalancheEvent(cleared.id));
+    focusAfterClear(cleared.id, neighbour, true);
   };
 
   const setBusy = (id, busy) => {
@@ -205,8 +272,12 @@ export default function Home() {
     setClearOpen(false);
     setBusy(id, true);
     clearEvent(id).then(() => {
-      if (formEventRef.current?.id === id) { closeForm(); }
+      const neighbour = neighbourOf(id);
+      const formClosed = formEventRef.current?.id === id;
+      if (formClosed) { closeForm({ refocus: false }); }
+      setPreviewId((current) => current === id ? null : current);
       dispatch(removeAvalancheEvent(id));
+      focusAfterClear(id, neighbour, formClosed);
       setAlertContext({ type: 'success', message: 'Event cleared' });
 
     }).catch((error) => {
@@ -214,6 +285,22 @@ export default function Home() {
 
     }).finally(() => setBusy(id, false));
   };
+
+  // Escape closes the form, otherwise the preview; keys a field or dialog already took are left alone
+  useEffect(() => {
+    const keydown = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) { return; }
+
+      if (formOpen) {
+        closeForm();
+      } else if (livePreview) {
+        closePreview();
+      }
+    };
+
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  });
 
   /* Helpers */
   // Superusers see every service area's events
@@ -231,47 +318,64 @@ export default function Home() {
   // Main Component
   return (
     <div className="avalanche-page">
-      <div className="avalanche-card">
-        <div className="avalanche-head">
-          <h1 className="avalanche-title">Avalanche</h1>
+      <div className="avalanche-main">
+        <div className="avalanche-card">
+          <div className="avalanche-head">
+            <h1 className="avalanche-title">Avalanche</h1>
 
-          <AvalancheFilters
-            serviceAreas={serviceAreas}
-            routes={routes}
-            areas={areas}
-            events={events}
-            area={area}
-            road={road}
-            onAreaChange={setArea}
-            onRoadChange={setRoad} />
+            <AvalancheFilters
+              serviceAreas={serviceAreas}
+              routes={routes}
+              areas={areas}
+              events={events}
+              area={area}
+              road={road}
+              onAreaChange={setArea}
+              onRoadChange={setRoad} />
+          </div>
+
+          {loaded ?
+            <AvalancheTable
+              rows={rows}
+              filtered={area !== ALL_AREAS || road !== ALL_ROADS}
+              now={now}
+              selectedId={selectedId}
+              busyIds={busyIds}
+              onNew={(type, button) => openForm(getInitialAvalancheEvent(type), button)}
+              onOpen={openRow}
+              onReconfirm={reconfirm}
+              onClear={askClear} /> :
+            (error ? <p className="avalanche-error" role="alert">{`Couldn't load avalanche events: ${error}. Retrying…`}</p> : <Spinner />)
+          }
         </div>
-
-        {loaded ?
-          <AvalancheTable
-            rows={rows}
-            filtered={area !== ALL_AREAS || road !== ALL_ROADS}
-            now={now}
-            busyIds={busyIds}
-            onNew={(type) => openForm(getInitialAvalancheEvent(type))}
-            onOpen={openRow}
-            onReconfirm={reconfirm}
-            onClear={askClear} /> :
-          (error ? <p className="avalanche-error" role="alert">{`Couldn't load avalanche events: ${error}. Retrying…`}</p> : <Spinner />)
-        }
       </div>
 
-      {formOpen &&
-        <div className="avalanche-panel">
-          <EventForm
-            key={formKey}
-            event={event}
-            eventDispatch={eventDispatch}
-            cancel={closeForm}
-            setAlertContext={setAlertContext}
-            onSaved={onSaved}
-            onCleared={onCleared} />
-        </div>
-      }
+      {/* Over the table at the right; the edit bar spans the preview beside the form */}
+      <div className="avalanche-panels panel-pair">
+        <Transition show={!!livePreview} afterLeave={() => setHeldPreview(null)}>
+          <div className="avalanche-preview panel-pair-preview">
+            {(livePreview || heldPreview) &&
+              <Preview
+                event={livePreview || heldPreview}
+                dispatch={closePreview}
+                mapRef={{ current: null }} />
+            }
+          </div>
+        </Transition>
+
+        <Transition show={formOpen}>
+          <div className="avalanche-form panel-pair-form">
+            <EventForm
+              key={formKey}
+              event={event}
+              eventDispatch={eventDispatch}
+              cancel={() => closeForm()}
+              setAlertContext={setAlertContext}
+              onSaved={onSaved}
+              onCleared={onCleared} />
+          </div>
+        </Transition>
+      </div>
 
       <ConfirmDialog
         open={clearOpen}

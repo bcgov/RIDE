@@ -1,18 +1,24 @@
 @use "../styles/variables.scss" as *;
 
 // DBC22-7472: RIDE-UI-Design › Avalanche - Event Management, frame 01
+// The page holds the scrolling card and, over it at the right, the panels
 .avalanche-page {
   position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: $Grey10;
+  color: $Type-Primary;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.avalanche-main {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: auto;
   // 16px sides, so the card's edges line up with the logo and the user button
   padding: 16px 16px 24px;
-  background: $Grey10;
-  color: $Type-Primary;
-  font-size: 14px;
-  line-height: 21px;
 }
 
 .avalanche-card {
@@ -238,9 +244,33 @@
 .avalanche-row--clickable {
   cursor: pointer;
 
+  &:hover {
+    background: $Grey20;
+  }
+
   &:focus-visible {
     outline: 2px solid $Focus;
     outline-offset: -2px;
+  }
+}
+
+// The open row, while its panel is open: a step deeper than the header, and its
+// own text changes at once; ahead of the striped and hover fills
+.avalanche-row.avalanche-row--open {
+  background: $Blue20;
+
+  .avalanche-highway {
+    color: $BC-Blue;
+  }
+
+  .avalanche-situation {
+    font-weight: 700;
+  }
+
+  .avalanche-place,
+  .avalanche-type,
+  .avalanche-when {
+    color: $Type-Primary;
   }
 }
 
@@ -373,9 +403,13 @@
   padding-right: 12px;
 }
 
-// a step darker on the striped rows
+// a step darker on the striped rows, but not on the open row
 .avalanche-row:nth-child(even) .ride-icon-btn--ghost:not([aria-disabled="true"]):hover {
   background: $Grey40;
+}
+
+.avalanche-row.avalanche-row--open:nth-child(even) .ride-icon-btn--ghost:not([aria-disabled="true"]):hover {
+  background: $Grey-invert;
 }
 
 .avalanche-empty {
@@ -401,15 +435,56 @@
   white-space: nowrap;
 }
 
-// The edit form, at the right of the page over the table
-.avalanche-panel {
+// Panels: 392px at the right of the page, over the table, which doesn't move. They
+// slide in from the right (240ms) and out (120ms); the preview sits beside the
+// form, or at the edge on its own. See PanelPair.scss for the edit bar over both.
+.avalanche-panels {
+  display: contents;
+}
+
+.avalanche-form,
+.avalanche-preview {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 3;
+  width: 392px;
+  border-top-left-radius: 8px;
+  // Chain-ups preview panel shadow
+  box-shadow: 0 1.2px 1.8px rgba(0, 0, 0, 0.1), 0 6.4px 7.2px rgba(0, 0, 0, 0.13);
+  transition: transform 240ms $Anim-enter, translate 240ms $Anim-enter;
+
+  &[data-closed] {
+    transform: translateX(100%);
+  }
+
+  &[data-leave] {
+    transition-duration: 120ms;
+    transition-timing-function: ease-in;
+  }
+
+  @include reduced-motion {
+    transition: none;
+  }
+}
+
+.avalanche-form {
+  z-index: 4;
 
   .form {
-    width: 392px;
+    width: 100%;
+    // Lets the edit bar stretch over the preview beside it
+    overflow: visible;
   }
+}
+
+.avalanche-preview {
+  z-index: 3;
+  overflow: hidden;
+  background: $White;
+}
+
+// Beside the form; moved with translate, so it slides along as the form comes and goes
+.avalanche-panels:has(.avalanche-form:not([data-leave])) .avalanche-preview {
+  translate: -392px 0;
 }
