@@ -357,8 +357,14 @@
 .avalanche-actions {
   display: flex;
   align-self: center;
+  justify-content: flex-end;
   gap: 4px;
   padding-right: 12px;
+}
+
+// a step darker on the striped rows
+.avalanche-row:nth-child(even) .ride-icon-btn--ghost:not([aria-disabled="true"]):hover {
+  background: $Grey40;
 }
 
 .avalanche-empty {
