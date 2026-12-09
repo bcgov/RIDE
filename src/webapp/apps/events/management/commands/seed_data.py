@@ -111,6 +111,7 @@ AVALANCHE_POINT_NOTES = ['Gate on the shoulder', 'Room to turn a plow', 'Sign on
 SAMPLE_ID_START = 900000
 SEGMENT_LENGTH = (4000, 15000)
 SEGMENTS_PER_RUN = (1, 4)
+DEFAULT_SEGMENTS = 20
 RUN_GAP = (5, 40)  # km of milepost between runs on a highway
 ROAD_STEP = 150
 ROAD_MARGIN = 100
@@ -313,9 +314,9 @@ def start_area_id(start):
 
 class Command(BaseCommand):
 
-    help = ('Seed random sample data for testing: organizations with their own service areas and '
-            'users, incidents and planned events (some awaiting approval), road conditions, chain-ups, '
-            'avalanche areas and, if asked, highway segments')
+    help = ('Seed random sample data for testing: highway segments, organizations with their own '
+            'service areas and users, incidents and planned events (some awaiting approval), road '
+            'conditions, chain-ups and avalanche areas')
 
     def add_arguments(self, parser):
         parser.add_argument('-n', '--count', type=int, default=100,
@@ -326,9 +327,9 @@ class Command(BaseCommand):
                             help='Number of events left awaiting approval (default 10%% of count).  With '
                                  'sample organizations, a quarter each are updates and clears of published '
                                  'events, and the rest new events.')
-        parser.add_argument('--segments', type=int, default=0,
+        parser.add_argument('--segments', type=int, default=DEFAULT_SEGMENTS,
                             help='Number of random highway segments to add first, stored as the Ministry '
-                                 'segments are, for databases with few of them (default 0).  Each is a '
+                                 f'segments are (default {DEFAULT_SEGMENTS}, 0 for none).  Each is a '
                                  'winding road of a few km inside a service area and listed in it, in runs '
                                  'along highways reused by name or made with ids from '
                                  f'{SAMPLE_ID_START}.  With two or more, one follows another highway\'s '
@@ -579,7 +580,8 @@ class Command(BaseCommand):
         areas = list(ServiceArea.objects.filter(parent__isnull=False, geometry__isnull=False)
                                         .order_by('sortingOrder', 'id'))
         if not areas:
-            raise CommandError('No service areas to put segments in.')
+            self.stdout.write(self.style.WARNING('No service areas to put sample segments in'))
+            return
 
         top = sample_segments().aggregate(top=Max('number'))['top']
         self.next_segment_id = (top or SAMPLE_ID_START - 1) + 1
