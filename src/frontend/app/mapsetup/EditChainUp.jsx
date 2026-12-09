@@ -89,8 +89,18 @@ export default function EditChainUp({ map, feature, serviceAreas, callout, onClo
     setRoad(undefined);
     setPending(new Set(['road']));
 
-    const { properties, closest } = await getDRA(coords, null, map);
+    let found;
+    try {
+      found = await getDRA(coords, null, map);
+    } catch {
+      if (current !== lookup.current) { return; }
+      setPending(new Set());
+      setRoad(null);
+      setAlertContext({ message: 'The road could not be checked. Try again.' });
+      return;
+    }
     if (current !== lookup.current) { return; }
+    const { properties, closest } = found;
     if (snapPin && closest) { coords = ll2g(closest.geometry.coordinates); }
     feature.getGeometry().setCoordinates(coords);
     placeCallout(map, callout, coords, sideRef.current);
