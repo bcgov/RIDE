@@ -681,9 +681,7 @@ export class EventForm extends Component {
               <div className="event-form-body">
                 { event.location.start.name && <>
                   <FormGroup title="Basic information">
-                    <div className="section location">
-                      <Location errors={errors} event={event} dispatch={eventDispatch} goToFunc={goToFunc} map={this.props.map} />
-                    </div>
+                    <Location errors={errors} event={event} dispatch={eventDispatch} goToFunc={goToFunc} map={this.props.map} />
 
                     { DETAILS_FORMS.includes(event.type) &&
                       <Details errors={errors} event={event} dispatch={eventDispatch} />
