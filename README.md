@@ -299,6 +299,8 @@ make seed args="--clear --seed 1"
 
 With the defaults you get:
 
+- 20 highway segments, added before everything else, including a stretch two
+  highways share
 - 6 organizations, each with its own run of neighbouring service areas, one
   approver and two submitters
 - a superuser in no organization, standing in for ministry staff who can edit
@@ -325,7 +327,7 @@ published.
 |--------|--------------|
 | `-n`, `--count` | Number of events (default 100) |
 | `--pending` | Number of events awaiting approval (default 10% of the count) |
-| `--segments` | Number of random highway segments to add first (default 0), for a database with few Ministry segments. They are winding roads of a few km inside service areas, listed in those areas and their districts, in runs along highways with increasing mileposts. A highway is reused by name, or made with an id from 900000; sample segments also get ids from 900000. With two or more, one follows another highway's segment for a few km and then turns off, so avalanche areas can go on a road two highways share. It copies a Ministry segment when one fits, so that stretch is on a real road on the map, and the command prints where it is; the rest don't follow the basemap's roads |
+| `--segments` | Number of random highway segments to add first (default 20, 0 for none). They are winding roads of a few km inside service areas, listed in those areas and their districts, in runs along highways with increasing mileposts. A highway is reused by name, or made with an id from 900000; sample segments also get ids from 900000. With two or more, one follows another highway's segment for a few km and then turns off, so avalanche areas can go on a road two highways share. It copies a Ministry segment when one fits, so that stretch is on a real road on the map, and the command prints where it is; the rest don't follow the basemap's roads |
 | `--road-conditions`, `--chain-ups`, `--avalanche-areas` | How many of each (default 30, 10 and 5). Without sample organizations, avalanche areas need an approver `--user` |
 | `--organizations` | Number of sample organizations (default 6). With 0, events can go anywhere and are created by `--user` and `--submitter` |
 | `--user-orgs` | How many organizations `--user` joins (default 2) |
@@ -525,7 +527,7 @@ lets government IP ranges reach it.
 | `event <id> [version]` | Show an event with its meta, source and user details |
 | `verify_geometry <id> [--fix]` | Check an event's geometry and repair it |
 | `remove_open511_events <eid>...` | Remove events from Open511 by ID |
-| `seed_data` | Random sample organizations, users, events, road conditions, chain-ups, avalanche areas and, if asked, highway segments (see [Sample data](#sample-data)) |
+| `seed_data` | Random sample highway segments, organizations, users, events, road conditions, chain-ups and avalanche areas (see [Sample data](#sample-data)) |
 | `reset_events`, `reset_rcs`, `create_rc`, `create_from_json`, `sandbox` | Development helpers for creating, clearing and timing events |
 | `build_route_geometries`, `update_tlids` | Fill in route geometries and network segment IDs from the Route Planner |
 | `test_auto_clearing`, `test_events`, `test_versions` | Manual checks of clearing and versioning |
