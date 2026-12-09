@@ -25,7 +25,7 @@ import { refreshRoutes, selectAllRoutes } from '../slices/routes';
 import { refreshServiceAreas, selectAllServiceAreas } from '../slices/serviceAreas';
 import AvalancheFilters, { ALL_AREAS, ALL_ROADS } from './AvalancheFilters';
 import AvalancheTable from './AvalancheTable';
-import { getInitialAvalancheEvent, rowRoute, rowServiceArea, sortRows, toFormEvent } from './helpers';
+import { getInitialAvalancheEvent, lengthKm, rowRoute, rowServiceArea, sortRows, toFormEvent } from './helpers';
 
 // External imports
 import { Transition } from '@headlessui/react';
@@ -139,6 +139,14 @@ export default function Home() {
     : savedPreview;
   if (livePreview && livePreview !== heldPreview) {
     setHeldPreview(livePreview);
+  }
+  const shownPreview = livePreview || heldPreview;
+
+  // A draft's length runs along its area between the chosen points; a saved event's along its line
+  let draftKm;
+  if (shownPreview?.showForm && shownPreview.location.avalanche) {
+    const { area: areaId, start, end } = shownPreview.location.avalanche;
+    draftKm = lengthKm(allAreas.find((candidate) => candidate.id === areaId), start, end) ?? undefined;
   }
 
   /* Handlers */
@@ -354,11 +362,13 @@ export default function Home() {
       <div className="avalanche-panels panel-pair">
         <Transition show={!!livePreview} afterLeave={() => setHeldPreview(null)}>
           <div className="avalanche-preview panel-pair-preview">
-            {(livePreview || heldPreview) &&
+            {shownPreview &&
               <Preview
-                event={livePreview || heldPreview}
+                event={shownPreview}
                 dispatch={closePreview}
-                mapRef={{ current: null }} />
+                mapRef={{ current: null }}
+                hideRestrictions
+                lengthKm={draftKm} />
             }
           </div>
         </Transition>
