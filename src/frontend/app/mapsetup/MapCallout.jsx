@@ -29,7 +29,11 @@ export function placeCallout(map, overlay, coordinate, side = 'right') {
     right: pixel[0] + GAP + el.offsetWidth <= size[0] - EDGE,
     left: pixel[0] - GAP - el.offsetWidth >= EDGE,
   };
-  const right = side === 'right' ? fits.right : !fits.left;
+  // the asked side, else the other side, else whichever has more room
+  let right = side === 'right';
+  if (!fits[side]) {
+    right = (right ? fits.left : fits.right) ? !right : pixel[0] < size[0] / 2;
+  }
   const onMap = pixel[1] >= 0 && pixel[1] <= size[1];
   const top = onMap ? Math.max(EDGE, Math.min(pixel[1] - TITLE, size[1] - el.offsetHeight - EDGE)) - pixel[1] : -TITLE;
 
