@@ -216,6 +216,12 @@ class Event(VersionedModel):
     chainup = ForeignKey(ChainUp, on_delete=models.CASCADE, blank=True, null=True)
     service_area = ForeignKey(ServiceArea, on_delete=models.CASCADE, blank=True, null=True)
 
+    # DBC22-7472: the avalanche area and its start and end point ids; text
+    # rather than a key, as an area's id is the same across its versions
+    avalanche_area = models.CharField(max_length=20, db_index=True, blank=True, null=True)
+    avalanche_start = models.CharField(blank=True, null=True)
+    avalanche_end = models.CharField(blank=True, null=True)
+
     delay_amount = models.PositiveIntegerField(default=0)
     delay_unit = models.CharField(default='minutes')
 
@@ -243,7 +249,10 @@ class Event(VersionedModel):
     pending = PendingManager()
     relevant = RelevantManager()
 
-    ignored_fields = ['meta', 'latest_approved', 'segment', 'description', 'ivr', 'polygon']
+    ignored_fields = [
+        'meta', 'latest_approved', 'segment', 'description', 'ivr', 'polygon',
+        'avalanche_area', 'avalanche_start', 'avalanche_end',
+    ]
 
     def save(self, *args, **kwargs):
         '''

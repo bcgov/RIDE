@@ -37,20 +37,24 @@ def get_chainup_next_update():
 def get_route_projection(event):
     from apps.events.models import RouteGeometry
 
-    key = event.start.get('name', '').replace('Hwy ', '')
+    # route geometries are keyed by number; start names are "Hwy 1" or "Highway 1"
+    start = event.start or {}
+    key = (start.get('name') or '').replace('Hwy ', '').replace('Highway ', '')
 
     # Only process if reference linestring exists
     route_geometry = RouteGeometry.objects.filter(id=key).first()
-    if route_geometry:
+    if route_geometry and start.get('coords'):
         # Combine all coordinates into a single linestring for sorting
         all_coords = ()
         for route in route_geometry.routes:
             all_coords += route.coords
+        if len(all_coords) < 2:
+            return 0
 
         # Project in a meter-based CRS, then convert to km.
         srid = route_geometry.routes.srid or 4326
         route_ls = LineString(all_coords, srid=srid)
-        start_point = Point(event.start['coords'], srid=srid)
+        start_point = Point(start['coords'], srid=srid)
 
         if srid != 3005:
             route_ls = route_ls.transform(3005, clone=True)
