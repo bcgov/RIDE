@@ -4,11 +4,16 @@ Query parameters of the Open511 /events resource.
 Every filter documented by the original API is supported, with its defaults:
 limit, offset, status, severity, jurisdiction, event_type, event_subtype,
 created, updated, road_name, area_id, bbox, geography with tolerance, and
-in_effect_on. Values are validated and errors raised as Open511Error.
+in_effect_on. As in the original, severity, event_type, event_subtype,
+area_id and road_name take a comma separated list of values and match any of
+them, and values are case sensitive. Invalid values raise Open511Error.
 '''
 import datetime
+import math
 import re
+from itertools import islice
 
+from django.contrib.gis.gdal import GDALException
 from django.contrib.gis.geos import GEOSException, GEOSGeometry, Point, Polygon
 from django.db.models import Q
 from django.db.models.functions import Coalesce
@@ -19,13 +24,16 @@ from apps.events.open511 import (
     DEFAULT_SEVERITY,
     DEFAULT_ZONEINFO,
     EVENT_TYPE_MAP,
+    ROAD_NAME_KEYS,
     SEVERITY_MAP,
+    accepted_roads,
     get_road_name,
 )
 
 from .constants import (
     AREAS_BY_ID,
     DEFAULT_LIMIT,
+    ERROR_INVALID_COORDINATES,
     ERROR_INVALID_VALUE,
     ERROR_TYPE_MISMATCH,
     EVENT_SUBTYPES,
@@ -41,6 +49,12 @@ from .constants import (
 from .errors import Open511Error
 
 PLANNED_EVENT = 'Planned event'
+MAX_OFFSET = 2 ** 31
+ONE_SECOND = datetime.timedelta(seconds=1)
+OTHER_ROADS = 'Other Roads'
+
+# Chain-ups are never published to Open511
+EXCLUDED_EVENT_TYPES = [EventType.CHAIN_UP]
 
 # Situation id -> the Open511 subtype get_event_subtypes gives it (first group wins)
 SITUATION_SUBTYPES = {}
@@ -48,7 +62,7 @@ for _subtype, _situations in EVENT_SUBTYPE_GROUPS.items():
     for _situation in _situations:
         SITUATION_SUBTYPES.setdefault(int(_situation), _subtype.value)
 
-COMPARISON_LOOKUPS = {'>': 'gt', '>=': 'gte', '<': 'lt', '<=': 'lte'}
+AREA_ID_PATTERN = re.compile(r'^[^/\s]+/\d+$')
 
 
 def invalid_value(name):
@@ -62,9 +76,34 @@ def type_mismatch(name, expected):
     return Open511Error(f"Data type mismatch: '{name}' must be {expected}", ERROR_TYPE_MISMATCH)
 
 
+def parse_list(value):
+    ''' The non-empty values of a comma separated list '''
+    return [part.strip() for part in value.split(',') if part.strip()]
+
+
+def parse_choices(params, name, choices):
+    ''' A comma separated list of values from `choices`, or None when absent '''
+    values = parse_list(params.get(name) or '')
+    if not values:
+        return None
+
+    if any(value not in choices for value in values):
+        raise invalid_value(name)
+
+    return values
+
+
+def any_of(qs):
+    combined = Q(pk__in=[])
+    for q in qs:
+        combined |= q
+
+    return combined
+
+
 def parse_int(params, name, default):
     value = params.get(name)
-    if value is None or value == '':
+    if value is None or value.strip() == '':
         return default
 
     try:
@@ -79,15 +118,35 @@ def parse_int(params, name, default):
 
 
 def parse_pagination(params):
-    ''' Return (offset, limit) '''
+    '''
+    Return (offset, limit). As in the original API, a negative offset is the
+    first page; an offset past any possible result is capped so it can't
+    overflow the query.
+    '''
     limit = parse_int(params, 'limit', DEFAULT_LIMIT)
-    if limit > MAX_LIMIT:
+    if limit < 1 or limit > MAX_LIMIT:
         raise Open511Error(
-            f"Invalid parameter value: 'limit' must not be greater than {MAX_LIMIT}",
+            f"Invalid parameter value: 'limit' must be between 1 and {MAX_LIMIT}",
             ERROR_INVALID_VALUE,
         )
 
-    return parse_int(params, 'offset', 0), limit
+    value = params.get('offset')
+    if value is None or value.strip() == '':
+        return 0, limit
+
+    try:
+        offset = int(value)
+    except ValueError:
+        raise type_mismatch('offset', 'an integer')
+
+    return min(max(offset, 0), MAX_OFFSET), limit
+
+
+def invalid_date(name):
+    return Open511Error(
+        f"Invalid parameter value: '{name}' date is not valid or in ISO-8601 format.",
+        ERROR_INVALID_VALUE,
+    )
 
 
 def parse_datetime(value, name):
@@ -96,7 +155,7 @@ def parse_datetime(value, name):
     try:
         parsed = datetime.datetime.fromisoformat(text)
     except ValueError:
-        raise type_mismatch(name, 'an ISO 8601 date/time')
+        raise invalid_date(name)
 
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=DEFAULT_ZONEINFO)
@@ -104,15 +163,16 @@ def parse_datetime(value, name):
     return parsed
 
 
-def parse_floats(value, name, count):
-    parts = value.split(',')
-    if len(parts) != count:
-        raise type_mismatch(name, f'{count} comma separated numbers')
-
+def parse_number(value, name):
     try:
-        return [float(part) for part in parts]
-    except ValueError:
-        raise type_mismatch(name, f'{count} comma separated numbers')
+        number = float(value)
+    except (TypeError, ValueError):
+        number = math.nan
+
+    if not math.isfinite(number):
+        raise type_mismatch(name, 'a number')
+
+    return number
 
 
 def mapped_value_q(field, mapping, default, value):
@@ -160,29 +220,58 @@ def event_subtype_q(value):
 
 
 def time_q(field, value, name):
-    match = re.match(r'^(>=|<=|>|<)?(.+)$', value.strip())
+    '''
+    Compare at whole seconds, the precision events are served (and were
+    published) with. Without an operator the time must match exactly.
+    '''
+    match = re.match(r'^(>=|<=|>|<|=)?(.+)$', value.strip())
     if not match:
-        raise type_mismatch(name, 'an ISO 8601 date/time')
+        raise invalid_date(name)
 
-    lookup = COMPARISON_LOOKUPS[match.group(1) or '>=']
-    return Q(**{f'{field}__{lookup}': parse_datetime(match.group(2), name)})
+    start = parse_datetime(match.group(2), name).replace(microsecond=0)
+    end = start + ONE_SECOND
+    operator = match.group(1)
+    if operator == '>':
+        return Q(**{f'{field}__gte': end})
+    if operator == '>=':
+        return Q(**{f'{field}__gte': start})
+    if operator == '<':
+        return Q(**{f'{field}__lt': start})
+    if operator == '<=':
+        return Q(**{f'{field}__lt': end})
+
+    return Q(**{f'{field}__gte': start, f'{field}__lt': end})
 
 
 def area_q(value):
-    name = AREAS_BY_ID.get(value)
-    if name is None:
-        return Q(pk__in=[])
+    ''' Events in any of a comma separated list of area ids, e.g. drivebc.ca/10,drivebc.ca/11 '''
+    qs = []
+    for area_id in parse_list(value):
+        if not AREA_ID_PATTERN.match(area_id):
+            raise type_mismatch('area_id', "of the format '<domain>/<999>'")
 
-    district = name.removesuffix(' District')
-    return Q(service_area__parent__name=district) | Q(service_area__parent__isnull=True, service_area__name=district)
+        name = AREAS_BY_ID.get(area_id)
+        if name:
+            district = name.removesuffix(' District')
+            qs.append(Q(service_area__parent__name=district)
+                      | Q(service_area__parent__isnull=True, service_area__name=district))
+
+    return any_of(qs)
 
 
 def bbox_q(value):
-    xmin, ymin, xmax, ymax = parse_floats(value, 'bbox', 4)
-    if xmin >= xmax or ymin >= ymax:
+    parts = value.split(',')
+    if len(parts) != 4:
+        raise Open511Error("Invalid parameter value: 'bbox' must have four coordinates", ERROR_INVALID_COORDINATES)
+
+    x1, y1, x2, y2 = [parse_number(part, 'bbox') for part in parts]
+    # As in the original API, the corners may come in either order
+    xmin, xmax = sorted((x1, x2))
+    ymin, ymax = sorted((y1, y2))
+    if xmin == xmax or ymin == ymax or not (-180 <= xmin and xmax <= 180 and -90 <= ymin and ymax <= 90):
         raise Open511Error(
-            "Invalid parameter value: 'bbox' must be xmin,ymin,xmax,ymax",
-            ERROR_INVALID_VALUE,
+            "Invalid parameter value: 'bbox' must be min longitude,min latitude,max longitude,max latitude",
+            ERROR_INVALID_COORDINATES,
         )
 
     return Q(geometry__intersects=Polygon.from_bbox((xmin, ymin, xmax, ymax)))
@@ -195,46 +284,51 @@ def parse_point(value):
     every BC longitude is outside the range of a latitude.
     '''
     try:
-        geometry = GEOSGeometry(value.strip().replace('+', ' '))
-    except (GEOSException, ValueError, TypeError):
+        geometry = GEOSGeometry(value.strip())
+    except (GEOSException, GDALException, ValueError, TypeError):
         geometry = None
 
-    if geometry is None or geometry.geom_type != 'Point':
+    if geometry is None or geometry.geom_type != 'Point' or geometry.empty or geometry.hasz:
         raise type_mismatch('geography', 'a WKT POINT, e.g. POINT(49.315059 -123.138925)')
 
     x, y = geometry.coords
     if abs(x) <= 90 and abs(y) > 90:
         x, y = y, x
 
+    if not (math.isfinite(x) and math.isfinite(y) and -180 <= x <= 180 and -90 <= y <= 90):
+        raise Open511Error("Invalid parameter value: 'geography' is outside the world", ERROR_INVALID_COORDINATES)
+
     return Point(x, y, srid=4326)
 
 
 def geography_q(geography, tolerance):
-    if not geography or tolerance in (None, ''):
-        raise Open511Error(
-            "Invalid parameter value: 'geography' and 'tolerance' must be used together",
-            ERROR_INVALID_VALUE,
-        )
-
     point = parse_point(geography)
     try:
         metres = float(tolerance)
     except ValueError:
-        raise type_mismatch('tolerance', 'a number')
-
+        metres = math.nan
+    if not math.isfinite(metres):
+        raise Open511Error("Invalid parameter value: 'tolerance' must be numeric.", ERROR_INVALID_VALUE)
     if metres < 0:
         raise Open511Error("Invalid parameter value: 'tolerance' must not be negative", ERROR_INVALID_VALUE)
 
     # Buffer in metres in BC Albers, then back to WGS84 to use the spatial index
-    area = point.transform(3005, clone=True).buffer(min(metres, MAX_TOLERANCE))
-    area.transform(4326)
+    try:
+        area = point.transform(3005, clone=True).buffer(min(metres, MAX_TOLERANCE))
+        area.transform(4326)
+    except (GEOSException, GDALException):
+        raise Open511Error("Invalid parameter value: 'geography' is outside the jurisdiction", ERROR_INVALID_COORDINATES)
+
     return Q(geometry__intersects=area)
 
 
 def in_effect_on_q(value):
     parts = [part for part in value.split(',') if part.strip()]
     if len(parts) not in (1, 2):
-        raise type_mismatch('in_effect_on', 'one or two comma separated ISO 8601 date/times')
+        raise Open511Error(
+            "Invalid parameter value: 'in_effect_on' must be one or two comma separated ISO-8601 dates.",
+            ERROR_INVALID_VALUE,
+        )
 
     start = parse_datetime(parts[0], 'in_effect_on')
     end = parse_datetime(parts[-1], 'in_effect_on')
@@ -248,31 +342,60 @@ def in_effect_on_q(value):
     return Q(effective_start__lte=end) & (Q(end_time__isnull=True) | Q(end_time__gte=start))
 
 
+def road_name_candidates_q(names):
+    '''
+    A database prefilter for road_name: every event whose Open511 road name
+    could be one of `names`. page() then checks the exact name.
+    '''
+    qs = []
+    for name in names:
+        if name.lower() == OTHER_ROADS.lower():
+            # Events with no accepted road name: can't narrow down in the database
+            return Q()
+
+        # Bulk road conditions use their segment's route name
+        qs.append(Q(event_type=EventType.ROAD_CONDITION, segment__route__name__iexact=name))
+
+        # Location names are matched against accepted roads, with Hwy read as Highway
+        if name.lower() in ACCEPTED_ROADS_LOWER:
+            for spelling in {name, re.sub('highway', 'Hwy', name, flags=re.IGNORECASE)}:
+                qs += [Q(**{f'start__{key}__iexact': spelling}) for key in ROAD_NAME_KEYS]
+
+    return any_of(qs)
+
+
+ACCEPTED_ROADS_LOWER = {name.lower() for name in accepted_roads}
+
+
 def filter_events(queryset, params):
     ''' Apply the database filters in `params` to an Event queryset '''
     queryset = queryset.filter(status_q(params.get('status')))
 
     jurisdiction = params.get('jurisdiction')
     if jurisdiction and jurisdiction != JURISDICTION_ID:
+        # Ids are lower case domains: the original rejected others, and found nothing for unknown ones
+        if jurisdiction != jurisdiction.lower():
+            raise Open511Error(
+                f"Invalid parameter value: '{jurisdiction}' is not a valid jurisdiction.",
+                ERROR_INVALID_VALUE,
+            )
         return queryset.none()
 
-    severity = params.get('severity')
-    if severity:
-        if severity not in SEVERITIES:
-            raise invalid_value('severity')
-        queryset = queryset.filter(mapped_value_q('severity', SEVERITY_MAP, DEFAULT_SEVERITY, severity))
+    severities = parse_choices(params, 'severity', SEVERITIES)
+    if severities:
+        queryset = queryset.filter(any_of(
+            mapped_value_q('severity', SEVERITY_MAP, DEFAULT_SEVERITY, value) for value in severities
+        ))
 
-    event_type = params.get('event_type')
-    if event_type:
-        if event_type not in EVENT_TYPES:
-            raise invalid_value('event_type')
-        queryset = queryset.filter(mapped_value_q('event_type', EVENT_TYPE_MAP, DEFAULT_EVENT_TYPE, event_type))
+    event_types = parse_choices(params, 'event_type', EVENT_TYPES)
+    if event_types:
+        queryset = queryset.filter(any_of(
+            mapped_value_q('event_type', EVENT_TYPE_MAP, DEFAULT_EVENT_TYPE, value) for value in event_types
+        ))
 
-    event_subtype = params.get('event_subtype')
-    if event_subtype:
-        if event_subtype not in EVENT_SUBTYPES:
-            raise invalid_value('event_subtype')
-        queryset = queryset.filter(event_subtype_q(event_subtype))
+    event_subtypes = parse_choices(params, 'event_subtype', EVENT_SUBTYPES)
+    if event_subtypes:
+        queryset = queryset.filter(any_of(event_subtype_q(value) for value in event_subtypes))
 
     if params.get('created'):
         queryset = queryset.filter(time_q('created', params['created'], 'created'))
@@ -286,25 +409,36 @@ def filter_events(queryset, params):
     if params.get('bbox'):
         queryset = queryset.filter(bbox_q(params['bbox']))
 
-    if params.get('geography') or params.get('tolerance'):
-        queryset = queryset.filter(geography_q(params.get('geography'), params.get('tolerance')))
+    # As in the original API, tolerance without geography is ignored
+    if params.get('geography'):
+        if not params.get('tolerance'):
+            raise Open511Error(
+                "Missing parameter value: 'tolerance' must be specified with 'geography' filter.",
+                ERROR_INVALID_COORDINATES,
+            )
+        queryset = queryset.filter(geography_q(params['geography'], params['tolerance']))
 
     if params.get('in_effect_on'):
         queryset = queryset.annotate(effective_start=Coalesce('start_time', 'created'))
         queryset = queryset.filter(in_effect_on_q(params['in_effect_on']))
 
+    road_names = parse_list(params.get('road_name') or '')
+    if road_names:
+        queryset = queryset.filter(road_name_candidates_q(road_names))
+
     return queryset
 
 
-def filter_road_name(events, road_name):
+def page(queryset, params, offset, limit):
     '''
-    Events whose Open511 road name is `road_name`, ignoring case. The name is
-    derived from several location fields and a list of accepted roads, so this
-    runs on loaded events rather than in the database.
+    Up to limit + 1 events from `offset` (the extra one shows there is a next
+    page). road_name is derived from several location fields and the list of
+    accepted roads, so it is checked on each loaded event; events are read in
+    chunks and reading stops once the page is full.
     '''
-    target = road_name.strip().lower()
-    return [event for event in events if get_road_name(event).lower() == target]
+    road_names = {name.lower() for name in parse_list(params.get('road_name') or '')}
+    if not road_names:
+        return list(queryset[offset:offset + limit + 1])
 
-
-# Chain-ups are never published to Open511
-EXCLUDED_EVENT_TYPES = [EventType.CHAIN_UP]
+    matches = (event for event in queryset.iterator(chunk_size=500) if get_road_name(event).lower() in road_names)
+    return list(islice(matches, offset, offset + limit + 1))

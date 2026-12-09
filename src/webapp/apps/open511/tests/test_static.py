@@ -51,9 +51,11 @@ class TestStaticResources(TestCase):
             'id': 'drivebc.ca/3',
         })
         self.assertEqual(data['pagination'], {'offset': 0})
-        self.assertEqual(data['meta'], {'url': '/api/open511/areas', 'up_url': '', 'version': 'v1'})
+        self.assertEqual(list(data['meta'].items()),
+                         [('url', '/api/open511/areas'), ('version', 'v1'), ('up_url', '')])
 
         root = self.get_xml('/api/open511/areas')
+        self.assertEqual(root.findtext('pagination/offset'), '0')
         self.assertEqual([a.findtext('id') for a in root.findall('areas/area')],
                          [f'drivebc.ca/{n}' for n in range(1, 12)])
 
@@ -67,6 +69,7 @@ class TestStaticResources(TestCase):
         self.assertEqual(jurisdiction['geography_url'], '/api/open511/jurisdictiongeography')
         self.assertEqual(jurisdiction['timezone'], 'America/Vancouver')
         self.assertEqual(jurisdiction['languages'], ['en'])
+        self.assertEqual(list(self.get('/api/open511/jurisdiction').json()['meta']), ['url', 'version', 'up_url'])
         self.assertIsNone(jurisdiction['+emergency_message'])
 
         root = self.get_xml('/api/open511/jurisdiction')
@@ -90,3 +93,13 @@ class TestStaticResources(TestCase):
         values = positions.text.split()
         self.assertEqual(values[:2], ['60.00146426', '-131.76187062'])  # latitude first
         self.assertEqual(len(values), 2 * len(ring))
+
+    def test_without_trailing_slash(self):
+        self.assertEqual(self.get('/api/open511').json(), self.get('/api/open511/').json())
+
+    def test_unknown_paths(self):
+        for url in ('/api/open511/events/', '/api/open511/nope', '/api/open511/nope?format=kml'):
+            response = self.client.get(url, HTTP_ORIGIN='https://example.com')
+            self.assertEqual(response.status_code, 404, url)
+            self.assertEqual(response.json()['error_code'], 1008, url)
+            self.assertEqual(response['Access-Control-Allow-Origin'], '*')
