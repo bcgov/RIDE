@@ -16,57 +16,6 @@
     display: none !important;
   }
 
-  .form-header {
-    h4 {
-      font-size: 24px;
-
-      select {
-        outline: none;
-        padding-right: 10px;
-      }
-    }
-
-    button {
-      border-radius: 4px;
-      padding: 0.25rem 0.5rem;
-      cursor: pointer;
-      border: solid 1px transparent;
-      font-weight: bold;
-
-      background: none;
-      color: #666;
-
-      svg {
-        display: inline-block;
-        vertical-align: text-bottom;
-        margin-right: 0.5rem;
-      }
-
-      &:hover {
-        border-color: #666;
-      }
-
-      &:active {
-        border-color: black;
-        color: black;
-        background: #eee;
-      }
-    }
-  }
-
-  .form-container {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .form-body {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    scrollbar-color: #999 #f3f2f1;
-  }
-
   input, select {
     border: solid 1px #000;
     border-radius: 4px;
@@ -83,19 +32,127 @@
     flex-direction: column;
   }
 
+  // The edit tab's content, scrolling within the tab: groups 24px apart
+  .event-form-body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 16px 12px 24px;
+  }
+
+  // Cards are still the older .section boxes; the group spaces them
+  .ride-form-group .section {
+    margin: 0;
+  }
+
+  // The create-time type switch, read as part of the title ("New incident")
+  .event-form-type {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+
+    select {
+      appearance: none;
+      field-sizing: content;
+      margin: 0 0 0 -4px;
+      padding: 0 22px 0 4px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+      cursor: pointer;
+
+      &:hover {
+        background: $Grey20;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: 2px;
+      }
+    }
+
+    svg {
+      position: absolute;
+      right: 4px;
+      width: 14px;
+      height: 14px;
+      color: $Type-Secondary;
+      pointer-events: none;
+    }
+  }
+
+  // Footer actions: each hugs its label, 33px tall
+  .event-form-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex: none;
+    margin: 0;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    svg {
+      width: 16px;
+      height: 14px;
+    }
+
+    &--primary {
+      background: $BC-Blue;
+      color: $White;
+
+      &:hover {
+        background: $BtnHover-Primary;
+      }
+
+      &:disabled {
+        background: $Type-Disabled;
+        cursor: default;
+      }
+    }
+
+    &--plain {
+      color: $Grey80;
+
+      &:hover {
+        background: $Grey20;
+      }
+
+      &:disabled,
+      &.disabled {
+        background: none;
+        color: $Type-Disabled;
+        cursor: default;
+      }
+    }
+  }
+
+  .event-form-cancel {
+    margin-left: auto;
+  }
+
   .section {
     border: solid 1px black;
     border-radius: 8px;
     padding: 0.5rem 1rem;
     margin: 0.5rem;
     background: white;
-
-    &.form-header {
-      flex: 0;
-      border: none;
-      border-radius: 0;
-      margin: 0;
-    }
 
     .title, .subtitle {
       display: flex;
@@ -792,102 +849,6 @@
             .updated {
               font-size: 0.675rem;
             }
-          }
-        }
-      }
-    }
-
-    &.buttons {
-      display: flex;
-      justify-content: space-between;
-      border-color: white;
-      margin: 0.5rem 0 0 0;
-      border-radius: 0;
-      gap: 0.5rem;
-
-      button {
-        background: black;
-        border-radius: 4px;
-        color: white;
-        padding: 0.25rem 0.5rem;
-        cursor: pointer;
-        border: solid 1px transparent;
-        font-weight: bold;
-
-        svg {
-          display: inline-block;
-          vertical-align: text-bottom;
-          margin-right: 0.5rem;
-
-          &.svg-inline--fa {
-            vertical-align: middle;
-          }
-        }
-
-        &:hover {
-          border-color: #333;
-          background: #333;
-        }
-
-        &:active {
-          border-color: 999;
-          background: #999;
-        }
-
-        &:disabled {
-          color: #ccc;
-          background-color: #999;
-        }
-
-        &.secondary {
-          background: white;
-          border-color: black;
-          color: black;
-
-          &:hover {
-            background: #eee;
-            border-color: #222;
-            color: #222;
-          }
-
-          &:active {
-            background: #ccc;
-            border-color: #666;
-            color: #666;
-          }
-
-          &.disabled {
-            cursor: default;
-            background: #eee;
-            border-color: #999;
-            color: #999;
-
-            &:hover {
-              background: #eee;
-              border-color: #999;
-              color: #999;
-            }
-
-            &:active {
-              background: #eee;
-              border-color: #999;
-              color: #999;
-            }
-          }
-        }
-
-        &.cancel {
-          background: none;
-          color: #666;
-
-          &:hover {
-            border-color: #666;
-          }
-
-          &:active {
-            border-color: black;
-            color: black;
-            background: #eee;
           }
         }
       }
