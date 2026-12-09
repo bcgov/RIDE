@@ -1,0 +1,43 @@
+@use "../../styles/variables.scss" as *;
+
+.ride-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+
+  &-label {
+    @include field-label;
+  }
+
+  &-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  // A <p>, so reset the global paragraph styles; 4px under the control
+  &-message {
+    max-width: none;
+    margin: -4px 0 0;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 18px;
+    color: $Grey80;
+  }
+
+  &-error {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: $Red-dark;
+
+    svg {
+      display: block;
+      flex: none;
+      width: 12px;
+      height: 12px;
+    }
+  }
+}

@@ -1,0 +1,23 @@
+@use "../../styles/variables.scss" as *;
+
+// 4px 8px, 4px gap, radius 4; exclamation-circle 10px and 12/18 bold white
+.ride-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: $Status-pill;
+  color: $White;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+
+  svg {
+    display: block;
+    flex: none;
+    width: 10px;
+    height: 10px;
+  }
+}

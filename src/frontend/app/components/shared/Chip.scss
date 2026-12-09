@@ -1,0 +1,56 @@
+@use "../../styles/variables.scss" as *;
+
+// Form / Chips: 16px radius, 2px 8px, 12/16 +0.3px; icon 10px in a 16px slot
+.ride-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid $Divider;
+  border-radius: 16px;
+  background: $White;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.3px;
+  color: $Type-Secondary;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+
+  @include reduced-motion {
+    transition: none;
+  }
+
+  &:hover {
+    background: $Grey20;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  svg {
+    display: block;
+    flex: none;
+    width: 16px;
+    height: 10px;
+    color: $Type-Primary;
+  }
+
+  &-text {
+    padding: 2px 0;
+  }
+
+  &[aria-pressed="true"] {
+    background: $Blue10;
+    border-color: $Focus;
+    color: $BC-Blue;
+
+    svg {
+      color: $BC-Blue;
+    }
+  }
+}

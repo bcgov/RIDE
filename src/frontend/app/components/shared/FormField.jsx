@@ -1,0 +1,73 @@
+// React
+import { useId } from 'react';
+
+// External imports
+import { Field, Label, Description } from '@headlessui/react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleExclamation } from '@fortawesome/pro-regular-svg-icons';
+
+// Styling
+import './FormField.scss';
+
+// Labelled form field: label 8px above the control, then a hint and an error line.
+// Props:
+//   label: the label text
+//   htmlFor: the control's id, for controls that are not Headless UI ones
+//   aside: optional content at the right of the label row (a count, a link)
+//   description: optional hint under the control
+//   error: error text; also marks the field with data-invalid
+//   disabled: passed to the Headless Field
+//   children: the control. Headless Input, Select and Textarea are wired to the
+//     label and messages; for other controls pass a function, which gets
+//     { labelId, describedBy } to set aria-labelledby and aria-describedby
+//   className
+// https://headlessui.com/react/field
+export default function FormField(props) {
+  /* Setup */
+  // Props
+  const {
+    label, htmlFor, aside, description, error, disabled, children, className,
+  } = props;
+
+  const baseId = useId();
+  const labelId = `${baseId}-label`;
+  const descriptionId = `${baseId}-description`;
+  const errorId = `${baseId}-error`;
+
+  const describedBy = [description && descriptionId, error && errorId].filter(Boolean).join(' ') || undefined;
+
+  const labelNode = (
+    <Label id={labelId} className="ride-field-label" htmlFor={htmlFor}>{label}</Label>
+  );
+
+  /* Rendering */
+  // Main Component
+  return (
+    <Field
+      className={`ride-field ${className || ''}`}
+      disabled={disabled}
+      data-invalid={error ? '' : undefined}>
+      {aside ?
+        <div className="ride-field-label-row">
+          {labelNode}
+          {aside}
+        </div> :
+
+        labelNode
+      }
+
+      {typeof children === 'function' ? children({ labelId, describedBy }) : children}
+
+      {description &&
+        <Description id={descriptionId} className="ride-field-message">{description}</Description>
+      }
+
+      {error &&
+        <Description id={errorId} className="ride-field-message ride-field-error">
+          <FontAwesomeIcon icon={faCircleExclamation} aria-hidden="true" />
+          {error}
+        </Description>
+      }
+    </Field>
+  );
+}
