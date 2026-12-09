@@ -535,62 +535,6 @@
       }
     }
 
-    &.scheduled {
-      // Rows 0.5rem apart and 0.5rem above "Add schedule", as before
-      .event-rows {
-        gap: 0.5rem;
-        margin-bottom: 0.5rem;
-      }
-
-      .event-row {
-        border: solid 1px black;
-        background-color: white;
-        border-radius: 8px;
-        padding: 0.5rem;
-
-        .row {
-          margin-bottom: 0;
-          .row-title {
-            &.errors {
-              color: red;
-            }
-          }
-        }
-      }
-
-      .event-row-main {
-        align-items: flex-start;
-      }
-
-      .event-row-body {
-        display: flex;
-        flex-direction: column;
-
-        > div { display: flex; }
-      }
-
-      button.day {
-        font-size: 85%;
-        font-weight: bold;
-        border: solid 2px black;
-        border-radius: 10px;
-        padding: 0 0.5rem;
-        cursor: pointer;
-
-        &.checked {
-          color: white;
-          background-color: black;
-        }
-      }
-
-      button.shortcut {
-        font-size: 65%;
-        font-weight: bold;
-        text-decoration: underline;
-        margin-right: 1rem;
-      }
-    }
-
     &.internal {
       .table {
         display: flex;
@@ -851,9 +795,11 @@
   }
 }
 
-// Event timing: chips in the head, fields 8px apart and 16px from the card sides, labels 12/16
-.event-timing-card {
-  .event-timing-body.ride-form-card-body {
+// Event timing and In effect: fields 8px apart and 16px from the card sides, labels 12/16
+.event-timing-card,
+.event-in-effect-card {
+  .event-timing-body.ride-form-card-body,
+  .event-in-effect-body.ride-form-card-body {
     gap: 8px;
     padding-inline: 16px;
   }
@@ -872,6 +818,194 @@
 // "Must set one or both", before the chips
 .event-timing-error.ride-field-message {
   margin: 0;
+}
+
+// In-card actions are text links: 12/18 bold, link blue
+.event-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  color: $ViewDetailsText;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  &.danger {
+    color: $Red-dark;
+  }
+
+  &:disabled {
+    color: $Type-Disabled;
+    text-decoration: none;
+    cursor: not-allowed;
+  }
+
+  svg {
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+// Schedule: summary lines in one bordered box, split by 1px lines. No motion:
+// operators open these many times a day, so open and close are instant.
+.event-rows.event-schedule-lines {
+  gap: 0;
+  border: 1px solid $Divider;
+  border-radius: 8px;
+  overflow: hidden;
+
+  > .event-row + .event-row {
+    border-top: 1px solid $Divider;
+  }
+}
+
+.event-schedule-head {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding-left: 12px;
+  background: $White;
+
+  &:hover {
+    background: $Grey10;
+  }
+
+  .event-schedule-line.open & {
+    background: $Blue10;
+  }
+}
+
+// Full-width button: days over hours, chevron at the right
+.event-schedule-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  // Inside the clipped box, so the ring is drawn inside the button
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: -2px;
+  }
+}
+
+.event-schedule-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.event-schedule-days {
+  font-size: 14px;
+  line-height: 21px;
+  color: $Type-Primary;
+}
+
+.event-schedule-hours {
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
+
+  // A closed line with a problem shows it instead of the hours
+  &.bad {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: $Red-dark;
+  }
+
+  svg {
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.event-schedule-chevron {
+  display: block;
+  flex: none;
+  width: 12px;
+  height: 14px;
+  color: $Type-Secondary;
+
+  .event-schedule-line.open & {
+    transform: rotate(180deg);
+  }
+}
+
+// The open line's editor
+.event-schedule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px;
+  border-top: 1px solid $Divider;
+  background: $White;
+}
+
+.event-schedule-presets {
+  display: flex;
+  gap: 12px;
+}
+
+// Begins and Ends side by side
+.event-schedule-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.event-schedule-next-day.ride-field-message {
+  margin-top: -8px;
+}
+
+.event-schedule-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+// "Add schedule" and its hint under the list
+.event-schedule-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.event-schedule-hint {
+  max-width: none;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
 }
 
 @keyframes fa-spin {

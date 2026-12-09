@@ -1,0 +1,54 @@
+@use "../../../styles/variables.scss" as *;
+
+// Typed time field: 32px, white, clock at the left
+.ride-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid $Divider;
+  border-radius: 4px;
+  background: $White;
+  cursor: text;
+
+  &:hover {
+    border-color: $Input-border;
+  }
+
+  &:focus-within {
+    outline: 2px solid $Focus;
+    outline-offset: 1px;
+  }
+
+  &.invalid {
+    border-color: $Error;
+  }
+
+  &-icon {
+    display: block;
+    flex: none;
+    width: 16px;
+    height: 12px;
+    color: $Grey80;
+  }
+
+  &-input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    color: $Type-Primary;
+
+    &::placeholder {
+      color: $Type-Disabled;
+    }
+  }
+}

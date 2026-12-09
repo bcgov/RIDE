@@ -119,7 +119,7 @@ function DraggableRow({
  * Props beyond the data ones:
  *   rowName: names a row in the grip and remove labels ("restriction")
  *   rowFooter: (item, index) => content under a filled row
- *   renderRow: lays a row out itself (see DraggableRow)
+ *   renderRow: lays a row out itself (see DraggableRow); Child may then be left out
  *   className: on the list
  */
 export function DraggableRows({
@@ -176,17 +176,19 @@ export function DraggableRows({
               footer={rowFooter && rowFooter(item, i)}
               renderRow={renderRow}
             >
-              <Child
-                id={item.id}
-                index={i}
-                item={{ ...item, value: item.id, label: item.label }}
-                itemsSource={itemsSource}
-                change={change}
-                update={update}
-                current={current}
-                dispatch={dispatch}
-                errors={childErrors[i]}
-              />
+              { Child &&
+                <Child
+                  id={item.id}
+                  index={i}
+                  item={{ ...item, value: item.id, label: item.label }}
+                  itemsSource={itemsSource}
+                  change={change}
+                  update={update}
+                  current={current}
+                  dispatch={dispatch}
+                  errors={childErrors[i]}
+                />
+              }
             </DraggableRow>
           ))}
 
@@ -203,15 +205,17 @@ export function DraggableRows({
               rowName={rowName}
               renderRow={renderRow}
             >
-              <Child
-                id={0}
-                index={items.length}
-                item={{id: 0, label: ''}}
-                itemsSource={itemsSource}
-                change={change}
-                update={update}
-                current={current}
-              />
+              { Child &&
+                <Child
+                  id={0}
+                  index={items.length}
+                  item={{id: 0, label: ''}}
+                  itemsSource={itemsSource}
+                  change={change}
+                  update={update}
+                  current={current}
+                />
+              }
             </DraggableRow>
           }
         </SortableContext>
