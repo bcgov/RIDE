@@ -11,14 +11,17 @@ LANGUAGE = 'en'
 # carry it so they resolve against RIDE's host.
 BASE_PATH = '/api/open511'
 
+# The http URLs below are identifiers and links the original API served, not
+# requests RIDE makes; they must stay as they are for consumers that compare them
 GML_NAMESPACE = 'http://www.opengis.net/gml'
 EXTENSIONS_NAMESPACE = 'https://drivebc.ca/api/open511-extensions'
 # The original put road delays in an http namespace, unlike every other extension
-ROAD_EXTENSIONS_NAMESPACE = 'http://drivebc.ca/api/open511-extensions'
+ROAD_EXTENSIONS_NAMESPACE = 'http://drivebc.ca/api/open511-extensions'  # NOSONAR: XML namespace name
 GML_SRS_NAME = 'urn:ogc:def:crs:EPSG::4326'
 
-EVENTS_SERVICE_TYPE = 'http://open511.org/services/events'
-AREAS_SERVICE_TYPE = 'http://open511.org/services/areas'
+# Service type identifiers defined by the Open511 standard
+EVENTS_SERVICE_TYPE = 'http://open511.org/services/events'  # NOSONAR: identifier, not fetched
+AREAS_SERVICE_TYPE = 'http://open511.org/services/areas'  # NOSONAR: identifier, not fetched
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 500
@@ -75,7 +78,7 @@ JURISDICTION_NAME = 'Province of British Columbia'
 JURISDICTION_DESCRIPTION = 'Road information for highways managed by the Government of British Columbia.'
 JURISDICTION_PHONE = '(250) 387 7767'
 JURISDICTION_EMAIL = 'DriveBC@gov.bc.ca'
-JURISDICTION_LICENSE_URL = 'http://www.data.gov.bc.ca/local/dbc/docs/license/OGL-vbc2.0.pdf'
+JURISDICTION_LICENSE_URL = 'http://www.data.gov.bc.ca/local/dbc/docs/license/OGL-vbc2.0.pdf'  # NOSONAR: as served
 JURISDICTION_TIMEZONE = 'America/Vancouver'
 
 
@@ -84,7 +87,7 @@ def area_id(number):
 
 
 def geonames_url(geonames_id):
-    return f'http://www.geonames.org/{geonames_id}'
+    return f'http://www.geonames.org/{geonames_id}'  # NOSONAR: area link as the original served it
 
 
 def path(suffix=''):
