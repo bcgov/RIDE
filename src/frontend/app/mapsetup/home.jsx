@@ -396,7 +396,7 @@ export default function Home() {
       onSelect: () => setSelectedArea('All service areas'),
     }, ...displayedAreas.map((sa) => ({
       key: sa.id,
-      label: sa.name,
+      label: areaLabel(sa),
       checked: sa.id === selectedArea.id,
       onSelect: () => setSelectedArea(sa),
     }))],
