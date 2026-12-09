@@ -3,11 +3,15 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
+from apps.events.models import Event
+
 from .helpers import LIVE_EVENT_XML, PLANNED_EVENT, closed_impact, line_geometry, make_event, point_geometry
 
 EVENTS_URL = '/api/open511/events'
 GML = '{http://www.opengis.net/gml}'
 EXT = '{https://drivebc.ca/api/open511-extensions}'
+# The original put road delays in an http namespace
+ROAD_EXT = '{http://drivebc.ca/api/open511-extensions}'
 
 
 def shape(element):
@@ -67,7 +71,7 @@ class TestEventsXml(TestCase):
 
         road = element.find('roads/road')
         self.assertEqual(road.findtext('state'), 'CLOSED')
-        self.assertEqual(road.findtext(f'{EXT}delay'), '10 minutes')
+        self.assertEqual(road.findtext(f'{ROAD_EXT}delay'), '10 minutes')
 
         area = element.find('areas/area')
         self.assertEqual(area.findtext('id'), 'drivebc.ca/7')
@@ -82,7 +86,7 @@ class TestEventsXml(TestCase):
 
         pagination = self.get_xml(limit=1, offset=1).find('pagination')
         self.assertEqual(pagination.findtext('offset'), '1')
-        self.assertEqual(pagination.find('link[@rel="previous"]').get('href'),
+        self.assertEqual(pagination.find('link[@rel="prev"]').get('href'),
                          '/api/open511/events?format=xml&offset=0&limit=1')
         self.assertEqual(pagination.find('link[@rel="next"]').get('href'),
                          '/api/open511/events?format=xml&offset=2&limit=1')
@@ -93,8 +97,43 @@ class TestEventsXml(TestCase):
         self.assertEqual(response['Content-Type'], 'application/xml; charset=utf-8')
         self.assertEqual(ET.fromstring(response.content).tag, 'open511')
 
-        response = self.client.get(EVENTS_URL, HTTP_ACCEPT='*/*')
-        self.assertEqual(response['Content-Type'], 'application/json')
+        for accept in ('text/xml', 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'):
+            response = self.client.get(EVENTS_URL, HTTP_ACCEPT=accept)
+            self.assertEqual(response['Content-Type'], 'application/xml; charset=utf-8', accept)
+
+        # JSON by default, never a 406
+        for accept in ('*/*', 'text/html', 'text/plain', 'application/xml;q=0.5,application/json'):
+            response = self.client.get(EVENTS_URL, HTTP_ACCEPT=accept)
+            self.assertEqual(response.status_code, 200, accept)
+            self.assertEqual(response['Content-Type'], 'application/json', accept)
+
+        # format wins over Accept
+        response = self.client.get(EVENTS_URL, {'format': 'xml'}, HTTP_ACCEPT='application/json')
+        self.assertEqual(response['Content-Type'], 'application/xml; charset=utf-8')
+
+    def test_unknown_format(self):
+        for value in ('JSON', 'XML', 'geojson', ''):
+            response = self.client.get(EVENTS_URL, {'format': value})
+            self.assertEqual(response.status_code, 400, value)
+            self.assertEqual(response.json(), {
+                'error': "Invalid format requested.: Valid format values are 'xml', 'json', 'csv', 'kml'",
+                'error_code': 1001,
+            })
+
+        # The original listed csv, but always failed with this
+        response = self.client.get(EVENTS_URL, {'format': 'csv'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {
+            'error': 'Error processing OP5 event data: See log for details.',
+            'error_code': 1008,
+        })
+
+    def test_illegal_characters_are_dropped(self):
+        event = make_event()
+        # Saving rebuilds the IVR text, so set it directly
+        Event.objects.filter(uuid=event.uuid).update(ivr='Road closed.\x0b Use detour\x1b.\ufffe')
+        root = self.get_xml()
+        self.assertEqual(root.findtext('events/event/description'), 'Road closed. Use detour.')
 
     def test_single_event(self):
         event = make_event()
@@ -107,5 +146,6 @@ class TestEventsXml(TestCase):
         self.assertEqual(response.status_code, 400)
 
         root = ET.fromstring(response.content)
+        self.assertEqual(root.attrib, {'version': 'v1'})
         self.assertEqual(root.findtext('error_code'), '1005')
         self.assertIn("'status'", root.findtext('error'))

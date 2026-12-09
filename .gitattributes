@@ -1,3 +1,6 @@
 # text files are given OS specific line endings on checkout, unix line endings
 # on commmit.
 * text=auto
+
+# Live Open511 KML samples are compared byte for byte, CRLF line endings included
+src/webapp/apps/open511/test_data/*.kml -text
