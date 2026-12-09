@@ -544,8 +544,9 @@ original API served:
 It serves the latest approved version of each event, chain-ups excepted, so the
 same events the sync publishes. It differs from the original in a few ways:
 
-- Bad parameters get HTTP 400 and unknown events 404, where the original
-  returned 500.
+- Bad parameters get HTTP 400 and unknown events 404 with error 1008. The
+  original returned 500 for both, except that an unknown event in XML was an
+  empty `<events/>` document with status 200.
 - Pages link to the next page (`next_url`) as well as the previous one.
 - Relative links include the `/api/open511` prefix.
 - A filter that matches nothing returns an empty list. The original returned
@@ -564,8 +565,9 @@ same events the sync publishes. It differs from the original in a few ways:
   the original host, isn't needed by consumers moving to RIDE.
 - The order is the same on every page. The original listed events in storage
   order when there was no `offset` parameter, and with one (even `offset=0`)
-  listed `status=ALL` results by age, archived and active mixed. Mixing the
-  two made its pages repeat and skip events.
+  listed `status=ALL` results by age, archived and active mixed; a `created`
+  or `updated` filter also sorted by that field. Mixing those made its pages
+  repeat and skip events.
 - Archived events from before RIDE aren't available.
 - There's no `/help` page yet, and no rate limit.
 

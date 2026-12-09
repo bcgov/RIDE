@@ -248,7 +248,10 @@ class TestPagination(TestCase):
 
         response = self.client.get(EVENTS_URL, {'limit': 501})
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()['error_code'], 1005)
+        self.assertEqual(response.json(), {
+            'error': "Limit out of acceptable range: 'limit' cannot exceed 500",
+            'error_code': 1005,
+        })
 
     def test_invalid_values(self):
         for params, code in [
