@@ -1,19 +1,95 @@
 @use "../styles/variables.scss" as *;
 
+// DMS preview. The event preview's own styles are under .event-preview (Preview.scss),
+// so the sign lays itself out: a head like the event preview's in the DMS colours,
+// the scrolling displays, then the sign ID.
 .preview.sign {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: 100%;
+
+  h3 {
+    font-weight: normal;
+  }
+
+  // Head: direction icon and name, close
   .preview__title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: none;
+    padding: 8px 16px;
     background: $Surface-dms;
 
-    .preview__title__name .name-div p, button.close {
+    .preview__title__name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+
+      img {
+        display: block;
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+      }
+
+      .name {
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 21px;
+        color: $Gold110;
+      }
+    }
+
+    button.close {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 32px;
+      height: 32px;
+      margin-right: -11px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: none;
       color: $Gold110;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(0, 0, 0, 0.06);
+      }
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: 2px;
+      }
+
+      svg {
+        display: block;
+        width: 10.5px;
+        height: 14px;
+      }
     }
   }
 
   .preview__content {
+    flex: 1;
+    min-height: 0;
+    padding: 1rem;
+    overflow-y: auto;
+
+    h3.direction {
+      font-weight: 700;
+    }
+
     .last-updated {
       font-size: 0.75rem;
       color: #605e5c;
     }
+
     .display-item {
       margin-top: 1rem;
 
@@ -60,7 +136,12 @@
       }
     }
   }
+
   .footer {
+    flex: none;
     cursor: help;
+    font-size: 0.75rem;
+    color: $Grey80;
+    padding: 1rem;
   }
 }

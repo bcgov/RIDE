@@ -1,5 +1,7 @@
-.rcs-form-container {
+.form.rcs-form-container {
   width: 392px;
+  // Lets the edit bar stretch over the preview beside it (PanelPair.scss)
+  overflow: visible;
 
   #event-form.rcs-form {
     // The side panel has square corners

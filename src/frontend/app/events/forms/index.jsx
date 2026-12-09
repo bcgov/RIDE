@@ -39,6 +39,7 @@ import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import { FormGroup } from '../../components/shared/FormCard';
 import IconButton from '../../components/shared/IconButton';
 import PanelShell from '../../components/shared/PanelShell';
+import StatusPill from '../../components/shared/StatusPill';
 import History from '../History/History';
 
 import './forms.scss';
@@ -656,6 +657,7 @@ export class EventForm extends Component {
         ref={this.formRef}
         onClose={cancel}
         barLabel={savedHighway}
+        barStatus={event.approved === false && <StatusPill />}
         title={title}
         subtitle={event.id && `${event.id} v${event.version}`}
         actions={
