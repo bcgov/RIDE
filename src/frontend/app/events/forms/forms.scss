@@ -534,150 +534,6 @@
         }
       }
     }
-
-    &.internal {
-      .table {
-        display: flex;
-        flex-direction: column;
-
-        div {
-          border: none;
-          margin: 0;
-        }
-
-        .note {
-          display: flex;
-          font-size: 0.9rem;
-
-          &.saving {
-            opacity: 0.5;
-          }
-
-          &.add-note {
-            display: block;
-
-          }
-          .icon {
-            width: 2rem;
-          }
-
-          .note-inner {
-            flex: 1;
-          }
-
-          padding-bottom: 0.75rem;
-          border-bottom: solid 1px #ccc;
-
-          textarea {
-            width: 100%;
-            field-sizing: content;
-            min-height: 4rem;
-            border: solid 1px #ccc;
-            padding: 0.25rem 0.5rem;
-            border-radius: 4px;
-
-            &:focus {
-              outline: 0;
-            }
-          }
-          margin-bottom: 1rem;
-          &:last-child {
-            margin-bottom: 0rem;
-            border-bottom: none;
-          }
-
-          .buttons {
-            margin-top: 0.5rem;
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 2rem;
-
-            button {
-              flex: 0;
-              min-width: max-content;
-            }
-
-            .id-version {
-              text-align: right;
-              font-size: 0.675rem;
-              flex: 1;
-              color: #ccc;
-            }
-          }
-
-          button {
-            background: none;
-            border-radius: 4px;
-            color: #1e1e1e;
-            padding: 0.25rem 0.5rem;
-            cursor: pointer;
-            border: solid 1px transparent;
-            font-weight: bold;
-            font-size: 0.85rem;
-
-            &:hover {
-              border-color: black;
-              color: black;
-              background-color: #f3f2f1;
-            }
-
-            &:active {
-              border-color: black;
-              color: black;
-              background-color: #eee;
-            }
-
-            &:disabled {
-              background-color: #999;
-            }
-
-            svg {
-              margin-right: 0.5rem;
-              &.spinner {
-                animation-name: fa-spin;
-                animation-duration: 2s;
-                animation-iteration-count: infinite;
-                animation-timing-function: linear;
-              }
-            }
-          }
-
-          &.add-note {
-            text-align: right;
-            button {
-              border: solid 1px #1e1e1e;
-            }
-          }
-
-          .body {
-            margin-top: 0.5rem;
-            white-space: pre-line;
-            p {
-              margin-bottom: 1rem;
-              &:last-child {
-                margin-bottom: 0rem;
-              }
-            }
-          }
-
-          .header {
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            font-size: 0.675rem;
-
-            .buttons {
-              text-align: right;
-            }
-
-            .updated {
-              font-size: 0.675rem;
-            }
-          }
-        }
-      }
-    }
   }
 }
 
@@ -1006,6 +862,110 @@
   font-size: 12px;
   line-height: 18px;
   color: $Grey80;
+}
+
+// Internal notes: newest on top, 16px apart, 16px from the card sides
+.event-notes-card {
+  .ride-form-card-head {
+    padding-inline: 16px;
+  }
+
+  .event-notes-body.ride-form-card-body {
+    padding-inline: 16px;
+  }
+}
+
+.event-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+
+// Name at the left, "Posted" or "Updated" date at the right
+.event-note-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.event-note-by {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  color: $Type-Secondary;
+}
+
+.event-note-at {
+  flex: none;
+  color: $Grey80;
+}
+
+.event-note-text,
+.event-note-empty {
+  max-width: none;
+  margin: 0;
+}
+
+.event-note-text {
+  font-size: 14px;
+  line-height: 21px;
+  color: $Type-Primary;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-note-empty {
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
+}
+
+.event-note-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.event-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+// Save: a small primary button, 28px
+.event-note-save {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: $BC-Blue;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  color: $White;
+  cursor: pointer;
+
+  &:hover {
+    background: $BtnHover-Primary;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    background: $Type-Disabled;
+    cursor: default;
+  }
 }
 
 @keyframes fa-spin {
