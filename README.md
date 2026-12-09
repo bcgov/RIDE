@@ -6,7 +6,8 @@ Transportation and Transit staff and highway maintenance contractors use it to
 record incidents, construction, road conditions and chain-up requirements on
 BC highways. Once an event is approved it shows up on the public DriveBC map,
 which reads events straight from RIDE's API. RIDE also publishes approved
-events to the province's Open511 API.
+events to the province's Open511 API, and serves the same Open511 API itself
+under `/api/open511/` for when that one is decommissioned.
 
 RIDE replaces the old DIT application. Some management commands and the login
 adapter still say DIT when they mean data or user accounts imported from it.
@@ -40,6 +41,8 @@ adapter still say DIT when they mean data or user accounts imported from it.
 - Saving an approved event creates or updates it in the Open511 API in the
   same transaction. If the sync fails, the save is rolled back and the user
   sees the validation error.
+- RIDE serves a copy of the Open511 API, in JSON and XML, with the same
+  resources, fields and filters.
 - Users belong to organizations, and organizations cover maintenance service
   areas. A user can only create or edit events that start inside one of their
   service areas.
@@ -123,6 +126,7 @@ DriveBC goes the other way. Its backend fetches events from RIDE's
 │       │   ├── events/      Events, notes, traffic impacts, conditions,
 │       │   │                Open511 sync, background tasks
 │       │   ├── lki/         Landmark Kilometre Inventory and crossroads
+│       │   ├── open511/     The public Open511 API (events, areas, jurisdiction)
 │       │   ├── organizations/ Organizations, districts, service areas
 │       │   ├── segments/    Routes, road condition segments, chain-up segments
 │       │   ├── shared/      Versioned model base classes and custom fields
@@ -492,6 +496,42 @@ DriveBC doesn't read Open511 anymore. Since DBC22-7577 it takes every event,
 chain-ups included, from `/api/events/relevant`. A failed Open511 sync still
 rolls the save back, though, so the sync has to keep working.
 
+### Open511 API
+
+RIDE also serves the Open511 API itself, under `/api/open511/`, so consumers of
+the provincial Open511 API (`api.open511.gov.bc.ca`) can switch to RIDE before
+Open511 is decommissioned. It's in `apps/open511/`, and it mirrors what the
+original API served:
+
+- the same resources: the discovery document, `events`, single events at
+  `events/drivebc.ca/<id>`, `areas`, `jurisdiction` and
+  `jurisdictiongeography`.
+- the same fields, ids (`drivebc.ca/RIDE-100481`), timestamps and value
+  mappings. Events are built by `Open511EventSerializer`, which reuses the
+  mapping helpers in `apps/events/open511.py`, so they match what the sync
+  publishes.
+- JSON by default, and XML with `?format=xml` or `Accept: application/xml`.
+- every documented `/events` filter, with the same defaults: `limit` (50, up
+  to 500), `offset`, `status` (`ACTIVE` by default; `ARCHIVED` or `ALL`),
+  `severity`, `jurisdiction`, `event_type`, `event_subtype`, `created` and
+  `updated` (with a `>`, `>=`, `<` or `<=` prefix), `road_name`, `area_id`,
+  `bbox`, `geography` with `tolerance`, and `in_effect_on`.
+- errors as `{"error": "...", "error_code": 1005}`.
+
+It serves the latest approved version of each event, chain-ups excepted, so the
+same events the sync publishes. It differs from the original in a few ways:
+
+- Bad parameters get HTTP 400 and unknown events 404, where the original
+  returned 500.
+- Pages link to the next page (`next_url`) as well as the previous one.
+- Relative links include the `/api/open511` prefix.
+- Archived events from before RIDE aren't available.
+- There's no `/help` page yet, and no rate limit.
+
+The 11 areas and the jurisdiction details are constants in
+`apps/open511/constants.py`, and the province boundary is
+`apps/open511/data/jurisdiction_geography.json`, copied from the original API.
+
 ### Background tasks
 
 There's one periodic Huey task, in `apps/events/tasks.py`:
@@ -550,6 +590,7 @@ approver or an admin.
 | `/api/events` | Events CRUD, plus `GET /api/events/relevant`, `GET /api/events/<id>/history`, `GET /api/events/<id>/diffs` and `POST /api/events/description` (previews the generated description). `relevant` leaves out cleared bulk road conditions and chain-ups, and it's what DriveBC reads. Creating or editing needs a signed-in user whose service areas include the start point |
 | `/api/events/pending` | Pending versions awaiting approval. Needs a signed-in user |
 | `GET /api/events/closures` | Closed network segments in On Route API format, for incidents and for planned events that have started. Public |
+| `GET /api/open511/` | The Open511 API: `events`, `events/drivebc.ca/<id>`, `areas`, `jurisdiction` and `jurisdictiongeography`, in JSON or XML. See [Open511 API](#open511-api). Public |
 | `/api/rcs` | Road conditions, plus `POST /api/rcs/clear`, `/api/rcs/confirm` and `/api/rcs/bulk_update` |
 | `/api/chainup-events` | Chain-up events, plus `POST /api/chainup-events/toggle` and `/api/chainup-events/reconfirm` |
 | `/api/notes` | Notes on events |

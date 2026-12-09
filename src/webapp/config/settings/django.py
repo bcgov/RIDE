@@ -80,6 +80,7 @@ INSTALLED_APPS = [
     'apps.organizations',
     'apps.segments',
     'apps.shared',
+    'apps.open511',
 
     'django.contrib.admin',
 ]
