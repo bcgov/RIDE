@@ -91,13 +91,42 @@ class TestFiltersMatchServedValues(TestCase):
 
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'area_id': 'drivebc.ca/12'})), set())
 
+        response = self.client.get(EVENTS_URL, {'area_id': 'Kamloops'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error_code'], 1003)
+
+    def test_lists(self):
+        ''' Comma separated values match any of them, as in the original API '''
+        served = self.served()
+        cases = [
+            ('area_id', 'drivebc.ca/10,drivebc.ca/11', lambda e: e['areas'][0]['id']),
+            ('area_id', 'drivebc.ca/12, drivebc.ca/3', lambda e: e['areas'][0]['id']),
+            ('severity', 'MINOR,MAJOR', lambda e: e['severity']),
+            ('event_type', 'INCIDENT,CONSTRUCTION', lambda e: e['event_type']),
+            ('event_subtype', 'HAZARD,ROAD_MAINTENANCE', lambda e: e['event_subtypes'][0]),
+            ('road_name', 'Highway 1,Highway 97', lambda e: e['roads'][0]['name']),
+        ]
+        for param, value, served_value in cases:
+            wanted = {part.strip() for part in value.split(',')}
+            expected = {e['id'].split('/', 1)[1] for e in served if served_value(e) in wanted}
+            response = self.client.get(EVENTS_URL, {param: value, 'limit': 500})
+            self.assertEqual(response.status_code, 200, value)
+            self.assertEqual(ids(response), expected, f'{param}={value}')
+            self.assertGreater(len(expected), len(ids(self.client.get(
+                EVENTS_URL, {param: value.split(',')[0], 'limit': 500}))), value)
+
+        for param in ('severity', 'event_type', 'event_subtype'):
+            response = self.client.get(EVENTS_URL, {param: 'MINOR,NOT_A_VALUE'})
+            self.assertEqual(response.status_code, 400, param)
+
     def test_road_name(self):
         for name in ('Highway 1', 'Highway 1A', 'Highway 97', 'Other Roads'):
             self.assert_filter('road_name', name, lambda e: e['roads'][0]['name'])
 
         self.assertEqual(len(ids(self.client.get(EVENTS_URL, {'road_name': 'Highway 1'}))), 2)
-        # Ignores case
-        self.assertEqual(len(ids(self.client.get(EVENTS_URL, {'road_name': 'highway 1'}))), 2)
+        # Ignores case, including for locations spelled Hwy
+        for name in ('highway 1', 'HIGHWAY 1', 'HighWay 1'):
+            self.assertEqual(len(ids(self.client.get(EVENTS_URL, {'road_name': name}))), 2, name)
 
     def test_road_name_pages(self):
         everything = ids(self.client.get(EVENTS_URL, {'road_name': 'Highway 97', 'limit': 500}))
@@ -118,6 +147,13 @@ class TestFiltersMatchServedValues(TestCase):
             })
 
     def test_jurisdiction(self):
+        response = self.client.get(EVENTS_URL, {'jurisdiction': 'DRIVEBC.CA'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {
+            'error': "Invalid parameter value: 'DRIVEBC.CA' is not a valid jurisdiction.",
+            'error_code': 1005,
+        })
+
         everything = ids(self.client.get(EVENTS_URL, {'limit': 500}))
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'jurisdiction': 'drivebc.ca', 'limit': 500})), everything)
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'jurisdiction': 'other.ca'})), set())
@@ -135,7 +171,9 @@ class TestTimeFilters(TestCase):
     def test_created(self):
         self.assertEqual(ids(self.get(created='>2026-01-01T00:00:00Z')), {self.new.id})
         self.assertEqual(ids(self.get(created='<2026-01-01T00:00:00Z')), {self.old.id})
-        self.assertEqual(ids(self.get(created='2026-01-01')), {self.new.id})
+        # Without an operator the time must match exactly
+        self.assertEqual(ids(self.get(created='2026-06-01T00:00:00Z')), {self.new.id})
+        self.assertEqual(ids(self.get(created='2026-01-01')), set())
         self.assertEqual(ids(self.get(created='>=2026-06-01T00:00:00Z')), {self.new.id})
         self.assertEqual(ids(self.get(created='<=2025-01-01T00:00:00Z')), {self.old.id})
         self.assertEqual(ids(self.get(created='>2025-12-31T16:00:00-08:00')), {self.new.id})
@@ -150,11 +188,24 @@ class TestTimeFilters(TestCase):
         self.assertEqual(ids(self.get(updated='<2026-01-01T00:00:00Z')), {self.old.id})
         self.assertEqual(ids(self.get(updated='>2026-01-01T00:00:00Z')), {self.new.id})
 
+    def test_whole_seconds(self):
+        # Events are served, and were published, to the second
+        Event.objects.all().delete()
+        event = make_event(created=datetime(2026, 6, 1, 0, 0, 0, 500000, tzinfo=timezone.utc))
+        served = self.get().json()['events'][0]['created']
+        self.assertEqual(served, '2026-05-31T17:00:00-07:00')
+
+        for operator, found in (('>', False), ('>=', True), ('', True), ('<=', True), ('<', False)):
+            self.assertEqual(ids(self.get(created=operator + served)), {event.id} if found else set(), operator)
+
     def test_invalid(self):
         for params in ({'created': 'yesterday'}, {'updated': '<2026-13-01'}):
             response = self.client.get(EVENTS_URL, params)
             self.assertEqual(response.status_code, 400)
-            self.assertEqual(response.json()['error_code'], 1003)
+            self.assertEqual(response.json(), {
+                'error': f"Invalid parameter value: '{list(params)[0]}' date is not valid or in ISO-8601 format.",
+                'error_code': 1005,
+            })
 
     def test_in_effect_on(self):
         Event.objects.all().delete()
@@ -196,8 +247,10 @@ class TestSpatialFilters(TestCase):
         # Catches a line crossing into the box
         self.assertEqual(ids(self.get(bbox='-120.2,50.6,-119.0,50.8')), {self.kamloops.id})
         self.assertEqual(len(ids(self.get(bbox='-140,48,-114,60.1'))), 3)
+        # Corners in either order, with spaces
+        self.assertEqual(ids(self.get(bbox='-122.45, 49.49, -123.45, 48.99')), {self.vancouver.id})
 
-        for value in ('1,2,3', 'a,b,c,d', '-122,49,-123,50'):
+        for value in ('1,2,3', 'a,b,c,d', '-122,49,-122,50', '49,-123.45,49.49,-122.45', 'nan,nan,nan,nan', '-200,49,-122,50'):
             response = self.get(bbox=value)
             self.assertEqual(response.status_code, 400, value)
 
@@ -213,15 +266,35 @@ class TestSpatialFilters(TestCase):
         # Tolerance is capped at 10 km: Kamloops is ~250 km from Vancouver
         self.assertEqual(ids(self.get(geography=near, tolerance=500000)), {self.vancouver.id})
 
+    def test_tolerance_must_be_numeric(self):
+        for value in ('far', 'nan'):
+            response = self.get(geography='POINT(49.3 -123.1)', tolerance=value)
+            self.assertEqual(response.json(), {
+                'error': "Invalid parameter value: 'tolerance' must be numeric.",
+                'error_code': 1005,
+            })
+
+    def test_tolerance_alone_is_ignored(self):
+        self.assertEqual(len(ids(self.get(tolerance=1000))), 3)
+
     def test_geography_errors(self):
+        response = self.get(geography='POINT(49.3 -123.1)')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {
+            'error': "Missing parameter value: 'tolerance' must be specified with 'geography' filter.",
+            'error_code': 1004,
+        })
+
         for params in (
-            {'geography': 'POINT(49.3 -123.1)'},
-            {'tolerance': '1000'},
             {'geography': 'LINESTRING(49 -123, 50 -122)', 'tolerance': '1000'},
             {'geography': 'nowhere', 'tolerance': '1000'},
+            {'geography': 'POINT EMPTY', 'tolerance': '1000'},
+            {'geography': 'POINT(nan nan)', 'tolerance': '1000'},
+            {'geography': 'POINT(200 200)', 'tolerance': '1000'},
             {'geography': 'POINT(49.3 -123.1)', 'tolerance': 'far'},
+            {'geography': 'POINT(49.3 -123.1)', 'tolerance': 'nan'},
             {'geography': 'POINT(49.3 -123.1)', 'tolerance': '-5'},
         ):
             response = self.client.get(EVENTS_URL, params)
             self.assertEqual(response.status_code, 400, params)
-            self.assertIn(response.json()['error_code'], (1003, 1005), params)
+            self.assertIn(response.json()['error_code'], (1003, 1004, 1005), params)

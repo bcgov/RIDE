@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+<Document id="driveBC">
+<name>
+<![CDATA[
+DriveBC
+]]>
+</name>
+<visibility>1</visibility>
+<Style id="active">
+<IconStyle>
+<hotSpot x="19" y="0" xunits="pixels" yunits="pixels" />
+<colorMode>normal</colorMode>
+<scale>1</scale>
+<Icon>
+<href>http://drivebc.ca/images/map/cone.png</href>
+</Icon>
+</IconStyle>
+</Style>
+<Folder>
+<name>
+<![CDATA[
+Active Events
+]]>
+</name>
+<visibility>1</visibility>
+<Placemark>
+<name>
+<![CDATA[
+CONSTRUCTION
+]]>
+</name>
+<description>
+<![CDATA[
+<ul>
+    <li><b>ID</b> - drivebc.ca/RIDE-100481</li>
+    <li><b>Headline</b> - CONSTRUCTION</li>
+    <li><b>Description</b> - Rest area closed at Highway 1, Redgrave Rest Area. Starting Tue Jul 14. Last update: September 15th, 2026 at 9:06pm MDT. Redgrave rest area is permanently closed. New rest area will be built just west of the current location. Stay tuned for more updates as construction progresses.</li>
+    <li><b>Severity</b> - MINOR</li>
+    <li><b>Status</b> - ACTIVE</li>
+    <li><b>Created</b> - 2026-07-14T14:44:12-07:00</li>
+    <li><b>Updated</b> - 2026-09-15T20:06:44-07:00</li>
+</ul>
+]]>
+</description>
+<visibility>1</visibility>
+<styleUrl>#active</styleUrl>
+<TimeStamp>
+<when>2026-07-14T14:44:12-07:00</when>
+</TimeStamp>
+<Point>
+<tessellate>1</tessellate>
+<extrude>0</extrude>
+<altitudeMode>clampToGround</altitudeMode>
+<coordinates>-117.28144803,51.49118676, 0
+</coordinates>
+</Point>
+</Placemark><Placemark>
+<name>
+<![CDATA[
+CONSTRUCTION
+]]>
+</name>
+<description>
+<![CDATA[
+<ul>
+    <li><b>ID</b> - drivebc.ca/RIDE-104438</li>
+    <li><b>Headline</b> - CONSTRUCTION</li>
+    <li><b>Description</b> - Utility work from Highway 19A, In Nanaimo and Oliver Road to In Nanaimo and Turner Road. Starting 8:00 AM MST on Friday November 6, 2026 until 2:00 PM MST on Friday December 11, 2026. Right turn lane closed. Expect minor delays. Watch for traffic control. Last update: October 27th, 2026 at 2:53pm PDT. Slow down. Watch for work crews.</li>
+    <li><b>Severity</b> - MINOR</li>
+    <li><b>Status</b> - ACTIVE</li>
+    <li><b>Created</b> - 2026-10-27T14:51:10-07:00</li>
+    <li><b>Updated</b> - 2026-10-27T14:53:55-07:00</li>
+</ul>
+]]>
+</description>
+<visibility>1</visibility>
+<styleUrl>#active</styleUrl>
+<TimeStamp>
+<when>2026-10-27T14:51:10-07:00</when>
+</TimeStamp>
+<LineString>
+<tessellate>1</tessellate>
+<extrude>0</extrude>
+<altitudeMode>clampToGround</altitudeMode>
+<coordinates>-124.03639,49.22305 -124.03699,49.22391
+</coordinates>
+</LineString>
+</Placemark><Placemark>
+<name>
+<![CDATA[
+CONSTRUCTION
+]]>
+</name>
+<description>
+<![CDATA[
+<ul>
+    <li><b>ID</b> - drivebc.ca/RIDE-101706</li>
+    <li><b>Headline</b> - CONSTRUCTION</li>
+    <li><b>Description</b> - Construction work at Quesnel-Hydraulic Road, 25km Southeast of Quesnel. Starting Wed Jul 22 until Thu Dec 31. Single lane alternating traffic. Watch for traffic control. Expect minor delays. Last update: September 15th, 2026 at 8:10pm PDT.</li>
+    <li><b>Severity</b> - MINOR</li>
+    <li><b>Status</b> - ACTIVE</li>
+    <li><b>Created</b> - 2026-08-26T09:48:25-07:00</li>
+    <li><b>Updated</b> - 2026-09-15T20:10:49-07:00</li>
+</ul>
+]]>
+</description>
+<visibility>1</visibility>
+<styleUrl>#active</styleUrl>
+<TimeStamp>
+<when>2026-08-26T09:48:25-07:00</when>
+</TimeStamp>
+<Point>
+<tessellate>1</tessellate>
+<extrude>0</extrude>
+<altitudeMode>clampToGround</altitudeMode>
+<coordinates>-122.25893057,52.85978896, 0
+</coordinates>
+</Point>
+</Placemark>  
+</Folder>
+</Document>
+</kml>

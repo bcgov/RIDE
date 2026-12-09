@@ -1,7 +1,6 @@
 from urllib.parse import urlencode
 
 from rest_framework.permissions import AllowAny
-from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -10,8 +9,10 @@ from apps.events.models import Event, TrafficImpact
 from . import documents
 from .constants import ERROR_NOT_FOUND, JURISDICTION_ID, path
 from .errors import Open511Error
-from .filters import EXCLUDED_EVENT_TYPES, filter_events, filter_road_name, parse_pagination
-from .renderers import Open511XMLRenderer
+from .filters import EXCLUDED_EVENT_TYPES, filter_events, page, parse_pagination
+from .negotiation import Open511ContentNegotiation
+from .kml import Open511KMLRenderer
+from .renderers import Open511JSONRenderer, Open511XMLRenderer
 from .serializers import Open511EventSerializer, event_path
 
 
@@ -44,19 +45,35 @@ class Open511View(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
-    renderer_classes = [JSONRenderer, Open511XMLRenderer]
+    renderer_classes = [Open511JSONRenderer, Open511XMLRenderer]
+    content_negotiation_class = Open511ContentNegotiation
     http_method_names = ['get', 'head', 'options']
 
     def handle_exception(self, exc):
+        # As in the original API, errors are never KML: they fall back to JSON
+        if getattr(getattr(self.request, 'accepted_renderer', None), 'format', None) == 'kml':
+            self.request.accepted_renderer = Open511JSONRenderer()
+            self.request.accepted_media_type = Open511JSONRenderer.media_type
+
         if isinstance(exc, Open511Error):
             return Response(exc.as_data(), status=exc.http_status)
 
         return super().handle_exception(exc)
 
+    def options(self, request, *args, **kwargs):
+        # CORS preflight; django-cors-headers leaves these paths to the view
+        # (CORS_URLS_REGEX) so any origin is allowed
+        return Response()
+
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
         response['Access-Control-Allow-Origin'] = '*'
         response['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
+        if request.method == 'OPTIONS':
+            requested_headers = request.META.get('HTTP_ACCESS_CONTROL_REQUEST_HEADERS')
+            if requested_headers:
+                response['Access-Control-Allow-Headers'] = requested_headers
+            response['Access-Control-Max-Age'] = '86400'
         return response
 
     def serializer_context(self):
@@ -86,7 +103,24 @@ class Areas(Open511View):
         return Response(documents.areas())
 
 
+class NotFound(Open511View):
+    ''' Any other path under the API, answered as an Open511 error with CORS headers '''
+
+    def perform_content_negotiation(self, request, force=False):
+        # Not found whatever format was asked for
+        return super().perform_content_negotiation(request, force=True)
+
+    def get(self, request, *args, **kwargs):
+        raise Open511Error(f"Resource not found: '{request.path}'", ERROR_NOT_FOUND, 404)
+
+
+EVENT_ORDER = ('status', 'created', 'id')
+EVENT_RENDERERS = [Open511JSONRenderer, Open511XMLRenderer, Open511KMLRenderer]
+
+
 class Events(Open511View):
+    renderer_classes = EVENT_RENDERERS
+
     def page_url(self, offset, limit):
         params = [(key, value) for key, value in self.request.query_params.items() if key not in ('offset', 'limit')]
         params += [('offset', offset), ('limit', limit)]
@@ -95,21 +129,18 @@ class Events(Open511View):
     def get(self, request):
         params = request.query_params
         offset, limit = parse_pagination(params)
-        queryset = filter_events(published_events(), params).order_by('created', 'id')
-
-        road_name = params.get('road_name')
-        if road_name:
-            events = filter_road_name(queryset, road_name)[offset:offset + limit + 1]
-        else:
-            # One extra row tells whether there is a next page
-            events = list(queryset[offset:offset + limit + 1])
+        # Active events first, then in the order they were recorded, the same for
+        # every page so following next_url lists each event once
+        queryset = filter_events(published_events(), params).order_by(*EVENT_ORDER)
+        events = page(queryset, params, offset, limit)
 
         has_next = len(events) > limit
         events = events[:limit]
 
-        pagination = {'offset': str(offset)}
+        pagination = {}
         if offset > 0:
             pagination['previous_url'] = self.page_url(max(offset - limit, 0), limit)
+        pagination['offset'] = str(offset)
         if has_next:
             pagination['next_url'] = self.page_url(offset + limit, limit)
 
@@ -122,6 +153,8 @@ class Events(Open511View):
 
 
 class EventDetail(Open511View):
+    renderer_classes = EVENT_RENDERERS
+
     def get(self, request, jurisdiction, id):
         event = None
         if jurisdiction == JURISDICTION_ID:

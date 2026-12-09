@@ -22,6 +22,15 @@ from apps.events.open511 import (
 from .constants import AREAS_BY_NAME, JURISDICTION_ID, area_id, geonames_url, path
 
 
+def plain_numbers(value):
+    ''' Coordinates with whole numbers as integers, as the original wrote them (55, not 55.0) '''
+    if isinstance(value, (list, tuple)):
+        return [plain_numbers(v) for v in value]
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 def format_timestamp(value):
     ''' 2026-07-14T14:44:12-07:00, in the jurisdiction's timezone '''
     return value.astimezone(DEFAULT_ZONEINFO).isoformat(timespec='seconds')
@@ -63,7 +72,7 @@ class Open511EventSerializer(serializers.Serializer):
         geometry = get_primary_geometry(event)
         return {
             'type': geometry.geom_type if geometry else 'Point',
-            'coordinates': get_coordinates(event, geometry),
+            'coordinates': plain_numbers(get_coordinates(event, geometry)),
         }
 
     def get_roads(self, event):
