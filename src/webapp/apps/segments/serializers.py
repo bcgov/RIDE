@@ -199,40 +199,45 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError('Each point needs a unique id')
             ids.add(point_id)
 
-            point_name = point.get('name')
-            if not isinstance(point_name, str) or not point_name.strip():
-                raise serializers.ValidationError(POINT_NAME_MESSAGE)
-            if len(point_name) > POINT_NAME_MAX_LENGTH:
-                raise serializers.ValidationError(
-                    f'Each point name must be {POINT_NAME_MAX_LENGTH} characters or fewer'
-                )
-
-            description = point.get('description')
-            if description is not None and not isinstance(description, str):
-                raise serializers.ValidationError('Each point description must be text')
-            if description and len(description) > POINT_DESCRIPTION_MAX_LENGTH:
-                raise serializers.ValidationError(
-                    f'Each point description must be {POINT_DESCRIPTION_MAX_LENGTH} characters or fewer'
-                )
-
-            location = point.get('location')
-            if not isinstance(location, dict):
-                raise serializers.ValidationError('Each point needs a location')
-
-            coords = location.get('coords')
-            if not isinstance(coords, (list, tuple)) or len(coords) != 2 or not all(
-                isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) for c in coords
-            ) or not (-180 <= coords[0] <= 180 and -90 <= coords[1] <= 90):
-                raise serializers.ValidationError('Each point needs a location')
-
-            name = location.get('name')
-            if not name or name in ('error', 'pending'):
-                raise serializers.ValidationError(NO_ROAD_MESSAGE)
-
-            # candidate reference locations are only used while editing
-            location.pop('candidates', None)
+            self.validate_point_text(point)
+            self.validate_point_location(point)
 
         return points
+
+    def validate_point_text(self, point):
+        point_name = point.get('name')
+        if not isinstance(point_name, str) or not point_name.strip():
+            raise serializers.ValidationError(POINT_NAME_MESSAGE)
+        if len(point_name) > POINT_NAME_MAX_LENGTH:
+            raise serializers.ValidationError(
+                f'Each point name must be {POINT_NAME_MAX_LENGTH} characters or fewer'
+            )
+
+        description = point.get('description')
+        if description is not None and not isinstance(description, str):
+            raise serializers.ValidationError('Each point description must be text')
+        if description and len(description) > POINT_DESCRIPTION_MAX_LENGTH:
+            raise serializers.ValidationError(
+                f'Each point description must be {POINT_DESCRIPTION_MAX_LENGTH} characters or fewer'
+            )
+
+    def validate_point_location(self, point):
+        location = point.get('location')
+        if not isinstance(location, dict):
+            raise serializers.ValidationError('Each point needs a location')
+
+        coords = location.get('coords')
+        if not isinstance(coords, (list, tuple)) or len(coords) != 2 or not all(
+            isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) for c in coords
+        ) or not (-180 <= coords[0] <= 180 and -90 <= coords[1] <= 90):
+            raise serializers.ValidationError('Each point needs a location')
+
+        name = location.get('name')
+        if not name or name in ('error', 'pending'):
+            raise serializers.ValidationError(NO_ROAD_MESSAGE)
+
+        # candidate reference locations are only used while editing
+        location.pop('candidates', None)
 
     def validate_geometry(self, value):
         if value.geom_type != 'LineString' or value.empty or len(value.coords) < 2:
