@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timezone
 from functools import cached_property
 
+from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
 
 from rest_framework import fields, serializers
@@ -22,6 +23,7 @@ from apps.segments.models import AvalancheArea, Segment, ChainUp
 from apps.segments.serializers import SegmentSerializer, ChainUpSerializer
 from apps.shared.helpers import transform_road_abbreviations
 from apps.shared.serializers import HistorySerializer, KeyMoveSerializer, UserSerializer, VersionSerializer
+from apps.users.helpers import get_social_username
 
 log = logging.getLogger('debug')
 
@@ -794,3 +796,97 @@ class RcSerializer(EventSerializer):
             'timing.schedules': 'schedules',
             'external.url': 'link',
         }
+
+
+class SocialUserSerializer(ModelSerializer):
+    ''' A user by their IDIR or BCeID username, or their RIDE one without a social account '''
+
+    username = serializers.SerializerMethodField()
+
+    class Meta:
+        model = get_user_model()
+        fields = ['id', 'first_name', 'last_name', 'username']
+
+    def get_username(self, obj):
+        return get_social_username(obj) or obj.username
+
+
+class AvalancheEventSerializer(EventSerializer):
+    '''
+    DBC22-7472: a row of the Avalanche page, the full event with its avalanche
+    area and points, its highway, who reported it first and who last updated
+    it, and whether a change or a clear awaits approval
+    '''
+
+    avalanche = serializers.SerializerMethodField()
+    highway = serializers.SerializerMethodField()
+    first_reported = serializers.SerializerMethodField()
+    last_updated_by = serializers.SerializerMethodField()
+    awaiting_approval = serializers.SerializerMethodField()
+    clearing_requested = serializers.SerializerMethodField()
+
+    # build the lookups once for the whole list, as RcSerializer does
+    @cached_property
+    def _lookups(self):
+        instances = self.parent.instance if self.parent is not None else [self.instance]
+        ids = {event.id for event in instances}
+        area_ids = {event.avalanche_area for event in instances if event.avalanche_area}
+
+        areas = AvalancheArea.current.filter(id__in=area_ids).defer('geometry') if area_ids else []
+        first_versions = Event.objects.filter(id__in=ids, version=0)\
+            .select_related('user').prefetch_related('user__socialaccount_set')\
+            .only('id', 'created', 'user')
+        return {
+            'areas': {area.id: area for area in areas},
+            'first_versions': {event.id: event for event in first_versions},
+        }
+
+    def get_avalanche(self, obj):
+        if not obj.avalanche_area:
+            return None
+
+        area = self._lookups['areas'].get(obj.avalanche_area)
+        return {
+            'area': {
+                'id': obj.avalanche_area,
+                'name': area.name if area else '',
+                'route': area.route_id if area else None,
+                'highway': self.get_highway(obj),
+                'service_area': area.area_id if area else obj.service_area_id,
+            },
+            'start': self.point_summary(area, obj.avalanche_start, obj.start),
+            'end': self.point_summary(area, obj.avalanche_end, obj.end),
+        }
+
+    def point_summary(self, area, point_id, location):
+        ''' An area point, or the one saved on the event if the area or point is gone '''
+
+        point = (area_point(area, point_id) if area else None) or (location or {}).get('point') or {}
+        return {
+            'id': point_id,
+            'name': point.get('name') or '',
+            'description': point.get('description') or '',
+        }
+
+    def get_highway(self, obj):
+        area = self._lookups['areas'].get(obj.avalanche_area) if obj.avalanche_area else None
+        if area is not None:
+            return area.road_name
+
+        return ((obj.start or {}).get('name') or '').replace('Hwy ', 'Highway ')
+
+    def get_first_reported(self, obj):
+        first_version = self._lookups['first_versions'].get(obj.id, obj)
+        return {
+            'user': SocialUserSerializer(first_version.user).data,
+            'date': first_version.created,
+        }
+
+    def get_last_updated_by(self, obj):
+        return SocialUserSerializer(obj.user).data
+
+    def get_awaiting_approval(self, obj):
+        return not obj.approved and obj.status == 'Active'
+
+    def get_clearing_requested(self, obj):
+        return not obj.approved and obj.status == 'Inactive'

@@ -17,7 +17,7 @@ from rest_framework.response import Response
 
 from apps.events.models import Event, Condition
 from apps.events.open511 import build_event_description
-from apps.events.permissions import EventServiceAreaPermission
+from apps.events.permissions import EventServiceAreaPermission, get_user_service_areas
 from apps.events.serializers import EventSerializer, EventHistorySerializer, EventDiffSerializer, ConditionSerializer
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
@@ -27,7 +27,7 @@ from .enums import EventType
 from .helpers import get_default_next_update, get_chainup_next_update
 from .models import Note, TrafficImpact
 from .serializers import NoteSerializer, PendingSerializer, RcSerializer, ChainUpEventSerializer
-from .serializers import TrafficImpactSerializer
+from .serializers import AvalancheEventSerializer, TrafficImpactSerializer
 
 
 @dataclass
@@ -433,6 +433,40 @@ class ChainUps(Events):
             return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': reconfirmed_events}, status=status.HTTP_202_ACCEPTED)
+
+
+class AvalancheEvents(viewsets.ReadOnlyModelViewSet):
+    '''
+    DBC22-7472: active avalanche events for the Avalanche page, linked to an
+    avalanche area or not, in the user's service areas.  Approvers only, so
+    not a subclass of Events, which lets anyone read.
+    '''
+
+    serializer_class = AvalancheEventSerializer
+    permission_classes = [IsApprover]
+    lookup_field = 'id'
+
+    def get_queryset(self):
+        # the latest version, while it or the latest approved one is active
+        active = Event.objects.filter(Q(latest=True) | Q(latest_approved=True), status='Active', deleted=False)\
+                              .filter(Q(category='Avalanche') | Q(avalanche_area__isnull=False))
+        queryset = Event.last.filter(id__in=active.values('id')).select_related(
+            'user',
+            'segment',
+            'chainup',
+        ).prefetch_related(
+            'user__socialaccount_set',
+        ).defer(
+            'segment__geometry',
+            'chainup__geometry',
+        )
+
+        user = self.request.user
+        if not user.is_superuser:
+            areas = get_user_service_areas(user)
+            queryset = queryset.filter(Q(service_area__in=areas) | Q(service_area__parent__in=areas))
+
+        return queryset
 
 
 class Pending(viewsets.ModelViewSet):
