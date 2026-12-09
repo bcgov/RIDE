@@ -13,6 +13,7 @@ from allauth.urls import build_provider_urlpatterns
 
 from apps.events import urls as event_urls
 from apps.lki import urls as lki_urls
+from apps.open511 import urls as open511_urls
 from apps.users import urls as user_urls
 from apps.organizations import urls as organization_urls
 from apps.segments import urls as segment_urls
@@ -30,6 +31,7 @@ urlpatterns = [
     path('api/', include((user_urls, 'users'), namespace='users')),
     path('api/', include((organization_urls, 'organizations'), namespace='organizations')),
     path('api/', include((segment_urls, 'segments'), namespace='segments')),
+    path('api/open511/', include((open511_urls, 'open511'), namespace='open511')),
 
     # Auth
     path('session', session.as_view()),
