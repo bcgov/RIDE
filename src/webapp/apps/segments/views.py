@@ -241,6 +241,7 @@ class AvalancheAreaAPIView(ModelViewSet):
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         # one avalanche write at a time, as update, so a save can't bring a deleted area back
+        # and an event can't be linked to the area meanwhile
         AvalancheArea.lock_ids()
         instance = self.get_object()
 
