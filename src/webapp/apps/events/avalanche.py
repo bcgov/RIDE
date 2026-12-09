@@ -25,6 +25,12 @@ NO_AREA_MESSAGE = 'This avalanche area no longer exists'
 NO_POINT_MESSAGE = 'Select a point in this avalanche area'
 NO_START_MESSAGE = 'Select a start point'
 NO_END_MESSAGE = 'Select an end point'
+TYPE_MESSAGE = 'Only incidents and planned events can be in an avalanche area'
+INACTIVE_MESSAGE = 'Only active events can be linked to an avalanche area or moved to other points'
+AREA_CHANGED_MESSAGE = 'This avalanche area changed while saving. Try again.'
+
+# the event types an avalanche area's events can be
+AREA_EVENT_TYPES = ['Incident', 'Planned event']
 
 # the event form's location fields (LOCATION_BLANK) that a saved event keeps
 LOCATION_DEFAULTS = {
@@ -188,11 +194,12 @@ def route_tlids(start, end):
     return tlids if tlids is not None else end_tlids(start, end)
 
 
-def build_avalanche_location(area, start_id, end_id, client_start=None):
+def build_avalanche_location(area, start_id, end_id, client_start=None, find_tlids=True):
     '''
     The start, end, geometry and tlids of an event between two points of an
     area, in either order.  The start keeps the alias chosen in the form when
-    it is one of the area's.  Raises a ValidationError keyed by the event's
+    it is one of the area's.  Without find_tlids, as for a preview, the route
+    planner isn't called.  Raises a ValidationError keyed by the event's
     avalanche field.
     '''
 
@@ -236,12 +243,14 @@ def build_avalanche_location(area, start_id, end_id, client_start=None):
     line.transform(srid)
     geometry = GeometryCollection(first, last, line, srid=srid)
 
-    return {
+    location = {
         'start': start,
         'end': end,
         'geometry': json.loads(geometry.json),
-        'tlids': route_tlids(start, end),
     }
+    if find_tlids:
+        location['tlids'] = route_tlids(start, end)
+    return location
 
 
 def overlapping_event(area, start_id, end_id, exclude_id=None):

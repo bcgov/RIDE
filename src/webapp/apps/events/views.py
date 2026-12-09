@@ -88,11 +88,22 @@ class Events(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         return super().create(request, *args, **kwargs)
 
+    # atomic, as create, so an avalanche event's overlap check holds until it's saved
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
     @action(detail=False, methods=['post'], url_path='description')
     def preview_description(self, request):
         # Builds preview description / IVR from an unsaved form payload
         data = copy.deepcopy(request.data) if isinstance(request.data, dict) else json.loads(json.dumps(request.data))
-        EventSerializer(data=data, partial=True, context={'request': request})  # mutates data via move_keys
+        serializer = EventSerializer(data=data, partial=True, context={'request': request})  # mutates data via move_keys
+
+        # an avalanche area's event is described at its points, as it will be saved
+        try:
+            serializer.apply_avalanche_location(data, preview=True)
+        except ValidationError:
+            pass
 
         def parse_dt(value):
             try:
