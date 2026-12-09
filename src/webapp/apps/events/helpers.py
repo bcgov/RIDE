@@ -34,6 +34,16 @@ def get_chainup_next_update():
     return now + datetime.timedelta(days=1)
 
 
+def get_reconfirm_next_update(severity):
+    # DBC22-7472: as the event form's getLater: an hour for Major, three for Minor
+    now = datetime.datetime.now(tz=ZoneInfo("America/Vancouver"))
+    if severity and severity.startswith('Major'):
+        return now + datetime.timedelta(hours=1)
+    if severity and severity.startswith('Minor'):
+        return now + datetime.timedelta(hours=3)
+    return None
+
+
 def get_route_projection(event):
     from apps.events.models import RouteGeometry
 

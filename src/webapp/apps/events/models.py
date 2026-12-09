@@ -13,8 +13,7 @@ from django.db.models import ForeignKey, Q
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
-import requests
-
+from apps.events.avalanche import route_tlids
 from apps.events.enums import EventType
 from apps.events.helpers import get_route_projection
 from apps.events.open511 import build_event_description, sync_open511_data
@@ -368,34 +367,7 @@ class Event(VersionedModel):
     def _update_tlids(self):
         # if the model has no TLIDs, populate the tlids field with the start
         # TLID, and if there's an end location, the end TLID and the route TLIDs
-        tlids = set()
-        tlids.add(self.start['DIGITAL_ROAD_ATLAS_LINE_ID'])
-
-        if self.end is not None:
-            tlids.add(self.end['DIGITAL_ROAD_ATLAS_LINE_ID'])
-            points = self.start['coords'] + self.end['coords']
-
-            payload = {
-                'points': ','.join(str(point) for point in points),
-                'criteria': 'fastest',
-                'distanceUnit': 'km',
-                'gdf': 'resource:2.0,',
-                'enable': 'tl',
-            }
-            try:
-                response = requests.get(
-                    settings.ROUTE_PLANNER_API_URL + 'route.json',
-                    params=payload,
-                    headers={'apiKey': settings.ROUTE_PLANNER_API_KEY })
-                if response.ok:
-                    tlids |= set(response.json()['tlids'])
-                else:
-                    response.raise_for_status()
-            except Exception as e:
-                logger.error(f'Failed to get route for {self}')
-                logger.error(e)
-
-        self.tlids = list(tlids)
+        self.tlids = route_tlids(self.start, self.end)
         self.save(force_update=True)
 
 
