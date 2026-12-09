@@ -154,11 +154,13 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
     district = serializers.SerializerMethodField()
     has_active_events = serializers.SerializerMethodField()
     user = serializers.SerializerMethodField()
+    # DBC22-7472: the highway an avalanche event's Location card picks first
+    road_name = serializers.ReadOnlyField()
 
     class Meta:
         model = AvalancheArea
         fields = [
-            'id', 'version', 'name', 'route', 'area', 'district', 'points',
+            'id', 'version', 'name', 'route', 'road_name', 'area', 'district', 'points',
             'geometry', 'has_active_events', 'user', 'created', 'last_updated',
         ]
         read_only_fields = ['id', 'version', 'route', 'area', 'created', 'last_updated']
