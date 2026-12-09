@@ -1,8 +1,13 @@
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
 from allauth.socialaccount.models import SocialAccount
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from rest_framework.exceptions import ValidationError
 
-from apps.events.tests.test_avalanche_events import AvalancheEventTestCase
+from apps.events.models import Event
+from apps.events.tests.test_avalanche_events import PLANNED, AvalancheEventTestCase
 
 LIST_URL = '/api/avalanche-events'
 
@@ -149,3 +154,120 @@ class TestList(AvalancheEventsAPITestCase):
         self.client.force_login(self.approver)
         with self.assertNumQueries(count):
             assert len(self.client.get(LIST_URL).json()) == 3
+
+
+class TestReconfirm(AvalancheEventsAPITestCase):
+    def reconfirm(self, event_id, user=None):
+        self.client.force_login(user or self.approver)
+        return self.client.post(f'{LIST_URL}/{event_id}/reconfirm')
+
+    def timing(self, next_update=None, end_time=None, start_time=None):
+        return {'nextUpdate': next_update, 'startTime': start_time, 'endTime': end_time, 'schedules': []}
+
+    def assert_moved(self, severity, hours):
+        event = self.create(user=self.user, severity='Minor', timing=self.timing(next_update='2025-01-01T00:00:00Z'))
+        if severity == 'Major':
+            assert self.patch(event['id'], {'details': {'severity': 'Major'}}).status_code == 200
+
+        before = datetime.now(timezone.utc)
+        response = self.reconfirm(event['id'])
+        assert response.status_code == 200, response.content
+
+        row = response.json()
+        next_update = datetime.fromisoformat(row['timing']['nextUpdate'])
+        assert before + timedelta(hours=hours) <= next_update <= datetime.now(timezone.utc) + timedelta(hours=hours)
+        assert row['last_updated_by']['id'] == self.approver.id
+        assert row['first_reported']['user']['id'] == self.user.id
+
+        saved = self.latest(event['id'])
+        assert saved.user == self.approver
+        assert saved.meta['source'] == 'reconfirm_avalanche'
+        assert saved.approved
+
+    def test_major_incident_an_hour(self):
+        self.assert_moved('Major', 1)
+
+    def test_minor_incident_three_hours(self):
+        self.assert_moved('Minor', 3)
+
+    def test_planned_event_keeps_its_times(self):
+        event = self.create(event_type=PLANNED, timing=self.timing(
+            start_time='2025-01-01T00:00:00Z', end_time='2099-01-01T00:00:00Z',
+        ))
+        response = self.reconfirm(event['id'])
+        assert response.status_code == 200, response.content
+
+        saved = self.latest(event['id'])
+        assert saved.version == 1
+        assert saved.next_update is None
+        assert saved.start_time == datetime(2025, 1, 1, tzinfo=timezone.utc)
+        assert saved.end_time == datetime(2099, 1, 1, tzinfo=timezone.utc)
+        assert saved.user == self.approver
+        assert saved.meta['source'] == 'reconfirm_avalanche'
+
+    def test_end_time_only_incident_keeps_its_times(self):
+        event = self.create(timing=self.timing(end_time='2099-01-01T00:00:00Z'))
+        assert self.reconfirm(event['id']).status_code == 200
+
+        saved = self.latest(event['id'])
+        assert saved.version == 1
+        assert saved.next_update is None
+        assert saved.end_time == datetime(2099, 1, 1, tzinfo=timezone.utc)
+
+    def test_each_reconfirm_a_new_version(self):
+        event = self.create()
+        assert self.reconfirm(event['id']).status_code == 200
+        assert self.reconfirm(event['id']).status_code == 200
+
+        assert self.latest(event['id']).version == 2
+
+    def test_pending_change_refused(self):
+        event = self.create()
+        assert self.patch(event['id'], {'details': {'severity': 'Major'}}, user=self.user).status_code == 200
+
+        response = self.reconfirm(event['id'])
+        assert response.status_code == 400
+        assert response.json() == {'detail': 'Approve or reject the change awaiting approval first'}
+        assert self.latest(event['id']).version == 1
+
+    def test_clear_request_refused(self):
+        event = self.create(severity='Major')
+        assert self.patch(event['id'], {'status': 'Inactive'}, user=self.user).status_code == 200
+
+        response = self.reconfirm(event['id'])
+        assert response.status_code == 400
+        assert response.json() == {'detail': 'Only active events can be reconfirmed'}
+        assert self.latest(event['id']).version == 1
+
+    def test_cleared_event_not_found(self):
+        event = self.create()
+        assert self.patch(event['id'], {'status': 'Inactive'}).status_code == 200
+
+        assert self.reconfirm(event['id']).status_code == 404
+
+    def test_outside_service_area_not_found(self):
+        event = self.create()
+
+        assert self.reconfirm(event['id'], user=self.outsider).status_code == 404
+        assert self.latest(event['id']).version == 0
+
+    def test_non_approver_forbidden(self):
+        event = self.create()
+
+        assert self.reconfirm(event['id'], user=self.user).status_code == 403
+        assert self.latest(event['id']).version == 0
+
+    def test_sync_failure_saves_nothing(self):
+        event = self.create(user=self.superuser)
+
+        with patch('apps.events.models._is_sync_disabled', return_value=False), \
+                patch('apps.events.models.sync_open511_data',
+                      side_effect=ValidationError({'open511': ['Road not found']})) as sync:
+            response = self.reconfirm(event['id'])
+
+        sync.assert_called_once()
+        assert response.status_code == 400
+        assert response.json() == {'open511': ['Road not found']}
+        assert Event.objects.filter(id=event['id']).count() == 1
+        assert self.latest(event['id']).user == self.superuser
+        assert self.latest(event['id']).meta.get('source') != 'reconfirm_avalanche'
