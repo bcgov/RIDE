@@ -14,6 +14,31 @@ const SKIP_WORDS = [
 
 export const TZ_SWITCH = new Date(2026, 10, 1);
 
+// Day, Month Day, Year in Pacific time, as formatTime, e.g. "Tue, Jan 6, 2026"
+export function formatDate(date) {
+  return new Date(date).toLocaleDateString('en-CA', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'America/Vancouver',
+  });
+}
+
+// Hour:Minute am/pm in Pacific time, e.g. "4:28 p.m. PDT"; PCT from TZ_SWITCH
+export function formatTime(date) {
+  const dateObj = new Date(date);
+  const abbrev = dateObj >= TZ_SWITCH ? 'PCT': 'PDT';
+
+  return dateObj.toLocaleTimeString('en-CA', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'America/Vancouver',
+    timeZoneName: 'short'
+  }).replace(/[CMP][DS]T/, abbrev);
+}
+
 function titleCaseWord(word) {
   word = word.toLowerCase();
   if (SKIP_WORDS.includes(word)) { return word; }

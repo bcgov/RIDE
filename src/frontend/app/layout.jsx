@@ -139,6 +139,10 @@ export default function Layout() {
             { showChainUpsLink &&
               <NavLink to="/chainups/" data-label="Chain-ups">Chain-ups</NavLink>
             }
+
+            { showChainUpsLink &&
+              <NavLink to="/avalanche/" data-label="Avalanche">Avalanche</NavLink>
+            }
           </nav>
         }
 
