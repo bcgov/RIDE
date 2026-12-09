@@ -1,33 +1,24 @@
-import { useEffect, useState } from 'react';
+// React
+import { useEffect, useId, useRef, useState } from 'react';
 
+// External imports
 import { format } from 'date-fns';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faChevronDown, faCircleExclamation, faPlus } from '@fortawesome/pro-regular-svg-icons';
 
-import Tooltip from '../Tooltip';
+// Internal imports
 import { DraggableRows } from '../shared';
+import DateTimeField from './fields/DateTimeField';
+import DayToggles from './fields/DayToggles';
+import TimeField from './fields/TimeField';
+import {
+  DAYS, DAY_LONG, DAY_PRESETS, DAY_SHORT, MAX_SCHEDULES, newScheduleId,
+  scheduleDays, scheduleHours, scheduleProblems, unusedDays,
+} from './schedules';
+import FormCard from '../../components/shared/FormCard';
+import FormField from '../../components/shared/FormField';
+import RadioTiles from '../../components/shared/RadioTiles';
 
-import { getTz, tzAware, tzUnaware } from './shared';
-
-
-const days_of_the_week = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-const DAY_NAMES = {
-  mon: 'Monday',
-  tue: 'Tuesday',
-  wed: 'Wednesday',
-  thu: 'Thursday',
-  fri: 'Friday',
-  sat: 'Saturday',
-  sun: 'Sunday',
-};
-
-const SHORT_DAY_NAMES = {
-  mon: 'Mon',
-  tue: 'Tue',
-  wed: 'Wed',
-  thu: 'Thu',
-  fri: 'Fri',
-  sat: 'Sat',
-  sun: 'Sun',
-};
 
 function getDate(time) {
   if (!time) { return null; }
@@ -48,12 +39,12 @@ export function desc(schedule, short=false) {
   let curr = [];
   all.push(curr);
 
-  for (const day of days_of_the_week) {
+  for (const day of DAYS) {
     if (schedule[day]) {
       if (short) {
-        curr.push(SHORT_DAY_NAMES[day]);
+        curr.push(DAY_SHORT[day]);
       } else {
-        curr.push(DAY_NAMES[day]);
+        curr.push(DAY_LONG[day]);
       }
     } else {
       curr = [];
@@ -96,198 +87,359 @@ export function desc(schedule, short=false) {
   return (final.length > 40 && !short) ? desc(schedule, true) : final ;
 }
 
-function Schedule({ id, item, dispatch, index, errors }) {
-  const hasErrors = !!(errors || item.error);
-  const error = item?.error || errors?.item;
-  return <>
-    <div className="row">
-      <span className={`row-title ${hasErrors && 'errors'}`}><strong>{desc(item)}</strong></span>
-      <button
-        type='button'
-        onClick={(e) => {
-          dispatch({ 'type': 'remove schedule', id });
-        }}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M262.2 48C248.9 48 236.9 56.3 232.2 68.8L216 112L120 112C106.7 112 96 122.7 96 136C96 149.3 106.7 160 120 160L520 160C533.3 160 544 149.3 544 136C544 122.7 533.3 112 520 112L424 112L407.8 68.8C403.1 56.3 391.2 48 377.8 48L262.2 48zM128 208L128 512C128 547.3 156.7 576 192 576L448 576C483.3 576 512 547.3 512 512L512 208L464 208L464 512C464 520.8 456.8 528 448 528L192 528C183.2 528 176 520.8 176 512L176 208L128 208zM288 280C288 266.7 277.3 256 264 256C250.7 256 240 266.7 240 280L240 456C240 469.3 250.7 480 264 480C277.3 480 288 469.3 288 456L288 280zM400 280C400 266.7 389.3 256 376 256C362.7 256 352 266.7 352 280L352 456C352 469.3 362.7 480 376 480C389.3 480 400 469.3 400 456L400 280z"/></svg>
-      </button>
-    </div>
-    <div className="input">
-      <label className={error ? 'error' : undefined}>
-        Days affected
-        { error && <span className="error-message">{error}</span>}
+const HOURS = [
+  { value: 'all', label: '24 hours a day' },
+  { value: 'set', label: 'Set hours' },
+];
 
-      </label>
-      <div className="row">
-        { days_of_the_week.map((day) => (
-          <button
-            className={`day ${item[day] && 'checked'}`}
-            key={day}
-            onClick={(e) => { e.preventDefault();
-              dispatch({ type: 'toggle days', index: index, days: day, value: !item[day] });
-            }}
-          >{day[0].toUpperCase() + day.slice(1)}</button>
-        ))}
-      </div>
+// Start and End dates; an empty End reads "Ongoing" and makes the event ongoing
+function InEffect({ errors, event, dispatch }) {
+  /* Setup */
+  const { timing } = event;
+  const timeZone = event.location.start.timezone;
 
-      <div>
-        <button
-          className="shortcut"
-          onClick={(e) => {
-            e.preventDefault();
-            dispatch({ type: 'set days', index, days: ['mon', 'tue', 'wed', 'thu', 'fri'] });
-          }}
-        >Weekdays</button>
+  const startId = useId();
+  const endId = useId();
+  const ongoingId = useId();
 
-        <button
-          className="shortcut"
-          onClick={(e) => {
-            e.preventDefault();
-            dispatch({ type: 'set days', index, days: ['sat', 'sun'] });
-          }}
-        >Weekends</button>
-      </div>
-    </div>
+  /* Rendering */
+  // Main Component
+  return (
+    <FormCard title="In effect" className="event-in-effect-card" bodyClassName="event-in-effect-body">
+      <FormField label="Start date" htmlFor={startId} error={errors.startTime}>
+        {({ describedBy }) => (
+          <DateTimeField
+            id={startId}
+            label="Start date"
+            value={timing.startTime}
+            timeZone={timeZone}
+            describedBy={describedBy}
+            invalid={!!errors.startTime}
+            onChange={(value) => dispatch({ type: 'set', value: { startTime: value, section: 'timing' } })} />
+        )}
+      </FormField>
 
-    <div className="">
-      <input
-        type="checkbox"
-        defaultChecked={item.allDay}
-        onChange={(e) => dispatch({ type: 'set schedule', index, value: { allDay: e.target.checked } })}
-      />&nbsp;<label>24 hours a day</label>
-    </div>
+      <FormField label="End date" htmlFor={endId} error={errors.inEffect}>
+        {({ describedBy }) => <>
+          <DateTimeField
+            id={endId}
+            label="End date"
+            placeholder="Ongoing"
+            value={timing.endTime}
+            timeZone={timeZone}
+            describedBy={[ongoingId, describedBy].filter(Boolean).join(' ')}
+            invalid={!!errors.inEffect}
+            onChange={(value) => dispatch({
+              type: 'set',
+              value: { endTime: value, ongoing: !value, section: 'timing' },
+            })} />
 
-    { !item.allDay &&
-      <div className="row">
-        <div className="input">
-          <label className={errors?.startTime ? 'error' : undefined}>
-            Start Time
-            <span className="error-message">{errors?.startTime}</span>
-          </label>
-          <input
-            type="time"
-            defaultValue={item.startTime}
-            onBlur={(e) => dispatch({ type: 'set schedule', index, value: { startTime: e.target.value }})}
-          />
-        </div>
-
-        <div className="input">
-          <label className={errors?.endTime ? 'error' : undefined}>
-            End Time
-            <span className="error-message">{errors?.endTime}</span>
-          </label>
-          <input
-            type="time"
-            defaultValue={item.endTime}
-            onBlur={(e) => dispatch({ type: 'set schedule', index, value: { endTime: e.target.value }})}
-          />
-        </div>
-      </div>
-    }
-  </>;
+          {/* The "Ongoing" placeholder is hidden from screen readers, so say it here */}
+          <span id={ongoingId} hidden>Leave empty for an ongoing event</span>
+        </>}
+      </FormField>
+    </FormCard>
+  );
 }
 
-export default function Scheduled({ errors, event, dispatch }) {
+// The open schedule's editor: days, hours, then Remove schedule and Done
+// Props:
+//   bad: { startTime, endTime } text that couldn't be read
+//   firstDayRef, beginsRef: refs the card focuses
+//   onHours: called with 'all' or 'set'
+function ScheduleEditor(props) {
+  /* Setup */
+  // Props
+  const {
+    id, schedule, index, problem, bad, dispatch, setBadTime, firstDayRef, beginsRef,
+    onHours, onRemove, onDone,
+  } = props;
 
-  const timezone = event.location.start.timezone;
+  const beginsId = useId();
+  const endsId = useId();
+  const errorId = useId();
 
-  const [ start, setStart ] = useState(tzUnaware(event.timing.startTime, timezone));
-  const [ end, setEnd ] = useState(tzUnaware(event.timing.endTime, timezone));
+  const { startTime, endTime } = schedule;
+  const nextDay = !!(startTime && endTime && endTime < startTime);
 
-  const hasErrors = errors.inEffect || errors.startTime || errors.endTime;
+  /* Handlers */
+  const setTime = (field) => (value) => dispatch({ type: 'set schedule', index, value: { [field]: value } });
 
+  /* Rendering */
+  // Sub components
+  const timeField = (field, label, fieldId, ref) => (
+    <FormField label={label} htmlFor={fieldId}>
+      {({ describedBy }) => (
+        <TimeField
+          id={fieldId}
+          inputRef={ref}
+          value={schedule[field]}
+          badText={bad[field]}
+          invalid={bad[field] != null}
+          describedBy={bad[field] != null && problem.message ? errorId : describedBy}
+          onChange={setTime(field)}
+          onBadText={(text) => setBadTime(schedule.id, field, text)} />
+      )}
+    </FormField>
+  );
+
+  // Main Component
+  return (
+    <div
+      id={id}
+      className="event-schedule-editor"
+      role="group"
+      aria-label={`Schedule ${index + 1}`}
+      aria-describedby={problem.message ? errorId : undefined}>
+      <FormField
+        label="Days"
+        aside={
+          <span className="event-schedule-presets">
+            {Object.entries(DAY_PRESETS).map(([name, days]) => (
+              <button
+                key={name}
+                type="button"
+                className="event-text-link"
+                onClick={() => dispatch({ type: 'set days', index, days })}>
+                {name}
+              </button>
+            ))}
+          </span>
+        }>
+        {({ labelId }) => (
+          <DayToggles
+            value={schedule}
+            clash={problem.days}
+            labelledBy={labelId}
+            firstRef={firstDayRef}
+            onToggle={(day, on) => dispatch({ type: 'toggle days', index, days: day, value: on })} />
+        )}
+      </FormField>
+
+      <FormField label="Hours">
+        {({ labelId }) => (
+          <RadioTiles
+            aria-labelledby={labelId}
+            options={HOURS}
+            value={schedule.allDay ? 'all' : 'set'}
+            onChange={onHours} />
+        )}
+      </FormField>
+
+      { !schedule.allDay && <>
+        <div className="event-schedule-times">
+          {timeField('startTime', 'Begins', beginsId, beginsRef)}
+          {timeField('endTime', 'Ends', endsId)}
+        </div>
+
+        { nextDay &&
+          <p className="ride-field-message event-schedule-next-day">Ends the next day</p>
+        }
+      </>}
+
+      { problem.message &&
+        <p id={errorId} className="ride-field-message ride-field-error">
+          <FontAwesomeIcon icon={faCircleExclamation} aria-hidden="true" />
+          {problem.message}
+        </p>
+      }
+
+      <div className="event-schedule-actions">
+        <button type="button" className="event-text-link danger" onClick={onRemove}>Remove schedule</button>
+        <button type="button" className="event-text-link" onClick={onDone}>Done</button>
+      </div>
+    </div>
+  );
+}
+
+// Accordion of schedule lines, one open at a time; each line can be reordered by its grip
+// Props:
+//   badTimes: { [schedule id]: { startTime, endTime } } typed text that couldn't be read
+//   setBadTime: (schedule id, field, text) keeps or (text null) drops that text;
+//     with no field it drops both
+function Schedules({ errors, event, dispatch, badTimes, setBadTime }) {
+  /* Setup */
+  const { schedules } = event.timing;
+
+  const baseId = useId();
+
+  // Refs
+  // Summary buttons by schedule id, to return focus to
+  const summaryRef = useRef({});
+  const addRef = useRef();
+  const firstDayRef = useRef();
+  const beginsRef = useRef();
+  const focusNextRef = useRef(null);
+
+  // States
+  const [openId, setOpenId] = useState(null);
+
+  const problems = scheduleProblems(schedules, Object.keys(badTimes));
+  // After a blocked submit, mark lines still wrong so the form scrolls to them
+  const submitted = !!errors.schedules;
+
+  // Effects
+  // Focus moves once the line it goes to has rendered
   useEffect(() => {
-    setStart(tzUnaware(event.timing.startTime, timezone));
-    setEnd(tzUnaware(event.timing.endTime, timezone));
-  }, [event])
-
-  return <div>
-    <div className={`subtitle ${hasErrors && 'error'}`}>
-      <p>
-        <strong>In Effect</strong>
-        <span className="error-message">{errors.inEffect}</span>
-      </p>
-    </div>
-
-    <div className="">
-      <input
-        type="checkbox"
-        defaultChecked={event.timing.ongoing}
-        onChange={(e) => dispatch({ type: 'set', value: [{ section: 'timing', ongoing: e.target.checked }] })}
-      /> Ongoing
-    </div>
-
-    <div className="row">
-      <div className="input" style={{width: 'calc(50% - 0.25rem)'}}>
-        <label className={errors?.startTime ? 'error' : undefined}>
-          Start Date
-          <span className="error-message">{errors.startTime}</span>
-        </label>
-
-        <input
-          type="datetime-local"
-          className='with-timezone'
-          data-tz={getTz(event.timing.startTime, timezone)}
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-          onBlur={(e) => dispatch({
-            type: 'set',
-            value: [{
-              startTime: tzAware(e.target.value, timezone),
-              section: 'timing'
-            }]
-          })}
-        />
-      </div>
-
-      <div className="input" style={{ visibility: event.timing.ongoing ? 'hidden' : 'visible', width: 'calc(50% - 0.25rem)' }}>
-        <label className={errors?.endTime ? 'error' : undefined}>
-          End Date
-          <span className="error-message">{errors.endTime}</span>
-        </label>
-
-        <input
-          type="datetime-local"
-          className='with-timezone'
-          data-tz={getTz(event.timing.endTime, timezone)}
-          value={end}
-          onChange={(e) => setEnd(e.target.value)}
-          onBlur={(e) => dispatch({
-            type: 'set',
-            value: [{ endTime: tzAware(e.target.value, timezone), section: 'timing' }]
-          })}
-        />
-      </div>
-    </div>
-
-    <div className={`title ${errors['Schedules'] ? 'error' : ''}`}>
-      <p>
-        <strong>Schedules</strong>
-        <span className="error-message">{errors['Schedules']}</span>
-      </p>
-    </div>
-
-    <DraggableRows
-      label="Schedules"
-      rowName="schedule"
-      itemsSource={[]}
-      items={event.timing.schedules}
-      Child={Schedule}
-      childErrors={errors.schedules}
-      dispatch={dispatch}
-      section={'timing.schedules'}
-      noX={true}
-      noBlank={true}
-    />
-    { event.timing.schedules.length < 7 &&
-      <button
-        type="button"
-        onClick={() => {
-          dispatch({ type: 'add schedule', currentLength: event.timing.schedules.length });
-        }}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" style={{ cursor: 'pointer', verticalAlign: 'middle', marginBottom: '3px' }} viewBox="0 0 640 640" width="16" height="16" fill="currentColor"><path d="M352 128C352 110.3 337.7 96 320 96C302.3 96 288 110.3 288 128L288 288L128 288C110.3 288 96 302.3 96 320C96 337.7 110.3 352 128 352L288 352L288 512C288 529.7 302.3 544 320 544C337.7 544 352 529.7 352 512L352 352L512 352C529.7 352 544 337.7 544 320C544 302.3 529.7 288 512 288L352 288L352 128z"/></svg>
-        &nbsp;Add schedule
-      </button>
+    const target = focusNextRef.current;
+    focusNextRef.current = null;
+    if (target === 'day') {
+      firstDayRef.current?.focus();
+    } else if (target === 'begins') {
+      beginsRef.current?.focus();
+      beginsRef.current?.select();
+    } else if (target === 'add') {
+      addRef.current?.focus();
     }
-  </div>;
+  });
+
+  /* Handlers */
+  const close = (id) => {
+    setOpenId(null);
+    summaryRef.current[id]?.focus();
+  };
+
+  // A new line takes the days no other schedule uses
+  const add = () => {
+    const id = newScheduleId();
+    dispatch({ type: 'add schedule', id, days: unusedDays(schedules) });
+    setOpenId(id);
+    focusNextRef.current = 'day';
+  };
+
+  const remove = (id) => {
+    dispatch({ type: 'remove schedule', id });
+    setBadTime(id);
+    setOpenId(null);
+    focusNextRef.current = 'add';
+  };
+
+  // Set hours starts at 9:00 AM - 5:00 PM, with Begins selected to type over
+  const setHours = (schedule, index, hours) => {
+    if (hours === 'all') {
+      dispatch({ type: 'set schedule', index, value: { allDay: true } });
+      setBadTime(schedule.id);
+      return;
+    }
+
+    const value = { allDay: false };
+    if (!schedule.startTime) {
+      value.startTime = '09:00';
+      value.endTime = '17:00';
+    }
+    dispatch({ type: 'set schedule', index, value });
+    focusNextRef.current = 'begins';
+  };
+
+  /* Rendering */
+  // Sub components
+  const renderLine = ({ item: schedule, index, grip }) => {
+    const open = openId === schedule.id;
+    const problem = problems[index];
+    const editorId = `${baseId}-editor-${index}`;
+
+    return (
+      <div
+        className={`event-schedule-line ${open ? 'open' : ''}`}
+        data-invalid={submitted && problem.message ? '' : undefined}
+        onKeyDown={(e) => {
+          // Escape closes the open line, not the panel; a keyboard drag keeps its own
+          if (!open || e.key !== 'Escape' || e.target.closest('.event-row-grip')) { return; }
+          e.preventDefault();
+          e.stopPropagation();
+          close(schedule.id);
+        }}>
+        <div className="event-schedule-head">
+          {grip}
+
+          <button
+            ref={(el) => { summaryRef.current[schedule.id] = el; }}
+            type="button"
+            className="event-schedule-summary"
+            aria-expanded={open}
+            aria-controls={open ? editorId : undefined}
+            onClick={() => (open ? close(schedule.id) : setOpenId(schedule.id))}>
+            <span className="event-schedule-text">
+              <span className="event-schedule-days">{scheduleDays(schedule)}</span>
+
+              { problem.message && !open
+                ? <span className="event-schedule-hours bad">
+                    <FontAwesomeIcon icon={faCircleExclamation} aria-hidden="true" />
+                    {problem.message}
+                  </span>
+
+                : <span className="event-schedule-hours">{scheduleHours(schedule)}</span>
+              }
+            </span>
+
+            <FontAwesomeIcon icon={faChevronDown} className="event-schedule-chevron" aria-hidden="true" />
+          </button>
+        </div>
+
+        { open &&
+          <ScheduleEditor
+            id={editorId}
+            schedule={schedule}
+            index={index}
+            problem={problem}
+            bad={badTimes[schedule.id] || {}}
+            dispatch={dispatch}
+            setBadTime={setBadTime}
+            firstDayRef={firstDayRef}
+            beginsRef={beginsRef}
+            onHours={(hours) => setHours(schedule, index, hours)}
+            onRemove={() => remove(schedule.id)}
+            onDone={() => close(schedule.id)} />
+        }
+      </div>
+    );
+  };
+
+  let hint = '';
+  if (schedules.length >= MAX_SCHEDULES) {
+    hint = `Up to ${MAX_SCHEDULES} schedules`;
+  } else if (!schedules.length) {
+    hint = 'No schedule: in effect all day, every day.';
+  }
+
+  // Main Component
+  return (
+    <FormCard title="Schedule" className="event-schedule-card">
+      { schedules.length > 0 &&
+        <DraggableRows
+          label="Schedules"
+          rowName="schedule"
+          limit={MAX_SCHEDULES}
+          items={schedules}
+          dispatch={dispatch}
+          section="timing.schedules"
+          noX={true}
+          noBlank={true}
+          renderRow={renderLine}
+          className="event-schedule-lines" />
+      }
+
+      <div className="event-schedule-foot">
+        <button
+          ref={addRef}
+          type="button"
+          className="event-text-link"
+          disabled={schedules.length >= MAX_SCHEDULES}
+          onClick={add}>
+          <FontAwesomeIcon icon={faPlus} aria-hidden="true" />
+          Add schedule
+        </button>
+
+        { hint && <p className="event-schedule-hint">{hint}</p> }
+      </div>
+    </FormCard>
+  );
+}
+
+// In effect and Schedule cards for planned events
+export default function Scheduled(props) {
+  return <>
+    <InEffect {...props} />
+    <Schedules {...props} />
+  </>;
 }

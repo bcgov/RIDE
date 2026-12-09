@@ -17,19 +17,6 @@ function convertToTimezone(time, timezone) {
   );
 }
 
-// SonarQube exemption from javascript:S2245 (weak encryption) because random()
-// not used for security purposes (id is used for React keys)
-const id = () => Math.random().toString(36).substr(2, 9); // NOSONAR
-
-function addId(obj) {
-  obj.id = id();
-  return obj;
-}
-
-const numDaysOn = (schedule) => (
-  days_of_the_week.reduce((numOn, day) => numOn + (schedule[day] ? 1 : 0), 0)
-)
-
 export default function eventReducer(event, action) {
   switch (action.type) {
     case 'update event': {
@@ -211,13 +198,9 @@ export default function eventReducer(event, action) {
 
     case 'toggle days': {
       const schedule = structuredClone(event.timing.schedules[action.index]);
-      delete schedule.error;
       const days = Array.isArray(action.days) ? action.days : [action.days];
       for (const day of days) {
         schedule[day] = action.value;
-      }
-      if (numDaysOn(schedule) === 0) {
-        schedule.error = 'Must have at least one day selected';
       }
       event.timing.schedules[action.index] = schedule;
       return {...event};
@@ -225,7 +208,6 @@ export default function eventReducer(event, action) {
 
     case 'set days': {
       const schedule = event.timing.schedules[action.index];
-      delete schedule.error;
       for (const day of days_of_the_week) { schedule[day] = false; }
       const days = Array.isArray(action.days) ? action.days : [action.days];
       for (const day of days) { schedule[day] = true; }
@@ -243,11 +225,15 @@ export default function eventReducer(event, action) {
       return {...event};
     }
 
+    // action.id is the new schedule's id; action.days are the days it starts with
     case 'add schedule': {
-      if (event.timing.schedules.length === action.currentLength) {
-        event.timing.schedules.push(addId(structuredClone(SCHEDULE_BLANK)));
-      }
-      return {...event};
+      if (event.timing.schedules.some((schedule) => schedule.id === action.id)) { return event; }
+      const schedule = { ...structuredClone(SCHEDULE_BLANK), id: action.id };
+      for (const day of action.days || []) { schedule[day] = true; }
+      return {
+        ...event,
+        timing: { ...event.timing, schedules: [...event.timing.schedules, schedule] },
+      };
     }
 
     case 'set severity': {

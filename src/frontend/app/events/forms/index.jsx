@@ -14,6 +14,7 @@ import Conditions from './Conditions';
 import Details from './Details';
 import Delays from './Delays';
 import Scheduled from './Schedule';
+import { scheduleProblems } from './schedules';
 import EventTiming from './Timing';
 import Impacts from './Impacts';
 import InternalNotes from './Internal';
@@ -187,6 +188,7 @@ export class EventForm extends Component {
     return {
       savedKey,
       savedHighway: event.id ? (event.location?.start?.name || '') : '',
+      badTimes: {},
     };
   }
 
@@ -195,8 +197,30 @@ export class EventForm extends Component {
     this.state = {
       errors: {},
       clearing: false,
+      // Schedule times typed as text that can't be read, by schedule id and field;
+      // kept out of the event so they never reach the payload
+      badTimes: {},
     };
     this.formRef = createRef();
+  }
+
+  // Keeps (or with text null drops) a schedule time that can't be read; no field drops both
+  setBadTime = (id, field, text) => {
+    this.setState(({ badTimes }) => {
+      const times = { ...badTimes[id] };
+      if (!field) {
+        delete times.startTime;
+        delete times.endTime;
+      } else if (text == null) {
+        delete times[field];
+      } else {
+        times[field] = text;
+      }
+
+      const next = { ...badTimes, [id]: times };
+      if (!Object.keys(times).length) { delete next[id]; }
+      return { badTimes: next };
+    });
   }
 
   handleSubmit = (e, submitLabel, overrides={}) => {
@@ -321,11 +345,10 @@ export class EventForm extends Component {
       form.timing.schedules = [];
     } else if (form.type === 'Planned event') {
       form.timing.nextUpdate = null;
+      // An empty end date means ongoing
+      form.timing.ongoing = !form.timing.endTime;
       if (!form.timing.startTime) {
         err.startTime = 'Must set start date';
-      }
-      if (!form.timing.ongoing && !form.timing.endTime) {
-        err.endTime = 'Must set end date';
       }
       if (form.timing.startTime && form.timing.endTime) {
         const start = new Date(form.timing.startTime);
@@ -344,22 +367,9 @@ export class EventForm extends Component {
         form.timing.endTime = null;
       }
 
-      const scheduleErrors = form.timing.schedules.map((schedule) => {
-        const errors = {};
-        if (days_of_the_week.filter((day) => schedule[day]).length === 0) {
-          errors.item = "Must have at least one day selected";
-        }
-        if (!schedule.allDay) {
-          if (!schedule.startTime) {
-            errors.startTime = 'Must set start time';
-          }
-          if (!schedule.endTime) {
-            errors.endTime = 'Must set end time';
-          }
-        }
-        return Object.keys(errors).length ? errors : null;
-      }).filter(Boolean);
-      if (scheduleErrors.length > 0) { err.schedules = scheduleErrors; }
+      // Problems by index, as the Schedule card shows them
+      const problems = scheduleProblems(form.timing.schedules, Object.keys(this.state.badTimes));
+      if (problems.some((problem) => problem.message)) { err.schedules = problems; }
     } else if (form.type === 'Road Condition' || form.type === 'ROAD_CONDITION') {
       form.type = 'ROAD_CONDITION';
       if (form.timing.nextUpdate) {
@@ -504,7 +514,7 @@ export class EventForm extends Component {
 
   render() {
     const { event, eventDispatch, cancel, goToFunc, serviceAreaBoundaries } = this.props;
-    const { errors, clearing, savedHighway } = this.state;
+    const { errors, clearing, savedHighway, badTimes } = this.state;
 
     const { authContext } = this.context;
 
@@ -688,9 +698,13 @@ export class EventForm extends Component {
                     }
 
                     { event?.type === 'Planned event' &&
-                      <div className="section scheduled">
-                        <Scheduled errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
+                      <Scheduled
+                        errors={errors}
+                        event={event}
+                        dispatch={eventDispatch}
+                        badTimes={badTimes}
+                        setBadTime={this.setBadTime}
+                      />
                     }
 
                     { TIMING_FORMS.includes(event.type) &&
