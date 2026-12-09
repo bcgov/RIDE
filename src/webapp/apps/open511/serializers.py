@@ -1,0 +1,116 @@
+import datetime
+
+from rest_framework import serializers
+
+from apps.events.open511 import (
+    DEFAULT_ZONEINFO,
+    build_event_description,
+    get_area_name,
+    get_coordinates,
+    get_event_subtypes,
+    get_event_type,
+    get_primary_geometry,
+    get_road_delay,
+    get_road_from,
+    get_road_name,
+    get_road_state,
+    get_severity,
+    normalize_direction,
+    normalize_status,
+)
+
+from .constants import AREAS_BY_NAME, JURISDICTION_ID, area_id, geonames_url, path
+
+
+def format_timestamp(value):
+    ''' 2026-07-14T14:44:12-07:00, in the jurisdiction's timezone '''
+    return value.astimezone(DEFAULT_ZONEINFO).isoformat(timespec='seconds')
+
+
+def format_interval_time(value):
+    ''' 2026-07-14T21:44, in UTC to the minute '''
+    return value.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M')
+
+
+def event_id(event):
+    return f'{JURISDICTION_ID}/{event.id}'
+
+
+def event_path(event):
+    return path(f'events/{event_id(event)}')
+
+
+class Open511EventSerializer(serializers.Serializer):
+    '''
+    Read only serializer for an approved RIDE event in the Open511 format.
+
+    Context:
+      request: used to build the absolute `url` and `jurisdiction_url`
+      closed_impact_ids: ids of every TrafficImpact that closes the road, so
+        road state needs no query per event
+    '''
+
+    def absolute_url(self, relative_path):
+        request = self.context.get('request')
+        return request.build_absolute_uri(relative_path) if request else relative_path
+
+    def get_schedule(self, event):
+        start = format_interval_time(event.start_time or event.created)
+        end = format_interval_time(event.end_time) if event.end_time else ''
+        return {'intervals': [f'{start}/{end}']}
+
+    def get_geography(self, event):
+        geometry = get_primary_geometry(event)
+        return {
+            'type': geometry.geom_type if geometry else 'Point',
+            'coordinates': get_coordinates(event, geometry),
+        }
+
+    def get_roads(self, event):
+        road = {
+            'name': get_road_name(event),
+            'from': get_road_from(event),
+            'direction': normalize_direction(event.direction),
+            'state': get_road_state(event, self.context.get('closed_impact_ids')),
+        }
+
+        delay = get_road_delay(event)
+        if delay:
+            road['+delay'] = delay
+
+        return [road]
+
+    def get_areas(self, event):
+        name = get_area_name(event)
+        if name in AREAS_BY_NAME:
+            number, geonames_id = AREAS_BY_NAME[name]
+            return [{'url': geonames_url(geonames_id), 'name': name, 'id': area_id(number)}]
+
+        # The original API always listed one area, with blank values when the
+        # event had none
+        return [{'url': '', 'name': name or '', 'id': area_id('')}]
+
+    def to_representation(self, event):
+        ivr_message = event.ivr or build_event_description(event, ivr=True)
+        event_type = get_event_type(event.event_type)
+
+        return {
+            'jurisdiction_url': self.absolute_url(path('jurisdiction')),
+            'url': self.absolute_url(event_path(event)),
+            'id': event_id(event),
+            'headline': event_type,
+            'status': normalize_status(event.status).value,
+            'created': format_timestamp(event.created),
+            'updated': format_timestamp(event.last_updated),
+            'description': ivr_message,
+            '+ivr_message': ivr_message,
+            '+linear_reference_km': 0,
+            'schedule': self.get_schedule(event),
+            'event_type': event_type,
+            # Open511 kept only the first subtype RIDE sent
+            'event_subtypes': get_event_subtypes(event)[:1],
+            'severity': get_severity(event.severity),
+            'geography': self.get_geography(event),
+            'roads': self.get_roads(event),
+            'areas': self.get_areas(event),
+        }
