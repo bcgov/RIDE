@@ -18,14 +18,15 @@ const COLUMNS = [
 //   rows: the events the filters show, in order
 //   filtered: whether a filter is set, for the empty message
 //   now: the time Overdue is checked against
-//   onNew: called with 'Planned event' or 'Incident'; no New buttons without it
-//   onOpen: called with the event when its row is clicked
+//   onNew: called with 'Planned event' or 'Incident' and the button; no New buttons without it
+//   onOpen: called with the event and its row element when the row is clicked
+//   selectedId: the id of the open row, whose panel is open
 //   busyIds: ids of rows being reconfirmed or cleared
 //   onReconfirm, onClear: row actions, called with the event
 export default function AvalancheTable(props) {
   /* Setup */
   // Props
-  const { rows, filtered, now, onNew, onOpen, busyIds, onReconfirm, onClear } = props;
+  const { rows, filtered, now, onNew, onOpen, selectedId, busyIds, onReconfirm, onClear } = props;
 
   /* Rendering */
   // Main Component
@@ -38,12 +39,12 @@ export default function AvalancheTable(props) {
 
         {onNew &&
           <span className="avalanche-new">
-            <button type="button" className="avalanche-new-btn" onClick={() => onNew('Planned event')}>
+            <button type="button" className="avalanche-new-btn" onClick={(e) => onNew('Planned event', e.currentTarget)}>
               <FontAwesomeIcon icon={faPlus} aria-hidden="true" />
               New planned event
             </button>
 
-            <button type="button" className="avalanche-new-btn" onClick={() => onNew('Incident')}>
+            <button type="button" className="avalanche-new-btn" onClick={(e) => onNew('Incident', e.currentTarget)}>
               <FontAwesomeIcon icon={faPlus} aria-hidden="true" />
               New incident
             </button>
@@ -68,6 +69,7 @@ export default function AvalancheTable(props) {
               key={event.id}
               event={event}
               now={now}
+              current={!!selectedId && event.id === selectedId}
               busy={!!busyIds?.includes(event.id)}
               onOpen={onOpen}
               onReconfirm={onReconfirm}

@@ -18,13 +18,15 @@ function reconfirmBlocked(event) {
 // Props:
 //   event: the row from /api/avalanche-events
 //   now: the time Overdue is checked against
-//   onOpen: called with the event when the row is clicked, or Enter or Space is pressed on it
+//   onOpen: called with the event and the row element when the row is clicked, or Enter or
+//     Space is pressed on it
+//   current: its panel is open
 //   busy: a reconfirm or clear of this row is under way
 //   onReconfirm, onClear: called with the event; no buttons without them
 export default function AvalancheRow(props) {
   /* Setup */
   // Props
-  const { event, now, onOpen, busy, onReconfirm, onClear } = props;
+  const { event, now, onOpen, current, busy, onReconfirm, onClear } = props;
 
   const tags = rowTags(event);
   const nextUpdate = nextUpdateOf(event);
@@ -34,14 +36,16 @@ export default function AvalancheRow(props) {
   // Main Component
   return (
     <div
-      className={`avalanche-grid avalanche-row ${onOpen ? 'avalanche-row--clickable' : ''}`}
+      className={`avalanche-grid avalanche-row ${onOpen ? 'avalanche-row--clickable' : ''} ${current ? 'avalanche-row--open' : ''}`}
       role="row"
+      data-id={event.id}
+      aria-current={current || undefined}
       tabIndex={onOpen ? 0 : undefined}
-      onClick={onOpen && (() => onOpen(event))}
+      onClick={onOpen && ((e) => onOpen(event, e.currentTarget))}
       onKeyDown={onOpen && ((e) => {
         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
-          onOpen(event);
+          onOpen(event, e.currentTarget);
         }
       })}>
       <div className="avalanche-cell" role="cell">
