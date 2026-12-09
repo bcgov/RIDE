@@ -373,47 +373,45 @@ def road_name_candidates_q(names):
 ACCEPTED_ROADS_LOWER = {name.lower() for name in accepted_roads}
 
 
-def filter_events(queryset, params):
-    ''' Apply the database filters in `params` to an Event queryset '''
-    queryset = queryset.filter(status_q(params.get('status')))
+def jurisdiction_matches(jurisdiction):
+    '''
+    Whether events of `jurisdiction` can match: any when it is absent. Ids are
+    lower case domains; the original rejected others, and found nothing for
+    unknown ones.
+    '''
+    if not jurisdiction or jurisdiction == JURISDICTION_ID:
+        return True
 
-    jurisdiction = params.get('jurisdiction')
-    if jurisdiction and jurisdiction != JURISDICTION_ID:
-        # Ids are lower case domains: the original rejected others, and found nothing for unknown ones
-        if jurisdiction != jurisdiction.lower():
-            raise Open511Error(
-                f"Invalid parameter value: '{jurisdiction}' is not a valid jurisdiction.",
-                ERROR_INVALID_VALUE,
-            )
-        return queryset.none()
+    if jurisdiction != jurisdiction.lower():
+        raise Open511Error(
+            f"Invalid parameter value: '{jurisdiction}' is not a valid jurisdiction.",
+            ERROR_INVALID_VALUE,
+        )
+    return False
 
+
+def value_filters(params):
+    ''' Q objects for the severity, event_type and event_subtype lists '''
     severities = parse_choices(params, 'severity', SEVERITIES)
     if severities:
-        queryset = queryset.filter(any_of(
-            mapped_value_q('severity', SEVERITY_MAP, DEFAULT_SEVERITY, value) for value in severities
-        ))
+        yield any_of(mapped_value_q('severity', SEVERITY_MAP, DEFAULT_SEVERITY, value) for value in severities)
 
     event_types = parse_choices(params, 'event_type', EVENT_TYPES)
     if event_types:
-        queryset = queryset.filter(any_of(
-            mapped_value_q('event_type', EVENT_TYPE_MAP, DEFAULT_EVENT_TYPE, value) for value in event_types
-        ))
+        yield any_of(mapped_value_q('event_type', EVENT_TYPE_MAP, DEFAULT_EVENT_TYPE, value) for value in event_types)
 
     event_subtypes = parse_choices(params, 'event_subtype', EVENT_SUBTYPES)
     if event_subtypes:
-        queryset = queryset.filter(any_of(event_subtype_q(value) for value in event_subtypes))
+        yield any_of(event_subtype_q(value) for value in event_subtypes)
 
-    if params.get('created'):
-        queryset = queryset.filter(time_q('created', params['created'], 'created'))
 
-    if params.get('updated'):
-        queryset = queryset.filter(time_q('last_updated', params['updated'], 'updated'))
-
+def place_filters(params):
+    ''' Q objects for area_id, bbox, geography with tolerance, and road_name '''
     if params.get('area_id'):
-        queryset = queryset.filter(area_q(params['area_id']))
+        yield area_q(params['area_id'])
 
     if params.get('bbox'):
-        queryset = queryset.filter(bbox_q(params['bbox']))
+        yield bbox_q(params['bbox'])
 
     # As in the original API, tolerance without geography is ignored
     if params.get('geography'):
@@ -422,15 +420,34 @@ def filter_events(queryset, params):
                 "Missing parameter value: 'tolerance' must be specified with 'geography' filter.",
                 ERROR_INVALID_COORDINATES,
             )
-        queryset = queryset.filter(geography_q(params['geography'], params['tolerance']))
+        yield geography_q(params['geography'], params['tolerance'])
+
+    road_names = parse_list(params.get('road_name') or '')
+    if road_names:
+        yield road_name_candidates_q(road_names)
+
+
+def time_filters(params):
+    ''' Q objects for created and updated '''
+    if params.get('created'):
+        yield time_q('created', params['created'], 'created')
+
+    if params.get('updated'):
+        yield time_q('last_updated', params['updated'], 'updated')
+
+
+def filter_events(queryset, params):
+    ''' Apply the database filters in `params` to an Event queryset '''
+    queryset = queryset.filter(status_q(params.get('status')))
+    if not jurisdiction_matches(params.get('jurisdiction')):
+        return queryset.none()
+
+    for q in (*value_filters(params), *time_filters(params), *place_filters(params)):
+        queryset = queryset.filter(q)
 
     if params.get('in_effect_on'):
         queryset = queryset.annotate(effective_start=Coalesce('start_time', 'created'))
         queryset = queryset.filter(in_effect_on_q(params['in_effect_on']))
-
-    road_names = parse_list(params.get('road_name') or '')
-    if road_names:
-        queryset = queryset.filter(road_name_candidates_q(road_names))
 
     return queryset
 
