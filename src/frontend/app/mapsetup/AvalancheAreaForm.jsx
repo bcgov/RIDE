@@ -32,6 +32,38 @@ export default function AvalancheAreaForm({
   const inputsRef = useRef({}); // name inputs: 'name' for the area, else by point key
   const cardsRef = useRef({});
   const [ focusTarget, setFocusTarget ] = useState(null); // an invalid input, focused once its error shows
+  const quietRef = useRef(false); // focus the form moves itself, which pans nothing
+  const refocusRef = useRef(null); // what had focus when the window lost it
+
+  useEffect(() => {
+    const away = () => { refocusRef.current = document.activeElement; };
+    window.addEventListener('blur', away);
+    return () => window.removeEventListener('blur', away);
+  }, []);
+
+  const focusQuietly = (key, options) => {
+    quietRef.current = true;
+    inputsRef.current[key]?.focus(options);
+    quietRef.current = false;
+  };
+
+  // focus moving into a card pans to its pin, but not focus the window gives
+  // back, the remove button's, or a click on the title, which pans on its own
+  const focusCard = (key, target) => {
+    setActive(key);
+    const back = target === refocusRef.current;
+    refocusRef.current = null;
+    if (quietRef.current || back || target.classList.contains('remove')) { return; }
+    if (target.classList.contains('point-title') && !target.matches(':focus-visible')) { return; }
+    onShowPoint(key);
+  };
+
+  // a click on a field that already has focus brings no focus event: it pans here
+  const clickField = (key) => (e) => {
+    if (e.button === 0 && e.currentTarget === document.activeElement) {
+      onShowPoint(key);
+    }
+  };
 
   // a midpoint just placed: its card comes into view with its name to fill in
   useEffect(() => {
@@ -40,12 +72,12 @@ export default function AvalancheAreaForm({
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     cardsRef.current[key]?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
-    inputsRef.current[key]?.focus({ preventScroll: true });
+    focusQuietly(key, { preventScroll: true });
   }, [editor.newMidpoint]);
 
   useEffect(() => {
     if (focusTarget) {
-      inputsRef.current[focusTarget.key]?.focus();
+      focusQuietly(focusTarget.key);
     }
   }, [focusTarget]);
 
@@ -129,24 +161,28 @@ export default function AvalancheAreaForm({
               className={`point-card${editor.linked === key ? ' linked' : ''}${active === key ? ' active' : ''}`}
               onMouseEnter={() => dispatch({ type: 'update linked', key, value: true })}
               onMouseLeave={() => dispatch({ type: 'update linked', key, value: false })}
-              onFocus={() => setActive(key)}
-              onClick={() => {
-                setActive(key);
-                onShowPoint(key);
-              }}>
+              onFocus={(e) => focusCard(key, e.target)}>
 
               <div className='point-head'>
-                <PointMarker pointKey={key} number={number} />
-                <h4>{title}</h4>
+                <h4>
+                  <button
+                    type='button'
+                    className='point-title'
+                    onClick={() => {
+                      setActive(key);
+                      onShowPoint(key);
+                    }}>
+                    <PointMarker pointKey={key} number={number} />
+                    {title}
+                  </button>
+                </h4>
                 { isMidpoint(key) &&
                   <button
                     type='button'
                     className='remove'
                     aria-label={`Remove ${title}`}
                     disabled={saving || closing}
-                    onClick={(e) => {
-                      // not a click on the card, which would pan to it
-                      e.stopPropagation();
+                    onClick={() => {
                       dispatch({ type: 'remove point', key });
                       // focus would fall back to the page: give it to the card before
                       setFocusTarget({ key: editor.order[editor.order.indexOf(key) - 1] });
@@ -165,6 +201,7 @@ export default function AvalancheAreaForm({
                 maxLength={90}
                 placeholder='Enter point name'
                 error={errors.points?.[key]}
+                onMouseDown={clickField(key)}
                 inputRef={(el) => {
                   inputsRef.current[key] = el;
                   noAutofill(el);
@@ -178,6 +215,7 @@ export default function AvalancheAreaForm({
                 handler={update('description')}
                 maxLength={200}
                 placeholder='Enter description'
+                onMouseDown={clickField(key)}
                 inputRef={noAutofill} />
             </div>
           );

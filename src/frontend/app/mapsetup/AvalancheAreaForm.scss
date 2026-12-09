@@ -1,7 +1,7 @@
 @use "../styles/variables.scss" as *;
 
 // A point's card in the avalanche area panel. Linked while the pointer is on
-// it or its pin; active once clicked or focused
+// it or its pin; active once its title is clicked or it has focus
 .mapsetup-panel .point-card {
   display: flex;
   flex-direction: column;
@@ -49,6 +49,27 @@
       font-weight: 700;
       line-height: 1.43;
       color: inherit;
+    }
+  }
+
+  // the heading, as a button that pans to the pin
+  .point-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
     }
   }
 
