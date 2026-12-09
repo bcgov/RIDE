@@ -12,8 +12,15 @@ const adapter = createEntityAdapter({
 
 const refreshThunk = createAsyncThunk(
   'avalancheAreas/refresh',
-  async () => {
-    const response = await client.get(`${API_HOST}/api/avalanche-areas`);
+  async (arg, thunkApi) => {
+    // a save or delete that lands meanwhile may be missing: read the list again
+    const writes = () => thunkApi.getState().avalancheAreas.writes;
+    let response;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = writes();
+      response = await client.get(`${API_HOST}/api/avalanche-areas`);
+      if (writes() === before) { break; }
+    }
     return response.data;
   },
   {
