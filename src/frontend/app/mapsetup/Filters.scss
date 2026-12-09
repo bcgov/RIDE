@@ -17,7 +17,7 @@
   font-size: 14px;
   font-weight: 700;
   line-height: 1.43;
-  box-shadow: 0 3.2px 7.2px rgba(0, 0, 0, 0.13), 0 0.6px 1.8px rgba(0, 0, 0, 0.1);
+  box-shadow: $Shadow-map-control;
   cursor: pointer;
   transition: background-color 120ms ease-out, color 120ms ease-out;
 

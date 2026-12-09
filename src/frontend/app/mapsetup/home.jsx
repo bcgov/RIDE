@@ -1,12 +1,15 @@
 // React
 import { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 // Navigation
 import { useNavigate } from 'react-router';
 import { useDispatch, useSelector } from 'react-redux';
 
 // External imports
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPencil, faPlus, faTrash } from '@fortawesome/pro-regular-svg-icons';
+import { faChevronRight } from '@fortawesome/pro-solid-svg-icons';
 
 // OpenLayers
 import Overlay from 'ol/Overlay';
@@ -774,6 +777,16 @@ export default function Home() {
             <Filters ref={filtersRef} sections={filterSections} />
           </Map>
         </MapContext.Provider>
+
+        {/* over the map, under its callout and controls */}
+        { map && createPortal(
+          <p className='mapsetup-page-label'>
+            <span>Admin</span>
+            <FontAwesomeIcon icon={faChevronRight} aria-hidden='true' />
+            <strong>Map settings</strong>
+          </p>,
+          map.getOverlayContainer()
+        )}
       </div>
 
       <ConfirmDialog

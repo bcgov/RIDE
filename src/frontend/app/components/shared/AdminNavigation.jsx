@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMap, faUsers } from '@fortawesome/pro-regular-svg-icons';
 import { faChevronDown, faGear } from '@fortawesome/pro-solid-svg-icons';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { Link } from 'react-router';
+import { NavLink } from 'react-router';
 
 // Styling
 import './AdminNavigation.scss';
@@ -31,19 +31,19 @@ export default function AdminNavigation(props) {
       <MenuItems transition modal={false} className="admin-nav-dropdown">
         {showUsers &&
           <MenuItem>
-            <Link to="/users/" className="admin-nav-item">
+            <NavLink to="/users/" className="admin-nav-item">
               <FontAwesomeIcon icon={faUsers} aria-hidden="true" />
               Manage users
-            </Link>
+            </NavLink>
           </MenuItem>
         }
 
         {showMapSettings &&
           <MenuItem>
-            <Link to="/mapsetup/" className="admin-nav-item">
+            <NavLink to="/mapsetup/" className="admin-nav-item">
               <FontAwesomeIcon icon={faMap} aria-hidden="true" />
               Map settings
-            </Link>
+            </NavLink>
           </MenuItem>
         }
       </MenuItems>
