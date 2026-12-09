@@ -26,15 +26,19 @@ export function highwayOptions(areas, serviceAreaIds) {
   return [...names].sort(compareNames);
 }
 
+// The aliases of an avalanche area's roads, as the server's area_aliases
+export function areaAliases(area) {
+  const aliases = new Set();
+  (area?.points || []).forEach(({ location }) => {
+    (location?.aliases || []).forEach((alias) => { if (alias) { aliases.add(alias); } });
+    if (location?.alias) { aliases.add(location.alias); }
+  });
+  return [...aliases].sort(compareNames);
+}
+
 // The aliases of a highway's avalanche areas
 export function aliasOptions(areas, highway, serviceAreaIds) {
-  const aliases = new Set();
-  areasFor(areas, highway, serviceAreaIds).forEach((area) => {
-    (area.points || []).forEach(({ location }) => {
-      (location?.aliases || []).forEach((alias) => { if (alias) { aliases.add(alias); } });
-      if (location?.alias) { aliases.add(location.alias); }
-    });
-  });
+  const aliases = new Set(areasFor(areas, highway, serviceAreaIds).flatMap(areaAliases));
   return [...aliases].sort(compareNames);
 }
 
@@ -85,7 +89,21 @@ export function getInitialAvalancheEvent(type = 'Incident') {
   event.details.category = 'Avalanche';
   event.details.situation = FORM_CATEGORY_PHRASE[type].Avalanche[0].id;
   event.showForm = true;
+  // nothing to preview until a start point is chosen
+  event.showPreview = false;
   event.location.avalanche = { area: null, start: null, end: null };
+  return event;
+}
+
+// The fields /api/avalanche-events adds to an event
+const ROW_FIELDS = [
+  'avalanche', 'highway', 'first_reported', 'last_updated_by', 'awaiting_approval', 'clearing_requested',
+];
+
+// A row as the event form edits it, without the page's own fields
+export function toFormEvent(row) {
+  const event = { ...row };
+  ROW_FIELDS.forEach((field) => { delete event[field]; });
   return event;
 }
 

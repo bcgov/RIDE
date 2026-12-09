@@ -2,6 +2,7 @@
 
 // DBC22-7472: RIDE-UI-Design › Avalanche - Event Management, frame 01
 .avalanche-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -233,6 +234,16 @@
   }
 }
 
+// Rows that open their event
+.avalanche-row--clickable {
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: -2px;
+  }
+}
+
 // Cells may shrink, so long text cuts off or wraps instead of spilling over
 .avalanche-cell {
   min-width: 0;
@@ -388,4 +399,17 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+// The edit form, at the right of the page over the table
+.avalanche-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+
+  .form {
+    width: 392px;
+  }
 }
