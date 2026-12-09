@@ -6,19 +6,25 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router';
 
 // Internal imports
-import { AuthContext } from '../contexts';
+import { AlertContext, AuthContext } from '../contexts';
 import { EVENT_POLLING_REFRESH } from '../env.js';
 import { ONE_MINUTE_MS } from '../shared';
+import { clearEvent, reconfirmAvalancheEvent } from '../shared/data/avalanche';
+import ConfirmDialog from '../components/shared/ConfirmDialog';
 import Spinner from '../components/shared/spinner.jsx';
 import { refreshAvalancheAreas, selectAllAvalancheAreas } from '../slices/avalancheAreas';
 import {
-  refreshAvalancheEvents, selectAllAvalancheEvents, selectAvalancheEventsError, selectAvalancheEventsLoaded,
+  refreshAvalancheEvents, removeAvalancheEvent, selectAllAvalancheEvents, selectAvalancheEventsError,
+  selectAvalancheEventsLoaded, upsertAvalancheEvent,
 } from '../slices/avalancheEvents';
 import { refreshRoutes, selectAllRoutes } from '../slices/routes';
 import { refreshServiceAreas, selectAllServiceAreas } from '../slices/serviceAreas';
 import AvalancheFilters, { ALL_AREAS, ALL_ROADS } from './AvalancheFilters';
 import AvalancheTable from './AvalancheTable';
 import { rowRoute, rowServiceArea, sortRows } from './helpers';
+
+// External imports
+import { faTrashCan } from '@fortawesome/pro-regular-svg-icons';
 
 // Styling
 import './home.scss';
@@ -37,6 +43,7 @@ export default function Home() {
   /* Hooks */
   // Context
   const { authContext } = use(AuthContext);
+  const { setAlertContext } = use(AlertContext);
   const isApprover = !!authContext.is_approver;
 
   // Redux
@@ -51,6 +58,10 @@ export default function Home() {
   const [ area, setArea ] = useState(() => JSON.parse(localStorage.getItem('avalancheArea')) || ALL_AREAS);
   const [ road, setRoad ] = useState(() => JSON.parse(localStorage.getItem('avalancheRoad')) || ALL_ROADS);
   const [ now, setNow ] = useState(() => new Date());
+  // the event being cleared, kept while the dialog closes
+  const [ clearing, setClearing ] = useState(null);
+  const [ clearOpen, setClearOpen ] = useState(false);
+  const [ busyIds, setBusyIds ] = useState([]);
 
   // Effects
   useEffect(() => {
@@ -95,6 +106,43 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
+  /* Handlers */
+  const setBusy = (id, busy) => {
+    setBusyIds((ids) => busy ? [...ids, id] : ids.filter((busyId) => busyId !== id));
+  };
+
+  const reconfirm = (event) => {
+    setBusy(event.id, true);
+    reconfirmAvalancheEvent(event.id).then((row) => {
+      dispatch(upsertAvalancheEvent(row));
+      setAlertContext({ type: 'success', message: 'Event reconfirmed' });
+
+    }).catch((error) => {
+      setAlertContext({ message: error.message });
+
+    }).finally(() => setBusy(event.id, false));
+  };
+
+  const askClear = (event) => {
+    setClearing(event);
+    setClearOpen(true);
+  };
+
+  // Also approves a clear a non-approver asked for
+  const confirmClear = () => {
+    const { id } = clearing;
+    setClearOpen(false);
+    setBusy(id, true);
+    clearEvent(id).then(() => {
+      dispatch(removeAvalancheEvent(id));
+      setAlertContext({ type: 'success', message: 'Event cleared' });
+
+    }).catch((error) => {
+      setAlertContext({ message: error.message });
+
+    }).finally(() => setBusy(id, false));
+  };
+
   /* Helpers */
   // Superusers see every service area's events
   const userAreaIds = new Set(authContext.service_areas || []);
@@ -130,10 +178,25 @@ export default function Home() {
           <AvalancheTable
             rows={rows}
             filtered={area !== ALL_AREAS || road !== ALL_ROADS}
-            now={now} /> :
+            now={now}
+            busyIds={busyIds}
+            onReconfirm={reconfirm}
+            onClear={askClear} /> :
           (error ? <p className="avalanche-error" role="alert">{`Couldn't load avalanche events: ${error}. Retrying…`}</p> : <Spinner />)
         }
       </div>
+
+      <ConfirmDialog
+        open={clearOpen}
+        title={`Clear ${clearing?.id}?`}
+        confirmLabel="Clear event"
+        confirmIcon={faTrashCan}
+        danger
+        onConfirm={confirmClear}
+        onCancel={() => setClearOpen(false)}
+      >
+        Are you sure you want to clear this event?
+      </ConfirmDialog>
     </div>
   );
 }

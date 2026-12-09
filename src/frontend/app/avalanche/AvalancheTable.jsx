@@ -19,10 +19,12 @@ const COLUMNS = [
 //   filtered: whether a filter is set, for the empty message
 //   now: the time Overdue is checked against
 //   onNew: called with 'Planned event' or 'Incident'; no New buttons without it
+//   busyIds: ids of rows being reconfirmed or cleared
+//   onReconfirm, onClear: row actions, called with the event
 export default function AvalancheTable(props) {
   /* Setup */
   // Props
-  const { rows, filtered, now, onNew } = props;
+  const { rows, filtered, now, onNew, busyIds, onReconfirm, onClear } = props;
 
   /* Rendering */
   // Main Component
@@ -61,7 +63,13 @@ export default function AvalancheTable(props) {
 
         <div className="avalanche-rows" role="rowgroup">
           {rows.map((event) => (
-            <AvalancheRow key={event.id} event={event} now={now} />
+            <AvalancheRow
+              key={event.id}
+              event={event}
+              now={now}
+              busy={!!busyIds?.includes(event.id)}
+              onReconfirm={onReconfirm}
+              onClear={onClear} />
           ))}
 
           {!rows.length &&
