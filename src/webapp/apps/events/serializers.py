@@ -1,4 +1,5 @@
 import logging
+import re
 
 from datetime import datetime, timezone
 from functools import cached_property
@@ -10,6 +11,7 @@ from rest_framework.serializers import ModelSerializer
 
 from config.settings import EVENT_PREFIX
 from .models import Event, Note, TrafficImpact, Condition
+from .open511 import DAY_LABELS, ORDERED_DAYS
 from .permissions import get_user_service_areas
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
@@ -18,6 +20,114 @@ from apps.shared.helpers import transform_road_abbreviations
 from apps.shared.serializers import HistorySerializer, KeyMoveSerializer, UserSerializer, VersionSerializer
 
 log = logging.getLogger('debug')
+
+PLANNED_EVENT = 'Planned event'
+MINUTES_PER_DAY = 1440
+MINUTES_PER_WEEK = MINUTES_PER_DAY * 7
+
+
+def time_minutes(time):
+    '''
+    Minutes after midnight for an 'HH:MM' time, or None if it can't be read.
+    Only 'HH:MM', as open511.py parses schedule times with '%H:%M'.
+    '''
+    match = re.fullmatch(r'(\d{1,2}):(\d{2})', time) if isinstance(time, str) else None
+    if not match:
+        return None
+
+    hours, minutes = int(match[1]), int(match[2])
+    if hours > 23 or minutes > 59:
+        return None
+    return hours * 60 + minutes
+
+
+def schedule_spans(schedule):
+    '''
+    Minutes of the week (0 to 10080) a schedule covers, as (start, end, day
+    index): overnight hours spill into the next day, and Sunday's spill wraps to
+    Monday.  Matches scheduleSpans in the front end's events/forms/schedules.js.
+    '''
+    spans = []
+
+    for i, day in enumerate(ORDERED_DAYS):
+        if not schedule.get(day):
+            continue
+
+        start, end = 0, MINUTES_PER_DAY
+        if not schedule.get('allDay'):
+            start = time_minutes(schedule.get('startTime'))
+            end = time_minutes(schedule.get('endTime'))
+            if start is None or end is None:
+                continue
+            if end <= start:
+                end += MINUTES_PER_DAY
+
+        start += i * MINUTES_PER_DAY
+        end += i * MINUTES_PER_DAY
+        if end > MINUTES_PER_WEEK:
+            spans.extend([(start, MINUTES_PER_WEEK, i), (0, end - MINUTES_PER_WEEK, i)])
+        else:
+            spans.append((start, end, i))
+
+    return spans
+
+
+def schedule_problems(schedules):
+    '''
+    What is wrong with each schedule, by index; '' when it is fine.  The same
+    rules and messages as scheduleProblems in events/forms/schedules.js.
+    '''
+    schedules = [schedule if isinstance(schedule, dict) else {} for schedule in schedules]
+
+    # Checks on each schedule alone; only schedules that pass them are checked
+    # for overlaps
+    messages = []
+    for schedule in schedules:
+        all_day = schedule.get('allDay')
+        start_time = schedule.get('startTime')
+        end_time = schedule.get('endTime')
+
+        if not any(schedule.get(day) for day in ORDERED_DAYS):
+            messages.append('Select at least one day')
+        elif not all_day and (not start_time or not end_time):
+            messages.append('Set when it begins and ends')
+        elif not all_day and (time_minutes(start_time) is None or time_minutes(end_time) is None):
+            messages.append('Enter times as HH:MM')
+        elif not all_day and time_minutes(start_time) == time_minutes(end_time):
+            messages.append('Begins and ends can’t be the same time')
+        else:
+            messages.append('')
+
+    spans = [
+        [] if message else schedule_spans(schedule)
+        for schedule, message in zip(schedules, messages)
+    ]
+    problems = []
+
+    for si, message in enumerate(messages):
+        if message:
+            problems.append(message)
+            continue
+
+        days = set()
+        others = set()
+        for start, end, day in spans[si]:
+            for j, other_spans in enumerate(spans):
+                if j == si:
+                    continue
+                for other_start, other_end, _ in other_spans:
+                    if start < other_end and other_start < end:
+                        days.add(day)
+                        others.add(j)
+
+        if days:
+            other_list = ', '.join(str(j + 1) for j in sorted(others))
+            day_list = ', '.join(DAY_LABELS[ORDERED_DAYS[d]] for d in sorted(days))
+            problems.append(f'Overlaps schedule {other_list} on {day_list}')
+        else:
+            problems.append('')
+
+    return problems
 
 
 class NoteSerializer(VersionSerializer):
@@ -122,6 +232,25 @@ class EventSerializer(KeyMoveSerializer):
             'timing.schedules': 'schedules',
             'external.url': 'link',
         }
+
+    def validate_schedules(self, schedules):
+        ''' Planned events only, as the event form checks them '''
+        event_type = self.initial_data.get('event_type')
+        if event_type is None and self.instance is not None:
+            event_type = self.instance.event_type
+        if event_type != PLANNED_EVENT or schedules is None:
+            return schedules
+
+        if not isinstance(schedules, list):
+            raise serializers.ValidationError('Schedules must be a list')
+
+        messages = [
+            f'Schedule {i + 1}: {problem}'
+            for i, problem in enumerate(schedule_problems(schedules)) if problem
+        ]
+        if messages:
+            raise serializers.ValidationError(messages)
+        return schedules
 
     def validate_notes(self, notes):
         if len(notes) > 1:
