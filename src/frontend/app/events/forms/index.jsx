@@ -735,9 +735,7 @@ export class EventForm extends Component {
                     }
 
                     { INTERNAL_FORMS.includes(event.type) &&
-                      <div className="section internal">
-                        <InternalNotes event={event} dispatch={eventDispatch} />
-                      </div>
+                      <InternalNotes event={event} dispatch={eventDispatch} />
                     }
                   </FormGroup>
                 </>}
