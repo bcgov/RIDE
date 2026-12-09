@@ -192,9 +192,7 @@ export class RcsForm extends EventForm {
           </>}>
 
           <FormGroup title="Basic information">
-            <div className="section conditions">
-              <Conditions errors={errors} event={event} dispatch={dispatch} caption={'Top condition is shown as the title of the condition to DriveBC users.'} />
-            </div>
+            <Conditions errors={errors} event={event} dispatch={dispatch} caption={'Top condition is shown as the title of the condition to DriveBC users.'} />
 
             <div className="section timing">
               <EventTiming errors={errors} event={event} dispatch={dispatch} isRoadCondition={true} />

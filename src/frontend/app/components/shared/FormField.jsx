@@ -3,11 +3,24 @@ import { useId } from 'react';
 
 // External imports
 import { Field, Label, Description, Select } from '@headlessui/react';
+import { components } from 'react-select';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCircleExclamation } from '@fortawesome/pro-regular-svg-icons';
 
 // Styling
 import './FormField.scss';
+
+// react-select's chevron, as a Font Awesome icon
+function ChevronIndicator(props) {
+  return (
+    <components.DropdownIndicator {...props}>
+      <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" />
+    </components.DropdownIndicator>
+  );
+}
+
+// Pass as `components` to a react-select with classNamePrefix "form-select"
+export const FORM_SELECT_COMPONENTS = { DropdownIndicator: ChevronIndicator, IndicatorSeparator: null };
 
 // Native dropdown in the form field style, with its chevron. Inside a FormField
 // the Headless Select is wired to the label and messages.

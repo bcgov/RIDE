@@ -2,31 +2,18 @@
 import { useId, useRef } from 'react';
 
 // External imports
-import Select, { components } from 'react-select';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronDown } from '@fortawesome/pro-regular-svg-icons';
+import Select from 'react-select';
 
 // Internal imports
 import { FORM_CATEGORIES, FORM_CATEGORY_PHRASE, FORM_PHRASES, PHRASES_LOOKUP } from "../references";
 import FormCard from '../../components/shared/FormCard';
-import FormField, { FieldSelect } from '../../components/shared/FormField';
+import FormField, { FieldSelect, FORM_SELECT_COMPONENTS } from '../../components/shared/FormField';
 import RadioTiles from '../../components/shared/RadioTiles';
 
 const SEVERITIES = [
   { value: 'Minor', label: 'Minor (30- min)' },
   { value: 'Major', label: 'Major (30+ min)' },
 ];
-
-// react-select's chevron, as a Font Awesome icon
-function ChevronIndicator(props) {
-  return (
-    <components.DropdownIndicator {...props}>
-      <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" />
-    </components.DropdownIndicator>
-  );
-}
-
-const SELECT_COMPONENTS = { DropdownIndicator: ChevronIndicator, IndicatorSeparator: null };
 
 // Props:
 //   lockedCategory: when set, Category is fixed and shows as this text
@@ -81,7 +68,7 @@ export default function Details({ errors, event, dispatch, lockedCategory }) {
                 inputId={categoryId}
                 className="form-select"
                 classNamePrefix="form-select"
-                components={SELECT_COMPONENTS}
+                components={FORM_SELECT_COMPONENTS}
                 aria-invalid={!!errors.category}
                 aria-errormessage={errors.category ? describedBy : undefined}
                 value={[{ value: event.details.category, label: event.details.category }]}
@@ -105,7 +92,7 @@ export default function Details({ errors, event, dispatch, lockedCategory }) {
             inputId={situationId}
             className="form-select"
             classNamePrefix="form-select"
-            components={SELECT_COMPONENTS}
+            components={FORM_SELECT_COMPONENTS}
             aria-invalid={!!errors.situation}
             aria-errormessage={errors.situation ? describedBy : undefined}
             value={[{ value: event.details.situation, label: PHRASES_LOOKUP[event.details.situation] }]}
