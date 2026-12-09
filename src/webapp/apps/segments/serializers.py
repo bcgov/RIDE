@@ -96,27 +96,33 @@ class ChainUpSerializer(serializers.ModelSerializer):
 def get_active_avalanche_events():
     '''
     Active avalanche events, including changes awaiting approval, with only the
-    fields needed to place them on an avalanche area
+    fields needed to place them on an avalanche area.  Events linked to an area
+    are included even without a geometry.
     '''
 
     return list(
         Event.objects
-            .filter(category='Avalanche', status='Active', deleted=False)
+            .filter(Q(category='Avalanche', geometry__isnull=False) | Q(avalanche_area__isnull=False))
+            .filter(status='Active', deleted=False)
             .filter(Q(latest=True) | Q(latest_approved=True))
-            .exclude(geometry=None)
-            .only('id', 'start', 'geometry')
+            .only('id', 'start', 'geometry', 'avalanche_area')
     )
 
 
 def has_active_events(area, events=None):
     '''
-    An avalanche area has active events when an active avalanche event starts
-    on one of the area's roads and lies within the buffer around its line, the
+    An avalanche area has active events when an active event is linked to it,
+    or when an active avalanche event that isn't linked to an area starts on
+    one of the area's roads and lies within the buffer around its line, the
     same rule Event.save uses to find an event's segment.
     '''
 
     if events is None:
         events = get_active_avalanche_events()
+
+    # an unsaved area, as seed data checks, has no linked events
+    if area.id and any(event.avalanche_area == area.id for event in events):
+        return True
 
     roads = area.road_names
     if not roads or not area.geometry:
@@ -124,6 +130,10 @@ def has_active_events(area, events=None):
 
     buffered = area.geometry.transform(3005, clone=True).buffer(AVALANCHE_AREA_BUFFER_METRES)
     for event in events:
+        # linked events lock only their own area
+        if event.avalanche_area or not event.geometry:
+            continue
+
         start = (event.start or {}).get('name', '').replace('Hwy ', 'Highway ')
         if start not in roads:
             continue
