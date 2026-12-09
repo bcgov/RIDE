@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from apps.events.enums import EventType
+from apps.events.models import Event
 
 from .helpers import (
     INCIDENT,
@@ -17,6 +18,7 @@ from .helpers import (
     line_geometry,
     make_event,
     open_impact,
+    point_geometry,
 )
 
 EVENTS_URL = '/api/open511/events'
@@ -151,6 +153,10 @@ class TestPublishedEvents(TestCase):
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'status': 'ARCHIVED'})), {archived.id})
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'status': 'ALL'})), {active.id, archived.id})
 
+        # Active events come first
+        everything = self.client.get(EVENTS_URL, {'status': 'ALL'}).json()['events']
+        self.assertEqual([e['status'] for e in everything], ['ACTIVE', 'ARCHIVED'])
+
         served = events_by_id(self.client.get(EVENTS_URL, {'status': 'ARCHIVED'}))
         self.assertEqual(served[f'drivebc.ca/{archived.id}']['status'], 'ARCHIVED')
 
@@ -181,6 +187,7 @@ class TestPagination(TestCase):
 
         middle = self.page(limit=3, offset=3, severity='MINOR')
         self.assertEqual(len(middle['events']), 3)
+        self.assertEqual(list(middle['pagination']), ['previous_url', 'offset', 'next_url'])
         self.assertEqual(middle['pagination'], {
             'offset': '3',
             'previous_url': '/api/open511/events?severity=MINOR&offset=0&limit=3',
@@ -195,6 +202,39 @@ class TestPagination(TestCase):
         })
 
         self.assertEqual(self.page(offset=50)['events'], [])
+
+    def test_offset_edges(self):
+        # As in the original, a negative offset is the first page
+        first = self.page(offset=-1, limit=2)
+        self.assertEqual([e['id'] for e in first['events']], [f'drivebc.ca/{e.id}' for e in self.events[:2]])
+        self.assertEqual(first['pagination']['offset'], '0')
+
+        for offset in ('9223372036854775807', '99999999999999999999'):
+            for params in ({}, {'road_name': 'Highway 1'}, {'format': 'xml'}):
+                response = self.client.get(EVENTS_URL, {'offset': offset, **params})
+                self.assertEqual(response.status_code, 200, (offset, params))
+
+    def test_order(self):
+        Event.objects.filter(uuid=self.events[1].uuid).update(status='Inactive')
+        expected = [f'drivebc.ca/{e.id}' for e in self.events]
+
+        active_first = expected[:1] + expected[2:] + expected[1:2]
+
+        # Active events first, then in the order they were recorded, on every page
+        self.assertEqual([e['id'] for e in self.page(status='ALL')['events']], active_first)
+        self.assertEqual([e['id'] for e in self.page(status='ALL', offset=0)['events']], active_first)
+
+        # Following next_url lists every event once
+        listed, url = [], f'{EVENTS_URL}?status=ALL&limit=2'
+        while url:
+            data = self.client.get(url).json()
+            listed += [e['id'] for e in data['events']]
+            url = data['pagination'].get('next_url')
+        self.assertEqual(listed, active_first)
+
+        # Sort parameters are ignored, as they were by the original
+        for params in ({'sort': '-created'}, {'order': 'desc'}, {'order_by': 'updated'}):
+            self.assertEqual([e['id'] for e in self.page(status='ALL', **params)['events']], active_first)
 
     def test_default_and_maximum_limit(self):
         for i in range(44):
@@ -215,7 +255,7 @@ class TestPagination(TestCase):
             ({'limit': 'abc'}, 1003),
             ({'offset': '1.5'}, 1003),
             ({'limit': '-1'}, 1005),
-            ({'offset': '-1'}, 1005),
+            ({'limit': '0'}, 1005),
         ]:
             response = self.client.get(EVENTS_URL, params)
             self.assertEqual(response.status_code, 400, params)
@@ -265,6 +305,38 @@ class TestAccess(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response['Access-Control-Allow-Origin'], '*')
         self.assertEqual(response['Access-Control-Allow-Methods'], 'GET, OPTIONS')
+
+    def test_cors_preflight_from_any_origin(self):
+        response = self.client.options(
+            EVENTS_URL,
+            HTTP_ORIGIN='https://example.com',
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD='GET',
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS='cache-control,pragma',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Access-Control-Allow-Origin'], '*')
+        self.assertEqual(response['Access-Control-Allow-Methods'], 'GET, OPTIONS')
+        self.assertEqual(response['Access-Control-Allow-Headers'], 'cache-control,pragma')
+
+        # The discovery document without its trailing slash too
+        response = self.client.options(
+            '/api/open511',
+            HTTP_ORIGIN='https://example.com',
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD='GET',
+        )
+        self.assertEqual(response['Access-Control-Allow-Origin'], '*')
+
+    def test_json_like_the_original(self):
+        make_event(additional='Café closed', geometry=point_geometry(-131, 58))
+        response = self.client.get(EVENTS_URL)
+        # Non-ASCII text is escaped, and whole coordinates are integers
+        self.assertIn(b'Caf\\u00e9', response.content)
+        self.assertEqual(response.json()['events'][0]['geography']['coordinates'], [-131, 58])
+        self.assertIn(b'"coordinates":[-131,58]', response.content)
+
+        # Errors are indented by four spaces
+        response = self.client.get(EVENTS_URL, {'status': 'NOPE'})
+        self.assertTrue(response.content.startswith(b'{\n    "error": '), response.content)
 
     def test_read_only(self):
         self.assertEqual(self.client.post(EVENTS_URL, {}).status_code, 405)

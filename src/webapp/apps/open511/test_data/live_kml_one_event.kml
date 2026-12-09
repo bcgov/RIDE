@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+<Document id="driveBC">
+<name>
+<![CDATA[
+DriveBC
+]]>
+</name>
+<visibility>1</visibility>
+<Style id="active">
+<IconStyle>
+<hotSpot x="19" y="0" xunits="pixels" yunits="pixels" />
+<colorMode>normal</colorMode>
+<scale>1</scale>
+<Icon>
+<href>http://drivebc.ca/images/map/cone.png</href>
+</Icon>
+</IconStyle>
+</Style>
+<Folder>
+<name>
+<![CDATA[
+Active Events
+]]>
+</name>
+<visibility>1</visibility>
+<Placemark>
+<name>
+<![CDATA[
+CONSTRUCTION
+]]>
+</name>
+<description>
+<![CDATA[
+<ul>
+    <li><b>ID</b> - drivebc.ca/RIDE-100481</li>
+    <li><b>Headline</b> - CONSTRUCTION</li>
+    <li><b>Description</b> - Rest area closed at Highway 1, Redgrave Rest Area. Starting Tue Jul 14. Last update: September 15th, 2026 at 9:06pm MDT. Redgrave rest area is permanently closed. New rest area will be built just west of the current location. Stay tuned for more updates as construction progresses.</li>
+    <li><b>Severity</b> - MINOR</li>
+    <li><b>Status</b> - ACTIVE</li>
+    <li><b>Created</b> - 2026-07-14T14:44:12-07:00</li>
+    <li><b>Updated</b> - 2026-09-15T20:06:44-07:00</li>
+</ul>
+]]>
+</description>
+<visibility>1</visibility>
+<styleUrl>#active</styleUrl>
+<TimeStamp>
+<when>2026-07-14T14:44:12-07:00</when>
+</TimeStamp>
+<Point>
+<tessellate>1</tessellate>
+<extrude>0</extrude>
+<altitudeMode>clampToGround</altitudeMode>
+<coordinates>-117.28144803,51.49118676, 0
+</coordinates>
+</Point>
+</Placemark>  
+</Folder>
+</Document>
+</kml>

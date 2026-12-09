@@ -1,6 +1,6 @@
-from django.urls import path
+from django.urls import path, re_path
 
-from .views import Areas, Discovery, EventDetail, Events, Jurisdiction, JurisdictionGeography
+from .views import Areas, Discovery, EventDetail, Events, Jurisdiction, JurisdictionGeography, NotFound
 
 # Mounted at /api/open511/ (see config/urls.py and constants.BASE_PATH)
 urlpatterns = [
@@ -10,4 +10,5 @@ urlpatterns = [
     path('areas', Areas.as_view(), name='areas'),
     path('jurisdiction', Jurisdiction.as_view(), name='jurisdiction'),
     path('jurisdictiongeography', JurisdictionGeography.as_view(), name='jurisdictiongeography'),
+    re_path(r'^.+$', NotFound.as_view()),
 ]

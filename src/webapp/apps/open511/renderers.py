@@ -6,12 +6,29 @@ wrapper holding singular elements, `+` extension fields move into the DriveBC
 extensions namespace, and geography becomes GML with latitude first.
 '''
 import functools
+import json
+import re
 from xml.sax.saxutils import escape, quoteattr
 
-from rest_framework.renderers import BaseRenderer
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 
 from . import documents
-from .constants import EXTENSIONS_NAMESPACE, GML_NAMESPACE, GML_SRS_NAME, LANGUAGE, VERSION
+from .constants import (
+    EXTENSIONS_NAMESPACE,
+    GML_NAMESPACE,
+    GML_SRS_NAME,
+    LANGUAGE,
+    ROAD_EXTENSIONS_NAMESPACE,
+    VERSION,
+)
+
+
+# Characters XML 1.0 can't contain, such as control characters pasted into event text
+ILLEGAL_XML_CHARACTERS = re.compile('[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
+
+
+def clean(value):
+    return ILLEGAL_XML_CHARACTERS.sub('', str(value))
 
 
 def element(tag, value=None, namespace=None):
@@ -19,7 +36,7 @@ def element(tag, value=None, namespace=None):
     if value is None or value == '':
         return f'<{tag}{attributes}/>'
 
-    return f'<{tag}{attributes}>{escape(str(value))}</{tag}>'
+    return f'<{tag}{attributes}>{escape(clean(value))}</{tag}>'
 
 
 def extension(tag, value):
@@ -27,11 +44,13 @@ def extension(tag, value):
 
 
 def link(rel, href):
-    return f'<link rel={quoteattr(rel)} href={quoteattr(href or "")}/>'
+    return f'<link rel={quoteattr(rel)} href={quoteattr(clean(href or ""))}/>'
 
 
 def number(value):
-    return repr(float(value))
+    ''' Shortest form of a coordinate; whole numbers without a decimal point, as in JSON '''
+    value = float(value)
+    return str(int(value)) if value.is_integer() else repr(value)
 
 
 def positions(coordinates):
@@ -96,7 +115,7 @@ def road_xml(road):
         element('state', road.get('state')),
     ]
     if road.get('+delay'):
-        parts.append(extension('delay', road['+delay']))
+        parts.append(element('delay', road['+delay'], ROAD_EXTENSIONS_NAMESPACE))
 
     return '<road>' + ''.join(parts) + '</road>'
 
@@ -108,7 +127,7 @@ def area_xml(area):
 def pagination_xml(pagination):
     parts = [element('offset', pagination['offset'])]
     if pagination.get('previous_url'):
-        parts.append(link('previous', pagination['previous_url']))
+        parts.append(link('prev', pagination['previous_url']))
     if pagination.get('next_url'):
         parts.append(link('next', pagination['next_url']))
 
@@ -134,7 +153,7 @@ def areas_body(data):
         '<area>' + element('name', a['name']) + element('id', a['id']) + link('self', a['url']) + '</area>'
         for a in data['areas']
     )
-    return '<areas>' + areas + '</areas>' + meta_links(data['meta'])
+    return '<areas>' + areas + '</areas>' + pagination_xml(data['pagination']) + meta_links(data['meta'])
 
 
 def discovery_body(data):
@@ -196,6 +215,20 @@ def error_body(data):
     return element('error', data['error']) + element('error_code', data['error_code'])
 
 
+class Open511JSONRenderer(JSONRenderer):
+    '''
+    Compact JSON with non-ASCII text escaped, and errors indented by four
+    spaces, as the original API wrote them
+    '''
+    ensure_ascii = True
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        if isinstance(data, dict) and 'error' in data and 'error_code' in data:
+            return json.dumps(data, indent=4).encode()
+
+        return super().render(data, accepted_media_type, renderer_context)
+
+
 class Open511XMLRenderer(BaseRenderer):
     media_type = 'application/xml'
     format = 'xml'
@@ -226,6 +259,10 @@ class Open511XMLRenderer(BaseRenderer):
             body = element('error', data.get('detail', '') if isinstance(data, dict) else data)
 
         namespaces = f' xmlns:gml={quoteattr(GML_NAMESPACE)}' if uses_gml else ''
-        root = (f'<open511{namespaces} xml:base={quoteattr(base)} xml:lang={quoteattr(LANGUAGE)}'
-                f' version={quoteattr(VERSION)}>')
+        if 'error' in data:
+            # The original's error documents had no base or language
+            root = f'<open511 version={quoteattr(VERSION)}>'
+        else:
+            root = (f'<open511{namespaces} xml:base={quoteattr(base)} xml:lang={quoteattr(LANGUAGE)}'
+                    f' version={quoteattr(VERSION)}>')
         return (root + body + '</open511>').encode(self.charset)

@@ -31,6 +31,11 @@ def meta(url, up_url=''):
     return {'url': url, 'up_url': up_url, 'version': VERSION}
 
 
+def resource_meta(url):
+    ''' The meta of /areas and /jurisdiction, in the original's key order '''
+    return {'url': url, 'version': VERSION, 'up_url': ''}
+
+
 def discovery():
     return {
         'jurisdictions': [{
@@ -63,7 +68,7 @@ def jurisdiction():
             '+emergency_message': None,
             '+ivr_message': None,
         }],
-        'meta': meta(path('jurisdiction')),
+        'meta': resource_meta(path('jurisdiction')),
     }
 
 
@@ -74,7 +79,7 @@ def areas():
             for number, name, geonames_id in AREAS
         ],
         'pagination': {'offset': 0},
-        'meta': meta(path('areas')),
+        'meta': resource_meta(path('areas')),
     }
 
 

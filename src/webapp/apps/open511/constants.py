@@ -13,6 +13,8 @@ BASE_PATH = '/api/open511'
 
 GML_NAMESPACE = 'http://www.opengis.net/gml'
 EXTENSIONS_NAMESPACE = 'https://drivebc.ca/api/open511-extensions'
+# The original put road delays in an http namespace, unlike every other extension
+ROAD_EXTENSIONS_NAMESPACE = 'http://drivebc.ca/api/open511-extensions'
 GML_SRS_NAME = 'urn:ogc:def:crs:EPSG::4326'
 
 EVENTS_SERVICE_TYPE = 'http://open511.org/services/events'
@@ -23,9 +25,15 @@ MAX_LIMIT = 500
 MAX_TOLERANCE = 10000  # metres
 
 # Error codes used by the original API
+ERROR_INVALID_FORMAT = 1001
 ERROR_TYPE_MISMATCH = 1003
+ERROR_INVALID_COORDINATES = 1004
 ERROR_INVALID_VALUE = 1005
 ERROR_NOT_FOUND = 1008
+
+# Format values the original API named in its errors, in its order
+EVENT_FORMATS = ('xml', 'json', 'csv', 'kml')
+RESOURCE_FORMATS = ('xml', 'json')
 
 STATUS_ACTIVE = 'ACTIVE'
 STATUS_ARCHIVED = 'ARCHIVED'

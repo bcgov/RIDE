@@ -510,13 +510,36 @@ original API served:
   mappings. Events are built by `Open511EventSerializer`, which reuses the
   mapping helpers in `apps/events/open511.py`, so they match what the sync
   publishes.
-- JSON by default, and XML with `?format=xml` or `Accept: application/xml`.
+- JSON by default, and XML with `?format=xml` or an `Accept` header that
+  prefers `application/xml` or `text/xml`. `format` wins over `Accept`.
+- KML with `?format=kml` on `events` and single events, laid out byte for
+  byte as the original wrote it (`apps/open511/kml.py`). `format=csv` fails as
+  it always did on the original (error 1008), and the other resources offer
+  only JSON and XML.
 - every documented `/events` filter, with the same defaults: `limit` (50, up
   to 500), `offset`, `status` (`ACTIVE` by default; `ARCHIVED` or `ALL`),
   `severity`, `jurisdiction`, `event_type`, `event_subtype`, `created` and
-  `updated` (with a `>`, `>=`, `<` or `<=` prefix), `road_name`, `area_id`,
-  `bbox`, `geography` with `tolerance`, and `in_effect_on`.
-- errors as `{"error": "...", "error_code": 1005}`.
+  `updated` (with a `>`, `>=`, `<` or `<=` prefix; without one the time must
+  match exactly), `road_name`, `area_id`, `bbox`, `geography` with
+  `tolerance`, and `in_effect_on`.
+- comma separated lists for `severity`, `event_type`, `event_subtype`,
+  `area_id` and `road_name`, matching any of the values
+  (`area_id=drivebc.ca/10,drivebc.ca/11`).
+- the original's leniencies: a `bbox` with its corners in either order,
+  `tolerance` without `geography` (ignored), and unknown parameters such as
+  `cb` or `roads` (ignored).
+- errors as `{"error": "...", "error_code": 1005}`, with the original's codes
+  and messages for the cases checked against it.
+- the original's order: active events before archived ones, then in the
+  order they were recorded. Sort parameters (`sort`, `order`, `order_by`)
+  are ignored, as they were.
+- `created` and `updated` compared to the second, the precision they're
+  served with.
+- the original's JSON and XML details: non-ASCII text escaped, errors indented
+  by four spaces, `rel="prev"` page links in XML, and road delays in the
+  `http://drivebc.ca/api/open511-extensions` namespace.
+- CORS for any origin, preflight requests included. `CORS_URLS_REGEX` leaves
+  these paths to the view.
 
 It serves the latest approved version of each event, chain-ups excepted, so the
 same events the sync publishes. It differs from the original in a few ways:
@@ -525,6 +548,24 @@ same events the sync publishes. It differs from the original in a few ways:
   returned 500.
 - Pages link to the next page (`next_url`) as well as the previous one.
 - Relative links include the `/api/open511` prefix.
+- A filter that matches nothing returns an empty list. The original returned
+  error 1008, "Error processing OP5 event data".
+- `road_name` ignores case, and empty parameters (`status=`, `bbox=`) are
+  treated as absent. The original rejected both.
+- KML is served as `application/vnd.google-earth.kml+xml`. The original sent
+  it as `text/html`, which would let a browser render event text as a page on
+  RIDE's origin.
+- Unknown paths under `/api/open511/` get an Open511 404 error with CORS
+  headers. The original returned an HTML page. The discovery document is also
+  served at `/api/open511` without the trailing slash.
+- The discovery document links to `jurisdiction`; the original's JSON linked
+  to `/help`, which RIDE doesn't serve.
+- Only v1 is mirrored. `/v2/events`, a separate and differently shaped API on
+  the original host, isn't needed by consumers moving to RIDE.
+- The order is the same on every page. The original listed events in storage
+  order when there was no `offset` parameter, and with one (even `offset=0`)
+  listed `status=ALL` results by age, archived and active mixed. Mixing the
+  two made its pages repeat and skip events.
 - Archived events from before RIDE aren't available.
 - There's no `/help` page yet, and no rate limit.
 
