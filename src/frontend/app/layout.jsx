@@ -162,6 +162,8 @@ export default function Layout() {
   const showUsersLink = has_organization && authContext.is_superuser;
   const showRoadConditionsLink = has_organization;
   const showChainUpsLink = has_organization && authContext.is_superuser;
+  // the Avalanche page is for approvers, while chain-ups are for superusers only
+  const showAvalancheLink = has_organization && authContext.is_approver;
 
   /* Rendering */
   // Main component
@@ -183,6 +185,10 @@ export default function Layout() {
 
             { showChainUpsLink &&
               <NavLink to="/chainups/" data-label="Chain-ups">Chain-ups</NavLink>
+            }
+
+            { showAvalancheLink &&
+              <NavLink to="/avalanche/" data-label="Avalanche">Avalanche</NavLink>
             }
           </nav>
         }

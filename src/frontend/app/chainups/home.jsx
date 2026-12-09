@@ -18,7 +18,7 @@ import Preview from "../events/Preview.jsx";
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faClock, faCalendar, faUser, faCheck, faToggleOn, faToggleOff, faEye } from '@fortawesome/pro-regular-svg-icons';
 
-import { TZ_SWITCH } from '../shared';
+import { formatDate, formatTime } from '../shared';
 
 // Styling
 import './home.scss';
@@ -236,23 +236,8 @@ export default function Home() {
     if (!user && !showExpiredWarning) return null;
 
     const dateObj = new Date(date);
-
-    const dateFormatted = dateObj.toLocaleDateString('en-CA', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-
-    const abbrev = dateObj >= TZ_SWITCH ? 'PCT': 'PDT';
-
-    const timeFormatted = dateObj.toLocaleTimeString('en-CA', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-      timeZone: 'America/Vancouver',
-      timeZoneName: 'short'
-    }).replace(/[CMP][DS]T/, abbrev);
+    const dateFormatted = formatDate(dateObj);
+    const timeFormatted = formatTime(dateObj);
 
     const expired = !user && new Date() > dateObj;
 

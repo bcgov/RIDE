@@ -1,0 +1,385 @@
+@use "../styles/variables.scss" as *;
+
+// DBC22-7472: RIDE-UI-Design › Avalanche - Event Management, frame 01
+.avalanche-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+  // 16px sides, so the card's edges line up with the logo and the user button
+  padding: 16px 16px 24px;
+  background: $Grey10;
+  color: $Type-Primary;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.avalanche-card {
+  flex: 1 0 auto;
+  padding: 24px;
+  border: 1px solid $Divider;
+  border-radius: 8px;
+  background: $White;
+
+  > .spinner-container {
+    height: auto;
+    padding: 48px 0;
+  }
+}
+
+.avalanche-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.avalanche-title {
+  @include heading-reset;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.3px;
+  color: $Type-Primary;
+}
+
+// Two 32px dropdowns in a 425px group
+.avalanche-filters {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  width: 425px;
+
+  .avalanche-filter {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ride-dropdown-label {
+    display: none;
+  }
+
+  .ride-dropdown-button {
+    width: 100%;
+    min-width: 0;
+    height: 32px;
+    padding: 0 12px 0 8px;
+    border: 1px solid $Divider;
+    border-radius: 4px;
+    background: $White;
+    font-size: 14px;
+    line-height: 20px;
+    color: $Type-Primary;
+    cursor: pointer;
+
+    &:hover {
+      border-color: $Input-border;
+      background: $White;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      background: $Grey20;
+      color: $Type-Disabled;
+      cursor: not-allowed;
+    }
+  }
+
+  .selected-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ride-dropdown-icon {
+    flex: none;
+    width: 12px;
+    height: 14px;
+    color: $Grey70;
+  }
+
+  .ride-dropdown-menu {
+    top: calc(100% + 4px);
+    min-width: 100%;
+    margin-top: 0;
+  }
+}
+
+// Table card
+.avalanche-table {
+  // 14px text when the table is narrower than its Figma widths
+  container-type: inline-size;
+  margin-top: 16px;
+  border: 1px solid $Divider;
+  border-radius: 8px;
+  background: $White;
+}
+
+.avalanche-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 12px;
+}
+
+.avalanche-count {
+  color: $Type-Secondary;
+}
+
+.avalanche-new {
+  display: flex;
+  gap: 16px;
+}
+
+// Buttons / Secondary
+.avalanche-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 5px 7px;
+  border: 1px solid $Border-dark;
+  border-radius: 4px;
+  background: $White;
+  color: $Type-Primary;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+
+  &:hover {
+    background: $Grey-invert;
+    color: $Type-Secondary;
+  }
+
+  &:active {
+    background: $Grey40;
+    color: $Type-Primary;
+  }
+
+  &:focus-visible {
+    background: $Grey40;
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  svg {
+    width: 12px;
+    height: 12px;
+    vertical-align: initial;
+  }
+
+  @include reduced-motion {
+    transition: none;
+  }
+}
+
+// Clip, not scroll: a scroll container here would stop the header sticking to the page
+.avalanche-scroll {
+  overflow-x: clip;
+  border-radius: 0 0 7px 7px;
+
+  // the column minimums and gaps, so the header and rows line up
+  > * {
+    min-width: 1080px;
+  }
+}
+
+.avalanche-grid {
+  display: grid;
+  // Figma widths at 1728px; actions take the rest
+  grid-template-columns: minmax(220px, 462px) minmax(180px, 320px) repeat(3, minmax(150px, 192px)) minmax(88px, 1fr);
+  column-gap: 24px;
+
+  > :first-child {
+    padding-left: 12px;
+  }
+}
+
+.avalanche-header {
+  // sticky at the page's top padding, so it sits flush at the top edge
+  position: sticky;
+  top: -16px;
+  z-index: 2;
+  padding: 12px 0;
+  border-block: 1px solid $Blue20;
+  background: $Blue10;
+  font-weight: 700;
+  color: $BC-Blue;
+}
+
+.avalanche-row {
+  position: relative;
+  padding: 12px 0;
+  background: $White;
+  transition: background-color 120ms ease-out;
+
+  &:nth-child(even) {
+    background: $Grey10;
+  }
+
+  &:last-child {
+    border-radius: 0 0 7px 7px;
+  }
+
+  @include reduced-motion {
+    transition: none;
+  }
+}
+
+// Cells may shrink, so long text cuts off or wraps instead of spilling over
+.avalanche-cell {
+  min-width: 0;
+}
+
+// The highway anchors the row; tags wrap with it, flush left under it
+.avalanche-highway {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+  color: $Type-Primary;
+}
+
+.avalanche-situation {
+  font-size: 16px;
+  line-height: 24px;
+  color: $Type-Primary;
+}
+
+.avalanche-place,
+.avalanche-type {
+  font-size: 14px;
+  line-height: 20px;
+  color: $Grey80;
+}
+
+// Never cut off: landmark descriptions have no length limit
+.avalanche-place {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 1400px) {
+  .avalanche-highway,
+  .avalanche-situation {
+    font-size: 14px;
+    line-height: 21px;
+  }
+
+  .avalanche-place {
+    margin-top: 2px;
+  }
+}
+
+.avalanche-tags {
+  display: inline-flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.avalanche-tag {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: $Grey-invert;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  color: $Type-Primary;
+
+  &--pending {
+    background: #F8EFD8;
+    color: #6C4A00;
+  }
+}
+
+// Date cells: time, date and who; time first in primary ink
+.avalanche-when {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  line-height: 21px;
+  color: $Grey80;
+  white-space: nowrap;
+
+  &-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    &:first-child {
+      color: $Type-Primary;
+    }
+
+    svg {
+      flex: none;
+      width: 16px;
+      height: 13px;
+      vertical-align: initial;
+    }
+  }
+
+  &-by {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &--overdue .avalanche-when-line {
+    color: $Error;
+  }
+}
+
+// Under the date, so the time and date line up with the other columns
+.avalanche-overdue {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 16px;
+  background: $Error;
+  color: $White;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.avalanche-actions {
+  display: flex;
+  align-self: center;
+  gap: 4px;
+  padding-right: 12px;
+}
+
+.avalanche-empty {
+  padding: 32px 12px;
+  text-align: center;
+  color: $Type-Secondary;
+}
+
+// the list couldn't be read before it first loaded
+.avalanche-error {
+  margin: 0;
+  padding: 32px 12px;
+  text-align: center;
+  color: $Type-Secondary;
+}
+
+.avalanche-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
