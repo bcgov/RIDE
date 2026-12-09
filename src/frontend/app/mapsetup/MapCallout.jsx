@@ -108,7 +108,7 @@ function placeClear(map, overlay, pixel, avoid) {
     return { name, box, score, offset: [ left - pixel[0], top - pixel[1] ] };
   });
 
-  const best = options.reduce((chosen, option) => (compare(option.score, chosen.score) < 0 ? option : chosen));
+  const best = options.reduce((chosen, option) => (compare(option.score, chosen.score) < 0 ? option : chosen), options[0]);
   const last = options.find((option) => option.name === overlay.calloutPlacement);
   const { name, box, offset } = last && compare(last.score, best.score) === 0 ? last : best;
 
