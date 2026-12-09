@@ -2,52 +2,62 @@ import Select from 'react-select';
 
 import { RestrictionsList } from '../references';
 import { DraggableRows } from '../shared';
-import { selectStyle } from '../../components/Map/helpers';
+import FormCard from '../../components/shared/FormCard';
+import { FORM_SELECT_COMPONENTS } from '../../components/shared/FormField';
 
 
-function Restriction({ id, item, change, update, current, }) {
+function Restriction({ id, index, item, change, update, current, }) {
   const placeholder = RestrictionsList.filter(
     (restriction) => item.id > 0 && restriction.label === item.label
   )[0]?.placeholder;
 
+  // Type and value side by side
   return (
-    <>
+    <div className="event-restriction-fields">
       <Select
         name={`restriction ${id}`}
-        value={[{ value: id, label: item.label }]}
+        aria-label={`Restriction ${index + 1}`}
+        className="form-select"
+        classNamePrefix="form-select"
+        components={FORM_SELECT_COMPONENTS}
+        placeholder="Select one"
+        value={id ? [{ value: id, label: item.label }] : null}
         options={ RestrictionsList.filter((item) => (
             item.id !== id && !current.includes(item.id)
           )).map((item) => ({ value: item.id, label: item.label }))
         }
         key={`restriction ${id}`}
-        styles={selectStyle}
         onChange={(changed) => { change(id, { id: changed.value, label: changed.label }) }}
       />
       <input
         // name={`${item.label} text ${id}`}
         key={`${item.label} text ${id}`}
         type="text"
+        className="ride-field-input"
+        aria-label={id ? `${item.label} value` : 'Restriction value'}
         defaultValue={item.text}
         disabled={id === 0}
         onBlur={(e) => update(id, {text: e.target.value}) }
         autoComplete="off"
         placeholder={placeholder}
       />
-    </>
+    </div>
   );
 }
 
-export default function Restrictions({ errors, event, dispatch }) {
+export default function Restrictions({ event, dispatch }) {
   return (
-    <DraggableRows
-      label="Restrictions"
-      appended="(optional)"
-      itemsSource={RestrictionsList}
-      Child={Restriction}
-      items={event.restrictions || []}
-      section='restrictions'
-      errors={errors}
-      dispatch={dispatch}
-    />
+    <FormCard title="Restrictions" className="event-restrictions-card">
+      <DraggableRows
+        label="Restrictions"
+        rowName="restriction"
+        itemsSource={RestrictionsList}
+        Child={Restriction}
+        items={event.restrictions || []}
+        section='restrictions'
+        dispatch={dispatch}
+        className="event-restriction-rows"
+      />
+    </FormCard>
   );
 }

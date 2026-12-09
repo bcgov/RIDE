@@ -259,12 +259,19 @@ export default function Scheduled({ errors, event, dispatch }) {
       </div>
     </div>
 
+    <div className={`title ${errors['Schedules'] ? 'error' : ''}`}>
+      <p>
+        <strong>Schedules</strong>
+        <span className="error-message">{errors['Schedules']}</span>
+      </p>
+    </div>
+
     <DraggableRows
       label="Schedules"
+      rowName="schedule"
       itemsSource={[]}
       items={event.timing.schedules}
       Child={Schedule}
-      errors={errors}
       childErrors={errors.schedules}
       dispatch={dispatch}
       section={'timing.schedules'}

@@ -680,15 +680,11 @@ export class EventForm extends Component {
                     }
 
                     { IMPACTS_FORMS.includes(event.type) &&
-                      <div className="section impacts">
-                        <Impacts errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
+                      <Impacts event={event} dispatch={eventDispatch} />
                     }
 
                     { CONDITIONS_FORMS.includes(event.type) &&
-                      <div className="section conditions">
-                        <Conditions errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
+                      <Conditions errors={errors} event={event} dispatch={eventDispatch} />
                     }
 
                     { event?.type === 'Planned event' &&
@@ -711,9 +707,7 @@ export class EventForm extends Component {
 
                   <FormGroup title="Optional details">
                     { RESTRICTIONS_FORMS.includes(event.type) &&
-                      <div className="section restrictions">
-                        <Restrictions errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
+                      <Restrictions event={event} dispatch={eventDispatch} />
                     }
 
                     { DELAYS_FORMS.includes(event.type) &&

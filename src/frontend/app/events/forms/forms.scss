@@ -200,14 +200,6 @@
       font-size: 14px;
     }
 
-    .is-closure {
-      background: $Red-dark;
-      color: white;
-      padding: 0.25rem 0.5rem;
-      border-radius: 8px;
-      margin-bottom: 0.75rem;
-    }
-
     .row {
       display: flex;
       justify-content: space-between;
@@ -281,60 +273,6 @@
         }
         select, input {
           border-color: red;
-        }
-      }
-    }
-
-    .handle {
-      flex: 0;
-      cursor: grab;
-      user-select: none;
-      font-size: 1rem;
-      font-weight: bold;
-      padding: 0 0.25rem;
-      display: grid;
-      align-items: top;
-
-      &.delete {
-        color: red;
-      }
-
-      &.inactive {
-        color: #ccc;
-        cursor: default;
-      }
-    }
-
-    .draggable {
-      display: flex;
-      margin-bottom: 0.5rem;
-
-      .control {
-
-        &.column {
-          flex-direction: column;
-        }
-
-        display: flex;
-        flex: 1;
-        select { flex: 1 }
-        > div { display: flex; }
-      }
-
-      .select-fill {
-        flex: 1;
-          select {
-            flex:1;
-          }
-        > div {
-          flex: 1;
-          display: flex;
-        }
-        .input {
-          display: block;
-          label {
-            display: block;
-          }
         }
       }
     }
@@ -598,7 +536,13 @@
     }
 
     &.scheduled {
-      .draggable {
+      // Rows 0.5rem apart and 0.5rem above "Add schedule", as before
+      .event-rows {
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+      }
+
+      .event-row {
         border: solid 1px black;
         background-color: white;
         border-radius: 8px;
@@ -612,10 +556,17 @@
             }
           }
         }
+      }
 
-        .handle {
-          margin-right: 0.5rem;
-        }
+      .event-row-main {
+        align-items: flex-start;
+      }
+
+      .event-row-body {
+        display: flex;
+        flex-direction: column;
+
+        > div { display: flex; }
       }
 
       button.day {
@@ -637,30 +588,6 @@
         font-weight: bold;
         text-decoration: underline;
         margin-right: 1rem;
-      }
-    }
-
-    &.impacts, &.conditions, &.scheduled {
-      .draggable {
-        .control {
-          flex-direction: column;
-        }
-      }
-      img::after {
-        width: 16px;
-      }
-    }
-
-    &.restrictions {
-
-      .draggable {
-        .control {
-          gap: 0.5rem;
-          > div, input {
-            padding-left: 0.3rem;
-            flex: 1;
-          }
-        }
       }
     }
 
@@ -856,6 +783,70 @@
 
   .event-delays-unit {
     flex: 1;
+  }
+}
+
+// Small grey hint at the top of a card (Conditions on road conditions)
+.event-card-hint {
+  max-width: none;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
+}
+
+// Traffic impact: a closure shows circle-exclamation inside its select and a note under its row
+.event-impact-select {
+  position: relative;
+
+  &.closed .form-select__value-container {
+    padding-right: 20px;
+  }
+}
+
+.event-impact-closed-icon {
+  position: absolute;
+  top: 50%;
+  right: 32px;
+  width: 12px;
+  height: 12px;
+  transform: translateY(-50%);
+  color: $Red-dark;
+  pointer-events: none;
+}
+
+// Indented past the grip, so it lines up with the select
+.event-impact-closed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: none;
+  margin: 4px 0 0;
+  padding-left: 21px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Red-dark;
+
+  svg {
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+// Restrictions: rows 8px apart, type and value as equal halves
+.event-rows.event-restriction-rows {
+  gap: 8px;
+}
+
+.event-restriction-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+
+  > * {
+    min-width: 0;
   }
 }
 
