@@ -5,7 +5,7 @@ import * as turf from '@turf/turf';
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faCheckDouble, faCircleCheck, faCircleX, faTrashCan, faXmark
+  faArrowsRotate, faChevronDown, faCircleCheck, faCircleX, faEye, faTrashCan, faXmark
 } from '@fortawesome/pro-regular-svg-icons';
 
 import { set } from '../../slices';
@@ -36,6 +36,9 @@ import { AuthContext } from '../../contexts';
 import { patch, getNextUpdate, getPendingNextUpdate } from '../../shared/helpers';
 import Tabs from '../../shared/Tabs';
 import ConfirmDialog from '../../components/shared/ConfirmDialog';
+import { FormGroup } from '../../components/shared/FormCard';
+import IconButton from '../../components/shared/IconButton';
+import PanelShell from '../../components/shared/PanelShell';
 import History from '../History/History';
 
 import './forms.scss';
@@ -158,8 +161,35 @@ function getVisibilityLayer(event) {
   }
 }
 
+// Preview toggle in the form head; greyed out until there is something to preview
+export function PreviewToggle({ pressed, disabled, onClick }) {
+  return (
+    <IconButton
+      icon={faEye}
+      label="Preview"
+      tooltip={disabled ? 'Choose a start point to preview' : 'Preview'}
+      variant="flyout"
+      pressed={!!pressed}
+      disabled={disabled}
+      onClick={onClick} />
+  );
+}
+
 export class EventForm extends Component {
   static contextType = AuthContext;
+
+  // The edit bar shows the saved highway, so it is read again only when another
+  // event or version loads, not as the pins move
+  static getDerivedStateFromProps(props, state) {
+    const { event } = props;
+    const savedKey = event.id ? `${event.id} v${event.version}` : null;
+    if (savedKey === state.savedKey) { return null; }
+
+    return {
+      savedKey,
+      savedHighway: event.id ? (event.location?.start?.name || '') : '',
+    };
+  }
 
   constructor(props) {
     super(props);
@@ -475,7 +505,7 @@ export class EventForm extends Component {
 
   render() {
     const { event, eventDispatch, cancel, goToFunc, serviceAreaBoundaries } = this.props;
-    const { errors, clearing } = this.state;
+    const { errors, clearing, savedHighway } = this.state;
 
     const { authContext } = this.context;
 
@@ -505,35 +535,131 @@ export class EventForm extends Component {
 
     const clearingRequested = this.context.authContext.is_approver && !event.approved && event.status === 'Inactive';
 
+    const cancelButton = (
+      <button type="button" className="event-form-btn event-form-btn--plain event-form-cancel" onClick={cancel}>
+        <FontAwesomeIcon icon={faXmark} aria-hidden="true" />
+        Cancel
+      </button>
+    );
+
+    let footer = null;
+    if (event.showHistory) {
+      footer = cancelButton;
+
+    } else if (event.location.start.name) {
+      footer = <>
+        { clearingRequested
+          ? <>
+              <button
+                type="button"
+                className="event-form-btn event-form-btn--primary"
+                onClick={() => this.setState({ clearing: true })}
+              ><FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />
+                Clear
+              </button>
+
+              <button
+                type="button"
+                className="event-form-btn event-form-btn--plain"
+                onClick={(e) => this.handleSubmit(e, 'Reject Clear', { status: 'Active' })}
+              ><FontAwesomeIcon icon={faCircleX} aria-hidden="true" />
+                Reject Clear
+              </button>
+            </>
+          : <>
+              <button
+                type="button"
+                className="event-form-btn event-form-btn--primary"
+                onClick={(e) => this.handleSubmit(e, this.getLabel())}
+              ><FontAwesomeIcon icon={faCircleCheck} aria-hidden="true" />
+                {this.getLabel()}
+              </button>
+
+              { event.id &&
+                <button
+                  type="button"
+                  className="event-form-btn event-form-btn--plain"
+                  onClick={() => this.setState({ clearing: true })}
+                ><FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />
+                  Clear
+                </button>
+              }
+            </>
+        }
+
+        { event.id && event.type === 'ROAD_CONDITION' &&
+          <button
+            type="button"
+            className={`event-form-btn event-form-btn--plain ${pendingNextUpdate ? '' : 'disabled'}`}
+            aria-disabled={!pendingNextUpdate || undefined}
+            onClick={() => {
+              if (pendingNextUpdate) {
+                patch(
+                  `${API_HOST}/api/events/${event.id}`,
+                  { timing: { nextUpdate: pendingNextUpdate.toISOString() } },
+
+                ).then((event) => {
+                  eventDispatch({ type: 'reset form', cancel: true, value: event, showPreview: true, showForm: false });
+                  this.props.setAlertContext({
+                    type: 'success',
+                    message: 'Event reconfirmed',
+                  });
+
+                }).catch((error) => {
+                  this.props.setAlertContext?.({ message: error.message });
+                });
+              }
+            }}
+          >
+            <FontAwesomeIcon icon={faArrowsRotate} aria-hidden="true" />
+            Reconfirm
+          </button>
+        }
+
+        {cancelButton}
+      </>;
+    }
+
+    const title = <>
+      { event.id ? 'Edit' : 'New' }&nbsp;
+      { switchType
+        ? <span className="event-form-type">
+            <select
+              aria-label="Event type"
+              value={event.type}
+              onChange={(e) => eventDispatch({ type: 'set type', value: { type: e.target.value } })}
+            >
+              { CHANGE_TYPE_FORMS.map((t) => {
+                return <option key={t} value={t}>{getLabel(t)}</option>
+              })}
+            </select>
+            <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" />
+          </span>
+        : getLabel(event.type)
+      }
+    </>;
+
     return (
     <div className="form">
-      <form id='event-form' ref={this.formRef}>
-        <div className="section form-header">
-          <div className="title">
-            <h4>
-              { event.id ? 'Edit' : 'Create' }&nbsp;
-              { switchType
-                ? <select
-                    value={event.type}
-                    onChange={(e) => eventDispatch({ type: 'set type', value: { type: e.target.value } })}
-                  >
-                    { CHANGE_TYPE_FORMS.map((t) => {
-                      return <option key={t}>{t}</option>
-                    })}
-                  </select>
-                : getLabel(event.type)
-              }
-            </h4>
-
-            <button type="button" onClick={() => eventDispatch({ type: 'set', value: { showPreview: !event.showPreview } })}>
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M320 144C254.8 144 201.2 173.6 160.1 211.7C121.6 247.5 95 290 81.4 320C95 350 121.6 392.5 160.1 428.3C201.2 466.4 254.8 496 320 496C385.2 496 438.8 466.4 479.9 428.3C518.4 392.5 545 350 558.6 320C545 290 518.4 247.5 479.9 211.7C438.8 173.6 385.2 144 320 144zM127.4 176.6C174.5 132.8 239.2 96 320 96C400.8 96 465.5 132.8 512.6 176.6C559.4 220.1 590.7 272 605.6 307.7C608.9 315.6 608.9 324.4 605.6 332.3C590.7 368 559.4 420 512.6 463.4C465.5 507.1 400.8 544 320 544C239.2 544 174.5 507.2 127.4 463.4C80.6 419.9 49.3 368 34.4 332.3C31.1 324.4 31.1 315.6 34.4 307.7C49.3 272 80.6 220 127.4 176.6zM320 400C364.2 400 400 364.2 400 320C400 290.4 383.9 264.5 360 250.7C358.6 310.4 310.4 358.6 250.7 360C264.5 383.9 290.4 400 320 400zM240.4 311.6C242.9 311.9 245.4 312 248 312C283.3 312 312 283.3 312 248C312 245.4 311.8 242.9 311.6 240.4C274.2 244.3 244.4 274.1 240.5 311.5zM286 196.6C296.8 193.6 308.2 192.1 319.9 192.1C328.7 192.1 337.4 193 345.7 194.7C346 194.8 346.2 194.8 346.5 194.9C404.4 207.1 447.9 258.6 447.9 320.1C447.9 390.8 390.6 448.1 319.9 448.1C258.3 448.1 206.9 404.6 194.7 346.7C192.9 338.1 191.9 329.2 191.9 320.1C191.9 309.1 193.3 298.3 195.9 288.1C196.1 287.4 196.2 286.8 196.4 286.2C208.3 242.8 242.5 208.6 285.9 196.7z"/></svg>
-              Preview
-            </button>
-          </div>
-          { event.id && <div className="subtitle">{event.id} v{event.version}</div> }
-        </div>
+      <PanelShell
+        as="form"
+        id="event-form"
+        ref={this.formRef}
+        onClose={cancel}
+        barLabel={savedHighway}
+        title={title}
+        subtitle={event.id && `${event.id} v${event.version}`}
+        actions={
+          <PreviewToggle
+            pressed={event.showPreview}
+            disabled={!event.location.start.name}
+            onClick={() => eventDispatch({ type: 'set', value: { showPreview: !event.showPreview } })} />
+        }
+        bodyScrolls={false}
+        footer={footer}>
 
         <Tabs
+          className="ride-panel-tabs"
           onChange={(tabName) => {
             eventDispatch({ type: 'show history', show: tabName === 'history' });
           }}>
@@ -543,9 +669,9 @@ export class EventForm extends Component {
               name='edit'
               label='Edit event'>
 
-              <div className="form-container">
-                <div className="form-body">
-                  { event.location.start.name && <>
+              <div className="event-form-body">
+                { event.location.start.name && <>
+                  <FormGroup title="Basic information">
                     <div className="section location">
                       <Location errors={errors} event={event} dispatch={eventDispatch} goToFunc={goToFunc} map={this.props.map} />
                     </div>
@@ -562,21 +688,15 @@ export class EventForm extends Component {
                       </div>
                     }
 
-                    { DELAYS_FORMS.includes(event.type) &&
-                      <div className="section delays">
-                        <Delays errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
-                    }
-
-                    { RESTRICTIONS_FORMS.includes(event.type) &&
-                      <div className="section restrictions">
-                        <Restrictions errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
-                    }
-
                     { CONDITIONS_FORMS.includes(event.type) &&
                       <div className="section conditions">
                         <Conditions errors={errors} event={event} dispatch={eventDispatch} />
+                      </div>
+                    }
+
+                    { event?.type === 'Planned event' &&
+                      <div className="section scheduled">
+                        <Scheduled errors={errors} event={event} dispatch={eventDispatch} />
                       </div>
                     }
 
@@ -590,10 +710,18 @@ export class EventForm extends Component {
                         />
                       </div>
                     }
+                  </FormGroup>
 
-                    { event?.type === 'Planned event' &&
-                      <div className="section scheduled">
-                        <Scheduled errors={errors} event={event} dispatch={eventDispatch} />
+                  <FormGroup title="Optional details">
+                    { RESTRICTIONS_FORMS.includes(event.type) &&
+                      <div className="section restrictions">
+                        <Restrictions errors={errors} event={event} dispatch={eventDispatch} />
+                      </div>
+                    }
+
+                    { DELAYS_FORMS.includes(event.type) &&
+                      <div className="section delays">
+                        <Delays errors={errors} event={event} dispatch={eventDispatch} />
                       </div>
                     }
 
@@ -614,9 +742,8 @@ export class EventForm extends Component {
                         <InternalNotes event={event} dispatch={eventDispatch} />
                       </div>
                     }
-                  </>}
-                </div>
-
+                  </FormGroup>
+                </>}
               </div>
             </Tabs.Tab>
           }
@@ -627,93 +754,8 @@ export class EventForm extends Component {
             </Tabs.Tab>
           }
         </Tabs>
+      </PanelShell>
 
-        { event.location.start.name && !event.showHistory &&
-          <div className="section buttons">
-            { clearingRequested
-              ? <>
-                  <button
-                    type="button"
-                    onClick={() => this.setState({ clearing: true })}
-                  ><FontAwesomeIcon icon={faTrashCan} />
-                    Clear
-                  </button>
-
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={(e) => this.handleSubmit(e, 'Reject Clear', { status: 'Active' })}
-                  ><FontAwesomeIcon icon={faCircleX} />
-                    Reject Clear
-                  </button>
-                </>
-              : <>
-                  <button type="button" onClick={(e) => this.handleSubmit(e, this.getLabel())}>
-                    <FontAwesomeIcon icon={faCircleCheck} />
-                    {this.getLabel()}
-                  </button>
-
-                  { event.id &&
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => this.setState({ clearing: true })}
-                    ><FontAwesomeIcon icon={faTrashCan} />
-                      Clear
-                    </button>
-                  }
-                </>
-            }
-
-            { event.id && event.type === 'ROAD_CONDITION' &&
-              <button
-                type="button"
-                className={`secondary ${pendingNextUpdate ? '' : 'disabled'}`}
-                onClick={() => {
-                  if (pendingNextUpdate) {
-                    patch(
-                      `${API_HOST}/api/events/${event.id}`,
-                      { timing: { nextUpdate: pendingNextUpdate.toISOString() } },
-
-                    ).then((event) => {
-                      eventDispatch({ type: 'reset form', cancel: true, value: event, showPreview: true, showForm: false });
-                      this.props.setAlertContext({
-                        type: 'success',
-                        message: 'Event reconfirmed',
-                      });
-
-                    }).catch((error) => {
-                      this.props.setAlertContext?.({ message: error.message });
-                    });
-                  }
-                }}
-              >
-                <FontAwesomeIcon icon={faCheckDouble} />
-                Reconfirm
-              </button>
-            }
-
-
-            <div style={{flex: 1}}></div>
-
-            <button type="button" className="cancel" onClick={cancel}>
-              <FontAwesomeIcon icon={faXmark} />
-              Cancel
-            </button>
-          </div>
-        }
-
-        {event.showHistory &&
-          <div className="section buttons">
-            <div style={{flex: 1}}></div>
-
-            <button type="button" className="cancel" onClick={cancel}>
-              <FontAwesomeIcon icon={faXmark} />
-              Cancel
-            </button>
-          </div>
-        }
-      </form>
       <ConfirmDialog
         open={clearing}
         title={`Clear ${event?.id}`}
