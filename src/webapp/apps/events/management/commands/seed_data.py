@@ -1348,10 +1348,16 @@ class Command(BaseCommand):
         return avalanche_area
 
     def lock_avalanche_area(self, avalanche_area, segment, avalanche_areas, impacts, creator):
-        ''' Report an active avalanche incident along the area, so it can't be changed '''
+        '''
+        Report an active avalanche incident from the area's first point to its
+        last, as the Avalanche page does, so the area can't be changed
+        '''
 
         location = stretch_location(segment, avalanche_area.geometry)
         data = self.random_event(location, impacts, major=True, event_type='Incident', category='Avalanche')
+        # the server builds the location and line from the area's points
+        first, *_, last = avalanche_area.points
+        data['location']['avalanche'] = {'area': avalanche_area.id, 'start': first['id'], 'end': last['id']}
         event = self.save_event(0, data, creator)
 
         events = get_active_avalanche_events()

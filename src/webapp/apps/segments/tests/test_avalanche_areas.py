@@ -177,6 +177,7 @@ class TestCreate(AvalancheAreaTestCase):
         assert area['district'] == self.service_area.parent_id
         named = Route.objects.filter(name=ROAD).first()
         assert area['route'] == nearest_segment(Point(*self.start, srid=4326), named).route_id
+        assert area['road_name'] == ROAD
         assert area['user']['id'] == self.superuser.id
         assert area['has_active_events'] is False
         assert area['geometry']['type'] == 'LineString'
@@ -284,6 +285,7 @@ class TestCreate(AvalancheAreaTestCase):
                 point('end', 'End', self.end, road=road),
             ])
             assert area['route'] == route_id
+            assert area['road_name'] == road
             self.client.delete(f'{URL}/{area["id"]}')
 
     def test_start_in_service_area(self):
