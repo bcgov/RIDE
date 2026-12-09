@@ -18,12 +18,13 @@ function reconfirmBlocked(event) {
 // Props:
 //   event: the row from /api/avalanche-events
 //   now: the time Overdue is checked against
+//   onOpen: called with the event when the row is clicked, or Enter or Space is pressed on it
 //   busy: a reconfirm or clear of this row is under way
 //   onReconfirm, onClear: called with the event; no buttons without them
 export default function AvalancheRow(props) {
   /* Setup */
   // Props
-  const { event, now, busy, onReconfirm, onClear } = props;
+  const { event, now, onOpen, busy, onReconfirm, onClear } = props;
 
   const tags = rowTags(event);
   const nextUpdate = nextUpdateOf(event);
@@ -32,7 +33,17 @@ export default function AvalancheRow(props) {
   /* Rendering */
   // Main Component
   return (
-    <div className="avalanche-grid avalanche-row" role="row">
+    <div
+      className={`avalanche-grid avalanche-row ${onOpen ? 'avalanche-row--clickable' : ''}`}
+      role="row"
+      tabIndex={onOpen ? 0 : undefined}
+      onClick={onOpen && (() => onOpen(event))}
+      onKeyDown={onOpen && ((e) => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          onOpen(event);
+        }
+      })}>
       <div className="avalanche-cell" role="cell">
         <div className="avalanche-highway">
           {event.highway}
@@ -70,7 +81,8 @@ export default function AvalancheRow(props) {
         }
       </div>
 
-      <div className="avalanche-cell avalanche-actions" role="cell">
+      {/* the buttons act on the row without opening it, even when disabled */}
+      <div className="avalanche-cell avalanche-actions" role="cell" onClick={(e) => e.stopPropagation()}>
         {onReconfirm &&
           <IconButton
             icon={faArrowsRotate}

@@ -427,6 +427,15 @@
   }
 }
 
+// DBC22-7472: an avalanche Location select showing its placeholder
+.event-avalanche-empty .ride-field-select-control {
+  color: $Type-Disabled;
+
+  option {
+    color: $Type-Primary;
+  }
+}
+
 // Read-only value under its label (a fixed category, a bulk segment)
 .event-field-text {
   max-width: none;
