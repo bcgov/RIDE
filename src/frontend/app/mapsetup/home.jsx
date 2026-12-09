@@ -404,7 +404,7 @@ export default function Home() {
     const extent = createEmpty();
     lines.forEach((line) => extend(extent, line.getGeometry().getExtent()));
     map.getView().fit(buffer(extent, MARKER_ZOOM_BUFFER), {
-      padding: Array(4).fill(MARKER_ZOOM_PADDING),
+      padding: [ MARKER_ZOOM_PADDING, MARKER_ZOOM_PADDING, MARKER_ZOOM_PADDING, MARKER_ZOOM_PADDING ],
       duration: motion(300),
       minResolution: MARKER_ZOOM_RESOLUTION,
     });
