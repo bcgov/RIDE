@@ -2,12 +2,34 @@
 import { useId } from 'react';
 
 // External imports
-import { Field, Label, Description } from '@headlessui/react';
+import { Field, Label, Description, Select } from '@headlessui/react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleExclamation } from '@fortawesome/pro-regular-svg-icons';
+import { faChevronDown, faCircleExclamation } from '@fortawesome/pro-regular-svg-icons';
 
 // Styling
 import './FormField.scss';
+
+// Native dropdown in the form field style, with its chevron. Inside a FormField
+// the Headless Select is wired to the label and messages.
+// Props: className on the wrapper; any other props go on the <select>
+// https://headlessui.com/react/select
+export function FieldSelect(props) {
+  /* Setup */
+  // Props
+  const { className, children, ...rest } = props;
+
+  /* Rendering */
+  // Main Component
+  return (
+    <span className={`ride-field-select ${className || ''}`}>
+      <Select {...rest} className="ride-field-select-control">
+        {children}
+      </Select>
+
+      <FontAwesomeIcon icon={faChevronDown} className="ride-field-select-icon" aria-hidden="true" />
+    </span>
+  );
+}
 
 // Labelled form field: label 8px above the control, then a hint and an error line.
 // Props:
