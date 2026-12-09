@@ -694,14 +694,12 @@ export class EventForm extends Component {
                     }
 
                     { TIMING_FORMS.includes(event.type) &&
-                      <div className="section timing">
-                        <EventTiming
-                          errors={errors}
-                          event={event}
-                          dispatch={eventDispatch}
-                          isRoadCondition={CONDITIONS_FORMS.includes(event.type)}
-                        />
-                      </div>
+                      <EventTiming
+                        errors={errors}
+                        event={event}
+                        dispatch={eventDispatch}
+                        isRoadCondition={CONDITIONS_FORMS.includes(event.type)}
+                      />
                     }
                   </FormGroup>
 
