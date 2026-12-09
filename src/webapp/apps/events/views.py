@@ -25,7 +25,7 @@ from apps.shared import tz_finder
 from apps.shared.serializers import ReadOnly
 from apps.users.permissions import IsApprover, IsSuperuser, IsVerifiedUser
 from .enums import EventType
-from .helpers import get_default_next_update, get_chainup_next_update
+from .helpers import get_default_next_update, get_chainup_next_update, get_reconfirm_next_update
 from .models import Note, TrafficImpact
 from .serializers import NoteSerializer, PendingSerializer, PublicEventSerializer, RcSerializer, ChainUpEventSerializer
 from .serializers import AvalancheEventSerializer, TrafficImpactSerializer
@@ -496,7 +496,45 @@ class AvalancheEvents(viewsets.ReadOnlyModelViewSet):
             areas = get_user_service_areas(user)
             queryset = queryset.filter(Q(service_area__in=areas) | Q(service_area__parent__in=areas))
 
+        if self.action == 'reconfirm':
+            # held until the reconfirmed version is saved
+            queryset = queryset.select_for_update(of=('self',))
+
         return queryset
+
+    @action(detail=True, methods=['post'])
+    def reconfirm(self, request, id=None):
+        '''
+        Record that an approver has checked the event, and move an incident's
+        next update forward.  Refused while a change awaits approval, as saving
+        would take it out of the approval queue.
+        '''
+
+        try:
+            with transaction.atomic():
+                event = self.get_object()
+                if event.status != 'Active':
+                    return Response({'detail': 'Only active events can be reconfirmed'},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                if not event.approved:
+                    return Response({'detail': 'Approve or reject the change awaiting approval first'},
+                                    status=status.HTTP_400_BAD_REQUEST)
+
+                # incidents managed by end time only, and planned events, keep theirs
+                if event.event_type == 'Incident' and event.next_update is not None:
+                    event.next_update = get_reconfirm_next_update(event.severity) or event.next_update
+
+                # the time makes a new version even when only the user changes
+                now = datetime.datetime.now(tz=datetime.timezone.utc)
+                event.user = request.user
+                event.meta = {'source': 'reconfirm_avalanche', 'reconfirmed': now.isoformat()}
+                event.save()
+
+        except ValidationError as exc:
+            # queueing the Open511 sync failed, so nothing is saved
+            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(self.get_serializer(event).data)
 
 
 # DBC22-8073: read only; events are created and changed through Events, which
