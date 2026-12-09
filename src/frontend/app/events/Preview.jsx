@@ -84,18 +84,31 @@ function RailPoint({ label, name, lines }) {
 //   event, dispatch, mapRef: the event, its form's dispatch and the map, as before
 //   segments: road condition segments, picked in the dark bar
 //   onComputed: called with the server's { description, ivr }
-//   hideRestrictions: leaves out the Restrictions card
+//   hideRestrictions: leaves out the Restrictions card (always left out for an avalanche area's events)
 //   lengthKm: length to show on the location rail, in place of the route's
 export default function Preview({ event, dispatch, mapRef, segments, onComputed, hideRestrictions, lengthKm }) {
   const displayed = event.preview || event;
 
   const start = displayed.location.start || {};
   const end = displayed.location.end || {};
-  const isLinear = !!end.name;
-  let startNearbies = (start.nearby || []).map((loc) => loc.phrase);
-  if (start.other && start.useOther) { startNearbies.push(start.other); }
-  let endNearbies = (end.nearby || []).map((loc) => loc.phrase) || [];
-  if (end.other && end.useOther) { endNearbies.push(end.other); }
+
+  // DBC22-7472: an event in an avalanche area shows its points' names and
+  // descriptions on the rail, without the nearby list
+  const isAreaEvent = !!displayed.location.avalanche;
+  const samePoint = isAreaEvent && !!start.point && start.point.id === end.point?.id;
+  const isLinear = !!end.name && !samePoint;
+
+  const railPoint = (location) => {
+    if (isAreaEvent && location.point) {
+      return { name: location.point.name, lines: location.point.description ? [location.point.description] : [] };
+    }
+
+    const lines = (location.nearby || []).map((loc) => loc.phrase);
+    if (location.other && location.useOther) { lines.push(location.other); }
+    return { name: location.name, lines };
+  };
+  const startPoint = railPoint(start);
+  const endPoint = railPoint(end);
 
   // Timing
   const nextUpdate = displayed?.timing?.nextUpdate ? new Date(displayed.timing.nextUpdate) : null;
@@ -119,7 +132,10 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed,
   }, [routeGeometry]);
   const liveMetres = useSyncExternalStore(subscribeRoute, () => routeGeometry ? getLength(routeGeometry) : 0);
 
-  // Description / IVR with EventPreview (build_event_description)
+  // Description / IVR with EventPreview (build_event_description). A saved event's
+  // text is asked for once per version, so polling doesn't post it again.
+  const saved = !event.showForm && !event.showHistory && !!displayed.id;
+  const requestKey = saved ? `${displayed.id} ${displayed.version} ${displayed.last_updated}` : displayed;
   useEffect(() => {
     if (event.preview) return;
     setComputed(null);
@@ -137,7 +153,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed,
         });
     }, 250);
     return () => clearTimeout(handle);
-  }, [displayed, event.preview]);
+  }, [requestKey, event.preview]);
 
   const description = event.preview ? (displayed.description || '') : computed?.description;
   const ivr = event.preview ? (displayed.ivr || '') : computed?.ivr;
@@ -281,7 +297,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed,
           {start.name && !hasError &&
             <section className={`event-preview-rail ${isLinear ? 'event-preview-rail--linear' : ''}`} aria-label="Location">
               <FontAwesomeIcon icon={faCircleDot} className="event-preview-rail-start" aria-hidden="true" />
-              <RailPoint label="Starts" name={start.name} lines={startNearbies} />
+              <RailPoint label="Starts" name={startPoint.name} lines={startPoint.lines} />
 
               {isLinear && <>
                 {showKm ?
@@ -290,7 +306,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed,
                 }
 
                 <FontAwesomeIcon icon={faLocationDot} className="event-preview-rail-end" aria-hidden="true" />
-                <RailPoint label="Ends" name={end.name} lines={endNearbies} />
+                <RailPoint label="Ends" name={endPoint.name} lines={endPoint.lines} />
               </>}
             </section>
           }
@@ -313,7 +329,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed,
             </PreviewCard>
           }
 
-          {!hideRestrictions && displayed.restrictions.length > 0 &&
+          {!hideRestrictions && !isAreaEvent && displayed.restrictions.length > 0 &&
             <PreviewCard title="Restrictions" deep>
               {displayed.restrictions.map((restriction) => (
                 <PreviewRow key={restriction.id ?? restriction.label} icon={faTriangleExclamation}>
