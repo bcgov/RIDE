@@ -575,6 +575,12 @@ inactive event" action makes to advance the id sequence. It differs from the ori
   listed `status=ALL` results by age, archived and active mixed; a `created`
   or `updated` filter also sorted by that field. Mixing those made its pages
   repeat and skip events.
+- `event_subtypes` holds the first subtype RIDE's push sends. For most planned
+  events the push sends the situation's subtype followed by `PLANNED_EVENT`,
+  and the original served either one: in a capture of 158 such events it
+  served the first for 107, `PLANNED_EVENT` for 48 and something else for 3,
+  with the same situation going both ways. So `event_subtypes` and the
+  `event_subtype` filter differ from the original for some planned events.
 - Archived events from before RIDE aren't available.
 - There's no `/help` page yet, and no rate limit.
 - Responses say how long caches may keep them (`Cache-Control`): 30 seconds
