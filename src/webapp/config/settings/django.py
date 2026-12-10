@@ -103,7 +103,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'debug_toolbar.middleware.DebugToolbarMiddleware',
     'allauth.account.middleware.AccountMiddleware',
-    'django.contrib.auth.middleware.LoginRequiredMiddleware',
+    'apps.shared.middleware.LoginRequiredMiddleware',
     'django_prometheus.middleware.PrometheusAfterMiddleware',
 ]
 

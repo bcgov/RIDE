@@ -14,13 +14,13 @@ from rest_framework.renderers import BaseRenderer, JSONRenderer
 
 from . import documents
 from .constants import (
-    BASE_PATH,
     EXTENSIONS_NAMESPACE,
     GML_NAMESPACE,
     GML_SRS_NAME,
     LANGUAGE,
     ROAD_EXTENSIONS_NAMESPACE,
     VERSION,
+    root_url,
 )
 
 
@@ -264,7 +264,7 @@ class Open511XMLRenderer(BaseRenderer):
         request = (renderer_context or {}).get('request')
         # The API root, as the original's was, so an empty href (the up link of a
         # top level resource) resolves to the discovery document
-        base = request.build_absolute_uri(BASE_PATH) if request else ''
+        base = root_url(request)
         uses_gml = 'events' in data or 'geographies' in data
 
         body = document_body(data)

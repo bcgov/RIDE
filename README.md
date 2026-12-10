@@ -416,6 +416,7 @@ start script runs.
 | `EVENT_PREFIX` | no | Prefix for generated event IDs. Default `RIDE` |
 | `OPEN511_API_URL`, `OPEN511_API_KEY` | no | Open511 events endpoint that approved events are published to. The sync is skipped, with a warning, when they're unset |
 | `DISABLE_OPEN511_SYNC` | no | Skip publishing altogether. Default `False`, and always skipped under test |
+| `OPEN511_PUBLIC_URL` | no | Where consumers reach RIDE's own Open511 API: an http or https URL with a host, e.g. `https://gateway.example` for a gateway's root. Links in its responses are built from it. Unset, they use each request's host and `/api/open511`. RIDE won't start with a malformed value. See [Behind a gateway](#behind-a-gateway) |
 | `ROUTE_PLANNER_API_URL`, `ROUTE_PLANNER_API_KEY` | no | BC Route Planner, for TLIDs and route geometries. The URL needs a trailing slash |
 | `RIDE_FROM_EMAIL_DEFAULT` | no | Sender for access request emails. Default `DoNotReply@gov.bc.ca` |
 | `ACCESS_REQUEST_RECEIVERS` | no | Semicolon-separated recipients for access requests. Default `ride.support@gov.bc.ca` |
@@ -548,7 +549,8 @@ same events the sync publishes. It differs from the original in a few ways:
   original returned 500 for both, except that an unknown event in XML was an
   empty `<events/>` document with status 200.
 - Pages link to the next page (`next_url`) as well as the previous one.
-- Relative links include the `/api/open511` prefix.
+- Links include the `/api/open511` prefix, unless `OPEN511_PUBLIC_URL` says
+  the API is published elsewhere (see below).
 - A filter that matches nothing returns an empty list. The original returned
   error 1008, "Error processing OP5 event data".
 - `road_name` ignores case, and empty parameters (`status=`, `bbox=`) are
@@ -570,10 +572,46 @@ same events the sync publishes. It differs from the original in a few ways:
   repeat and skip events.
 - Archived events from before RIDE aren't available.
 - There's no `/help` page yet, and no rate limit.
+- Responses say how long caches may keep them (`Cache-Control`): 30 seconds
+  for events, an hour for the other resources, 30 seconds for errors, and
+  never for preflight requests. The values are in `apps/open511/constants.py`.
 
 The 11 areas and the jurisdiction details are constants in
 `apps/open511/constants.py`, and the province boundary is
 `apps/open511/data/jurisdiction_geography.json`, copied from the original API.
+
+#### Behind a gateway
+
+The API is meant to be published through an API gateway, with nginx caching
+in front of it. For that:
+
+- Set `OPEN511_PUBLIC_URL` to the address consumers use, e.g.
+  `https://gateway.example` when the gateway serves `/events` at its root as
+  the original did, or `https://gateway.example/open511` for a path. Every
+  link (`url`, `jurisdiction_url`, `next_url`, `meta`, the XML base) is then
+  built from it, so they point at the gateway and are the same however a
+  request reached RIDE. Without it, links use the host and scheme of each
+  request (`X-Forwarded-Proto` must be a lowercase `https`), and a cache must
+  key on the host too.
+- The host the gateway forwards must be in `DJANGO_ALLOWED_HOSTS`, or every
+  request is an HTML 400.
+- Caches must keep JSON and XML apart: the same URL returns either, chosen by
+  the `Accept` header (`Vary: Accept`). nginx honours `Vary`; Kong's
+  proxy-cache doesn't, so give it `vary_headers: ["Accept"]`. Kong also
+  ignores `Cache-Control` unless `cache_control: true` (its default keeps
+  responses for 5 minutes), and caches only `application/json` and
+  `text/plain` unless `content_type` lists the XML and KML types too.
+- Key on the full query string as sent (`$request_uri`): page links repeat a
+  request's parameters, unknown ones included.
+- Responses carry `Cache-Control`, which nginx follows. Don't cache preflight
+  (`OPTIONS`) requests or 5xx responses.
+- The API answers CORS itself; a second `Access-Control-Allow-Origin` from the
+  gateway would make browsers reject responses.
+- If the gateway takes API keys in the query string, it should remove them
+  before forwarding, or they appear in `next_url`.
+- Responses don't vary on cookies, so a cache needn't keep a copy per
+  cookie: `apps/shared/middleware.py` checks a view's login exemption before
+  loading the session.
 
 ### Background tasks
 
