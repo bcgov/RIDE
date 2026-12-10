@@ -79,12 +79,7 @@ function matchRoad(event, road) {
   const end = event?.location?.end;
   const roadLabel = road?.label || '';
 
-  // DBC22-6323 filter bulk rcs with segment name
-  if (event.segment?.name && roadLabel) {
-    const escapedRoadLabel = roadLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const roadNamePattern = new RegExp(`(^|[^A-Za-z0-9])${escapedRoadLabel}($|[^A-Za-z0-9])`);
-    if (roadNamePattern.test(event.segment.name)) { return true; }
-  }
+  if (event.segment?.route) { return event.segment.route === road?.value; }
 
   if (roadLabel.startsWith('Highway ')) {
     const route = roadLabel.split(' ').pop();
