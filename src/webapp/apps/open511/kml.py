@@ -4,6 +4,8 @@ CRLF line endings, one "DriveBC" document with an "Active Events" folder, and
 a placemark per event, with its text in CDATA sections. As there, only the
 event resources offer KML, and it has no pagination or meta.
 '''
+from html import escape
+
 from rest_framework.renderers import BaseRenderer
 
 from .renderers import clean, number
@@ -86,8 +88,10 @@ def placemark(event):
         ('Created', event['created']),
         ('Updated', event['updated']),
     ]
+    # The description is HTML: escape event text (staff enter some of it) so
+    # it can't add markup, such as a script, to a viewer's balloon
     summary = CRLF.join(
-        ['<ul>'] + [f'    <li><b>{label}</b> - {value}</li>' for label, value in details] + ['</ul>']
+        ['<ul>'] + [f'    <li><b>{label}</b> - {escape(str(value), quote=False)}</li>' for label, value in details] + ['</ul>']
     )
     lines = [
         '<name>', *cdata(event['event_type']), '</name>',
