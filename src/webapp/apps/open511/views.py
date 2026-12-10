@@ -1,5 +1,6 @@
 from urllib.parse import urlencode
 
+from django.utils.cache import patch_vary_headers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,7 +8,7 @@ from rest_framework.views import APIView
 from apps.events.models import Event, TrafficImpact
 
 from . import documents
-from .constants import ERROR_NOT_FOUND, JURISDICTION_ID, path
+from .constants import BASE_PATH, DOCUMENT_MAX_AGE, ERROR_MAX_AGE, ERROR_NOT_FOUND, EVENT_MAX_AGE, JURISDICTION_ID, path, public_url
 from .errors import Open511Error
 from .filters import EXCLUDED_EVENT_TYPES, filter_events, page, parse_pagination
 from .negotiation import Open511ContentNegotiation
@@ -51,6 +52,8 @@ class Open511View(APIView):
     renderer_classes = [Open511JSONRenderer, Open511XMLRenderer]
     content_negotiation_class = Open511ContentNegotiation
     http_method_names = ['get', 'head', 'options']
+    # Seconds a cache may keep a successful response (see constants)
+    max_age = DOCUMENT_MAX_AGE
 
     def handle_exception(self, exc):
         # As in the original API, errors are never KML: they fall back to JSON
@@ -77,6 +80,16 @@ class Open511View(APIView):
             if requested_headers:
                 response['Access-Control-Allow-Headers'] = requested_headers
             response['Access-Control-Max-Age'] = '86400'
+            # The answer echoes the request's headers: browsers keep it
+            # (Max-Age), shared caches must not
+            patch_vary_headers(response, ['Access-Control-Request-Headers'])
+            response['Cache-Control'] = 'no-store'
+        elif response.status_code == 200:
+            response['Cache-Control'] = f'public, max-age={self.max_age}'
+        else:
+            # Bad parameters and unknown events, briefly: an event can be
+            # published moments later
+            response['Cache-Control'] = f'public, max-age={ERROR_MAX_AGE}'
         return response
 
     def serializer_context(self):
@@ -116,7 +129,9 @@ class NotFound(Open511View):
         return super().perform_content_negotiation(request, force=True)
 
     def get(self, request, *args, **kwargs):
-        raise Open511Error(f"Resource not found: '{request.path}'", ERROR_NOT_FOUND, 404)
+        # The path as the consumer requested it, which may not start with BASE_PATH
+        requested = public_url()[1] + request.path.removeprefix(BASE_PATH)
+        raise Open511Error(f"Resource not found: '{requested}'", ERROR_NOT_FOUND, 404)
 
 
 EVENT_ORDER = ('status', 'created', 'id')
@@ -125,6 +140,7 @@ EVENT_RENDERERS = [Open511JSONRenderer, Open511XMLRenderer, Open511KMLRenderer]
 
 class Events(Open511View):
     renderer_classes = EVENT_RENDERERS
+    max_age = EVENT_MAX_AGE
 
     def page_url(self, offset, limit):
         params = [(key, value) for key, value in self.request.query_params.items() if key not in ('offset', 'limit')]
@@ -136,11 +152,8 @@ class Events(Open511View):
         offset, limit = parse_pagination(params)
         # Active events first, then in the order they were recorded, the same for
         # every page so following next_url lists each event once
-        queryset = filter_events(published_events(), params).order_by(*EVENT_ORDER)
-        events = page(queryset, published_events(), offset, limit)
-
-        has_next = len(events) > limit
-        events = events[:limit]
+        filtered = filter_events(published_events(), params)
+        events, has_next = page(filtered.order_by(*EVENT_ORDER), filtered, offset, limit)
 
         pagination = {}
         if offset > 0:
@@ -159,10 +172,12 @@ class Events(Open511View):
 
 class EventDetail(Open511View):
     renderer_classes = EVENT_RENDERERS
+    max_age = EVENT_MAX_AGE
 
     def get(self, request, jurisdiction, id):
         event = None
-        if jurisdiction == JURISDICTION_ID:
+        # Postgres can't compare text holding a NUL byte; no event id has one
+        if jurisdiction == JURISDICTION_ID and '\x00' not in id:
             event = published_events().filter(id=id).first()
 
         if event is None:

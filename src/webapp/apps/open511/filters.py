@@ -63,6 +63,7 @@ for _subtype, _situations in EVENT_SUBTYPE_GROUPS.items():
     for _situation in _situations:
         SITUATION_SUBTYPES.setdefault(int(_situation), _subtype.value)
 
+MAX_UTC_OFFSET = datetime.timedelta(hours=16)
 AREA_ID_PATTERN = re.compile(r'^[^/\s]+/\d+$', re.ASCII)
 
 
@@ -186,6 +187,11 @@ def parse_datetime(value, name):
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=DEFAULT_ZONEINFO)
 
+    # Postgres only takes offsets under 16 hours, in whole seconds
+    offset = parsed.utcoffset()
+    if abs(offset) >= MAX_UTC_OFFSET or offset.microseconds:
+        raise invalid_date(name)
+
     return parsed
 
 
@@ -251,18 +257,23 @@ def time_q(field, value, name):
         raise invalid_date(name)
 
     start = parse_datetime(match.group(2), name).replace(microsecond=0)
-    end = start + ONE_SECOND
+    try:
+        end = start + ONE_SECOND
+    except OverflowError:
+        # The last second Python can represent: nothing comes after it
+        end = None
+
     operator = match.group(1)
     if operator == '>':
-        return Q(**{f'{field}__gte': end})
+        return Q(**{f'{field}__gte': end}) if end else Q(pk__in=[])
     if operator == '>=':
         return Q(**{f'{field}__gte': start})
     if operator == '<':
         return Q(**{f'{field}__lt': start})
     if operator == '<=':
-        return Q(**{f'{field}__lt': end})
+        return Q(**{f'{field}__lt': end}) if end else Q()
 
-    return Q(**{f'{field}__gte': start, f'{field}__lt': end})
+    return Q(**{f'{field}__gte': start}) & (Q(**{f'{field}__lt': end}) if end else Q())
 
 
 def area_q(value):
@@ -307,7 +318,8 @@ def parse_point(value):
     '''
     try:
         geometry = GEOSGeometry(value.strip())
-    except (GEOSException, GDALException, ValueError, TypeError):
+    except (GEOSException, GDALException, ValueError, TypeError, KeyError):
+        # KeyError: GEOS reads curves (CIRCULARSTRING etc.), which Django has no class for
         geometry = None
 
     if geometry is None or geometry.geom_type != 'Point' or geometry.empty or geometry.hasz:
@@ -459,15 +471,19 @@ def time_filters(params):
 def filter_events(queryset, params):
     ''' Apply the database filters in `params` to an Event queryset '''
     queryset = queryset.filter(status_q(params.get('status')))
+    # Every value is checked before an unknown jurisdiction empties the list,
+    # so a bad value is an error whatever the jurisdiction
+    qs = [*value_filters(params), *time_filters(params), *place_filters(params)]
+    in_effect_on = in_effect_on_q(params['in_effect_on']) if params.get('in_effect_on') else None
     if not jurisdiction_matches(params.get('jurisdiction')):
         return queryset.none()
 
-    for q in (*value_filters(params), *time_filters(params), *place_filters(params)):
+    for q in qs:
         queryset = queryset.filter(q)
 
-    if params.get('in_effect_on'):
+    if in_effect_on is not None:
         queryset = queryset.annotate(effective_start=Coalesce('start_time', 'created'))
-        queryset = queryset.filter(in_effect_on_q(params['in_effect_on']))
+        queryset = queryset.filter(in_effect_on)
 
     if parse_list(params.get('road_name') or ''):
         queryset = filter_road_names(queryset, params['road_name'])
@@ -477,13 +493,15 @@ def filter_events(queryset, params):
 
 def page(queryset, rows, offset, limit):
     '''
-    Up to limit + 1 events from `offset` (the extra one shows there is a next
-    page), loaded from `rows`.
+    Up to `limit` events from `offset`, loaded from `rows`, and whether there
+    are more after them.
 
-    The page's keys are found first and its rows loaded after, so a deep
-    offset sorts only keys rather than every skipped event in full, which
-    spilled to disk.
+    The page's event ids are found first and its rows loaded after, so a deep
+    offset sorts only ids rather than every skipped event in full, which
+    spilled to disk. Ids rather than versions are loaded, so an event approved
+    again in between is served as its new version if `rows` (the same filters,
+    unordered) still matches it, and left out if not.
     '''
-    keys = list(queryset.values_list('pk', flat=True)[offset:offset + limit + 1])
-    events = {event.pk: event for event in rows.filter(pk__in=keys)}
-    return [events[key] for key in keys if key in events]
+    ids = list(queryset.values_list('id', flat=True)[offset:offset + limit + 1])
+    events = {event.id: event for event in rows.filter(id__in=ids[:limit])}
+    return [events[event_id] for event_id in ids[:limit] if event_id in events], len(ids) > limit
