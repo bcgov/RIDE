@@ -5,7 +5,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.events.models import Event, TrafficImpact
+from apps.events.models import ID_PLACEHOLDER_NOTE, Event, TrafficImpact
 
 from . import documents
 from .constants import BASE_PATH, DOCUMENT_MAX_AGE, ERROR_MAX_AGE, ERROR_NOT_FOUND, EVENT_MAX_AGE, JURISDICTION_ID, path, public_url
@@ -21,6 +21,9 @@ def published_events():
     ''' The latest approved version of every event published to Open511 '''
     return Event.current.exclude(
         event_type__in=EXCLUDED_EVENT_TYPES,
+    ).exclude(
+        # Placeholders the admin creates to advance the id sequence
+        additional=ID_PLACEHOLDER_NOTE,
     ).select_related(
         'segment__route',
         'service_area__parent',
@@ -54,6 +57,11 @@ class Open511View(APIView):
     http_method_names = ['get', 'head', 'options']
     # Seconds a cache may keep a successful response (see constants)
     max_age = DOCUMENT_MAX_AGE
+
+    def perform_content_negotiation(self, request, force=False):
+        # A CORS preflight must succeed whatever format the URL asks for:
+        # browsers hide any error from the page
+        return super().perform_content_negotiation(request, force=force or request.method == 'OPTIONS')
 
     def handle_exception(self, exc):
         # As in the original API, errors are never KML: they fall back to JSON

@@ -6,8 +6,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from .enums import NotificationKind, EventType
-from .models import (Condition, Event, EventReminderNotification, Open511SyncQueue, QueuedEventNotification,
-                     TrafficImpact, _is_notification_disabled)
+from .models import (ID_PLACEHOLDER_NOTE, Condition, Event, EventReminderNotification, Open511SyncQueue,
+                     QueuedEventNotification, TrafficImpact, _is_notification_disabled)
 from .serializers import EventSerializer
 from ..users.models import get_task_user
 
@@ -121,7 +121,7 @@ def create_dummy_inactive_event(modeladmin, request, queryset):
             latest_approved=True,
             version=0,
             user=get_task_user(),
-            additional='Dummy placeholder for event ID sequence',
+            additional=ID_PLACEHOLDER_NOTE,
             last_inactivated=now - timedelta(days=30),
             created=now,
             last_updated=now,

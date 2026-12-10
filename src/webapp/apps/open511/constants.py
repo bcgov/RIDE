@@ -1,6 +1,7 @@
 '''
-Values for the Open511 API, matching what api.open511.gov.bc.ca served before
-it was decommissioned so consumers can switch hosts without other changes.
+Values for the Open511 API, matching what api.open511.gov.bc.ca serves, so
+its consumers can switch hosts without other changes when it's
+decommissioned.
 '''
 from urllib.parse import urlsplit
 
@@ -108,14 +109,34 @@ def public_url():
     of a gateway. Without the setting, (None, BASE_PATH): links then use the
     host of each request.
     '''
-    if not settings.OPEN511_PUBLIC_URL:
+    # Whitespace around the value, as an env file may leave, is ignored
+    value = (settings.OPEN511_PUBLIC_URL or '').strip()
+    if not value:
         return None, BASE_PATH
 
-    parts = urlsplit(settings.OPEN511_PUBLIC_URL)
-    if parts.scheme not in ('http', 'https') or not parts.hostname:
+    try:
+        parts = urlsplit(value)
+        # Reading the port checks it
+        port = parts.port
+    except ValueError:
+        parts = port = None
+    valid = (
+        parts is not None
+        and parts.scheme in ('http', 'https')
+        and parts.hostname
+        and (port is None or port > 0)
+        and '@' not in parts.netloc
+        and not parts.netloc.endswith(':')
+        and not parts.query
+        and not parts.fragment
+        # urlsplit keeps spaces, which would end up in every link
+        and value.isprintable()
+        and not any(char.isspace() for char in value)
+    )
+    if not valid:
         raise ImproperlyConfigured(
-            f'OPEN511_PUBLIC_URL must be an http or https URL with a host, '
-            f'e.g. https://gateway.example, not {settings.OPEN511_PUBLIC_URL!r}'
+            f'OPEN511_PUBLIC_URL must be an http or https URL with a host and '
+            f'optionally a path, e.g. https://gateway.example, not {settings.OPEN511_PUBLIC_URL!r}'
         )
 
     return f'{parts.scheme}://{parts.netloc}', parts.path.rstrip('/')

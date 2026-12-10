@@ -20,12 +20,19 @@ class TestKmlLayout(SimpleTestCase):
             events = json.loads((TEST_DATA / f'{name}.json').read_text())['events']
             self.assertEqual(events_kml(events).encode(), (TEST_DATA / f'{name}.kml').read_bytes(), name)
 
-    def test_text_that_ends_cdata(self):
+    def test_cdata_terminator_is_split(self):
+        from apps.open511.kml import cdata
+
+        self.assertEqual(''.join(cdata('a]]>b')), '<![CDATA[a]]]]><![CDATA[>b]]>')
+
+    def test_text_is_escaped(self):
         events = json.loads((TEST_DATA / 'live_kml_one_event.json').read_text())['events']
-        events[0]['description'] = 'Closed ]]> <script>alert(1)</script>'
+        events[0]['description'] = 'Closed ]]> past exit <5 & <script>alert(1)</script>'
         root = ET.fromstring(events_kml(events))
         description = root.findtext(f'{KML}Document/{KML}Folder/{KML}Placemark/{KML}description')
-        self.assertIn('Closed ]]> <script>alert(1)</script>', description)
+        # The description is HTML, so event text is escaped to stay text
+        self.assertIn('Closed ]]&gt; past exit &lt;5 &amp; &lt;script&gt;alert(1)&lt;/script&gt;', description)
+        self.assertNotIn('<script>', description)
 
 
 @patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
