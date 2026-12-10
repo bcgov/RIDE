@@ -2,13 +2,18 @@
 Values for the Open511 API, matching what api.open511.gov.bc.ca served before
 it was decommissioned so consumers can switch hosts without other changes.
 '''
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
 JURISDICTION_ID = 'drivebc.ca'
 VERSION = 'v1'
 LANGUAGE = 'en'
 
-# Path the API is mounted on (see config/urls.py). Relative links in responses
-# carry it so they resolve against RIDE's host.
+# Path the API is mounted on (see config/urls.py). Links in responses carry it
+# so they resolve against RIDE's host, unless settings.OPEN511_PUBLIC_URL says
+# consumers reach the API somewhere else.
 BASE_PATH = '/api/open511'
 
 # The http URLs below are identifiers and links the original API served, not
@@ -22,6 +27,12 @@ GML_SRS_NAME = 'urn:ogc:def:crs:EPSG::4326'
 # Service type identifiers defined by the Open511 standard
 EVENTS_SERVICE_TYPE = 'http://open511.org/services/events'  # NOSONAR(S5332) identifier, not fetched
 AREAS_SERVICE_TYPE = 'http://open511.org/services/areas'  # NOSONAR(S5332) identifier, not fetched
+
+# How long caches (nginx, the gateway, browsers) may keep responses, in
+# seconds: events change as staff publish them; the other documents rarely do
+EVENT_MAX_AGE = 30
+DOCUMENT_MAX_AGE = 3600
+ERROR_MAX_AGE = 30
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 500
@@ -90,5 +101,45 @@ def geonames_url(geonames_id):
     return f'http://www.geonames.org/{geonames_id}'  # NOSONAR(S5332) area link as the original served it
 
 
+def public_url():
+    '''
+    The origin and path consumers reach the API at, from
+    settings.OPEN511_PUBLIC_URL: ('https://gateway.example', '') for the root
+    of a gateway. Without the setting, (None, BASE_PATH): links then use the
+    host of each request.
+    '''
+    if not settings.OPEN511_PUBLIC_URL:
+        return None, BASE_PATH
+
+    parts = urlsplit(settings.OPEN511_PUBLIC_URL)
+    if parts.scheme not in ('http', 'https') or not parts.hostname:
+        raise ImproperlyConfigured(
+            f'OPEN511_PUBLIC_URL must be an http or https URL with a host, '
+            f'e.g. https://gateway.example, not {settings.OPEN511_PUBLIC_URL!r}'
+        )
+
+    return f'{parts.scheme}://{parts.netloc}', parts.path.rstrip('/')
+
+
 def path(suffix=''):
-    return f'{BASE_PATH}/{suffix}' if suffix else f'{BASE_PATH}/'
+    ''' A resource's path as consumers request it, e.g. /api/open511/events '''
+    prefix = public_url()[1]
+    return f'{prefix}/{suffix}' if suffix else f'{prefix}/'
+
+
+def absolute_url(request, relative_path):
+    ''' `relative_path` (from path()) as an absolute URL '''
+    origin = public_url()[0]
+    if origin:
+        return origin + relative_path
+
+    return request.build_absolute_uri(relative_path) if request else relative_path
+
+
+def root_url(request):
+    ''' The API's root as an absolute URL, without a trailing slash '''
+    origin, prefix = public_url()
+    if origin:
+        return origin + prefix
+
+    return request.build_absolute_uri(BASE_PATH) if request else ''

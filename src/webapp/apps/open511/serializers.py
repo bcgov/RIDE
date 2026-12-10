@@ -20,7 +20,7 @@ from apps.events.open511 import (
     normalize_status,
 )
 
-from .constants import AREAS_BY_NAME, JURISDICTION_ID, area_id, geonames_url, path
+from .constants import AREAS_BY_NAME, JURISDICTION_ID, absolute_url, area_id, geonames_url, path
 
 
 def plain_numbers(value):
@@ -87,8 +87,7 @@ class Open511EventSerializer(serializers.Serializer):
     '''
 
     def absolute_url(self, relative_path):
-        request = self.context.get('request')
-        return request.build_absolute_uri(relative_path) if request else relative_path
+        return absolute_url(self.context.get('request'), relative_path)
 
     def get_schedule(self, event):
         start = format_interval_time(event.start_time or event.created)

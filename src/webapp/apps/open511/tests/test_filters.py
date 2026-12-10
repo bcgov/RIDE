@@ -180,6 +180,11 @@ class TestFiltersMatchServedValues(TestCase):
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'jurisdiction': 'drivebc.ca', 'limit': 500})), everything)
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'jurisdiction': 'other.ca'})), set())
 
+        # Other values are still checked for another jurisdiction
+        for params in ({'severity': 'BAD'}, {'created': 'soon'}, {'bbox': '1,2'}, {'in_effect_on': 'never'}):
+            response = self.client.get(EVENTS_URL, {'jurisdiction': 'other.ca', **params})
+            self.assertEqual(response.status_code, 400, params)
+
 
 @patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
 class TestServedRoadName(TestCase):
@@ -253,6 +258,24 @@ class TestTimeFilters(TestCase):
         self.assertEqual(ids(self.get(created='>2026-06-01T07:30:00 08:00')), {self.new.id})
         # Without an offset, times are in the jurisdiction's timezone
         self.assertEqual(ids(self.get(created='<2024-12-31T16:30:00')), {self.old.id})
+
+    def test_offsets(self):
+        ''' Offsets Postgres can store, under 16 hours and in whole seconds '''
+        self.assertEqual(self.get(created='>2026-01-01T00:00:00+15:59').status_code, 200)
+        for value in ('>2026-01-01T00:00:00+16:00', '>2026-01-01T00:00:00-23:59', '>2026-01-01T00:00:00+05:00:00.5'):
+            response = self.get(created=value)
+            self.assertEqual(response.status_code, 400, value)
+        response = self.get(in_effect_on='2026-01-01T00:00:00+16:00')
+        self.assertEqual(response.status_code, 400)
+
+    def test_latest_time(self):
+        ''' The last second there is: nothing is after it, and everything before '''
+        both = {self.old.id, self.new.id}
+        for operator, expected in (('>', set()), ('>=', set()), ('', set()), ('<', both), ('<=', both)):
+            for value in (f'{operator}9999-12-31T23:59:59Z', f'{operator}9999-12-31T23:59:59'):
+                response = self.get(created=value)
+                self.assertEqual(response.status_code, 200, value)
+                self.assertEqual(ids(response), expected, value)
 
     def test_updated(self):
         Event.objects.filter(uuid=self.old.uuid).update(last_updated=utc(2025, 1, 2))
@@ -383,6 +406,9 @@ class TestSpatialFilters(TestCase):
             {'geography': 'POINT(49.3 -123.1)', 'tolerance': 'far'},
             {'geography': 'POINT(49.3 -123.1)', 'tolerance': 'nan'},
             {'geography': 'POINT(49.3 -123.1)', 'tolerance': '-5'},
+            # Curves, which GEOS reads but Django has no class for
+            {'geography': 'CIRCULARSTRING(49 -123, 49.5 -122.5, 50 -122)', 'tolerance': '1000'},
+            {'geography': 'CURVEPOLYGON(CIRCULARSTRING(0 0, 1 1, 1 0, 0 0))', 'tolerance': '1000'},
         ):
             response = self.client.get(EVENTS_URL, params)
             self.assertEqual(response.status_code, 400, params)
