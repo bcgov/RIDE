@@ -11,10 +11,10 @@ def rebuild_ivr(apps, schema_editor):
     with the previous edit's "Last update" time, a bulk road condition's place
     was cut at a second comma, and one without a comma ran into the conditions.
     '''
-    Event = apps.get_model('events', 'Event')
+    event_model = apps.get_model('events', 'Event')
 
     rebuilt, skipped = 0, []
-    events = Event._default_manager.filter(Q(latest=True) | Q(latest_approved=True))
+    events = event_model._default_manager.filter(Q(latest=True) | Q(latest_approved=True))
     for event in events.select_related('segment', 'chainup').iterator():
         try:
             ivr = build_event_description(event, ivr=True)
@@ -25,7 +25,7 @@ def rebuild_ivr(apps, schema_editor):
 
         if ivr != event.ivr:
             # update() avoids creating a new version row
-            Event._default_manager.filter(pk=event.pk).update(ivr=ivr)
+            event_model._default_manager.filter(pk=event.pk).update(ivr=ivr)
             rebuilt += 1
 
     if rebuilt:
@@ -36,10 +36,6 @@ def rebuild_ivr(apps, schema_editor):
             print(f'    {line}')
 
 
-def noop(apps, schema_editor):
-    pass
-
-
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -47,5 +43,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(rebuild_ivr, reverse_code=noop),
+        migrations.RunPython(rebuild_ivr, reverse_code=migrations.RunPython.noop),
     ]
