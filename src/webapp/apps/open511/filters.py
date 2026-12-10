@@ -64,22 +64,34 @@ for _subtype, _situations in EVENT_SUBTYPE_GROUPS.items():
         SITUATION_SUBTYPES.setdefault(int(_situation), _subtype.value)
 
 AREA_ID_PATTERN = re.compile(r'^[^/\s]+/\d+$')
-# ASCII digits only: Python's int() and float() also take 1_000 and other
-# scripts' digits, which the original API rejected
-INTEGER_PATTERN = re.compile(r'[+-]?[0-9]+')
-DECIMAL_PATTERN = re.compile(r'[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?')
+
+
+def plain_number_text(value):
+    '''
+    `value` stripped, or None if it holds anything but ASCII: Python's int() and
+    float() also take 1_000 and other scripts' digits, which the original API
+    rejected
+    '''
+    text = value.strip() if isinstance(value, str) else ''
+    return text if text.isascii() and '_' not in text else None
 
 
 def parse_integer_text(value):
     ''' The integer in `value`, or None if it isn't one '''
-    text = value.strip()
-    return int(text) if INTEGER_PATTERN.fullmatch(text) else None
+    text = plain_number_text(value)
+    try:
+        return int(text) if text is not None else None
+    except ValueError:
+        return None
 
 
 def parse_decimal_text(value):
     ''' The number in `value`, or NaN if it isn't one '''
-    text = value.strip() if isinstance(value, str) else ''
-    return float(text) if DECIMAL_PATTERN.fullmatch(text) else math.nan
+    text = plain_number_text(value)
+    try:
+        return float(text) if text is not None else math.nan
+    except ValueError:
+        return math.nan
 
 
 def invalid_value(name):
