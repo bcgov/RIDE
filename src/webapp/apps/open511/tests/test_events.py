@@ -408,6 +408,15 @@ class TestRoadState(TestCase):
 
         self.assertEqual(get_road_state(Event(impacts=[{'id': open_impact().id}]), closed_ids), 'ALL_LANES_OPEN')
 
+    def test_impact_ids_as_numbers(self):
+        ''' An id stored as 5.0 matches impact 5, as it does in the push's query '''
+        from apps.events.open511 import get_road_state
+
+        closed = closed_impact()
+        event = Event(impacts=[{'id': float(closed.id)}])
+        self.assertEqual(get_road_state(event, {str(closed.id)}), 'CLOSED')
+        self.assertEqual(get_road_state(event), 'CLOSED')
+
 
 @patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
 class TestTwoPointGeometry(TestCase):
@@ -426,3 +435,41 @@ class TestTwoPointGeometry(TestCase):
 
         served = self.client.get(f'{EVENTS_URL}/drivebc.ca/{event.id}').json()['events'][0]
         self.assertEqual(served['geography'], {'type': 'Point', 'coordinates': [-122.14, 52.13]})
+
+
+@patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
+class TestUnusualEvents(TestCase):
+    ''' One odd event must not break the list it is in '''
+
+    def test_empty_geometry(self):
+        ''' An empty collection is served as a Point at the start, like no geometry '''
+        from django.contrib.gis.geos import GeometryCollection
+
+        event = make_event(geometry=GeometryCollection(srid=4326), coords=(-122.14, 52.13))
+        response = self.client.get(EVENTS_URL)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            events_by_id(response)[f'drivebc.ca/{event.id}']['geography'],
+            {'type': 'Point', 'coordinates': [-122.14, 52.13]},
+        )
+
+    def test_segment_description_without_comma(self):
+        ''' The IVR text of a bulk road condition whose segment description has no comma '''
+        from django.contrib.gis.geos import Point
+
+        from apps.segments.models import Route, Segment
+
+        route = Route.objects.create(id=99017, name='Highway 17')
+        segment = Segment.objects.create(
+            id='2', route=route, name='Highway 17', description='Highway 17', sorting_order=1,
+            primary_mp=0, primary_point=Point(-123.4, 48.5, srid=4326),
+            secondary_mp=1, secondary_point=Point(-123.3, 48.6, srid=4326),
+        )
+        event = make_event(event_type='ROAD_CONDITION', segment=segment, conditions=[{'label': 'Snow covered'}])
+        self.assertIn('Highway 17', event.ivr)
+
+        # Older events may have no stored IVR text, so it is built when served
+        Event.objects.filter(pk=event.pk).update(ivr='')
+        response = self.client.get(EVENTS_URL)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Highway 17', events_by_id(response)[f'drivebc.ca/{event.id}']['description'])
