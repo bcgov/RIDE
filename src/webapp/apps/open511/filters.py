@@ -6,7 +6,8 @@ limit, offset, status, severity, jurisdiction, event_type, event_subtype,
 created, updated, road_name, area_id, bbox, geography with tolerance, and
 in_effect_on. As in the original, severity, event_type, event_subtype,
 area_id and road_name take a comma separated list of values and match any of
-them, and values are case sensitive. Invalid values raise Open511Error.
+them, and values are case sensitive, except road_name, which ignores case.
+Invalid values raise Open511Error.
 '''
 import datetime
 import math
@@ -344,6 +345,10 @@ def geography_q(geography, tolerance):
         raise Open511Error("Invalid parameter value: 'tolerance' must not be negative", ERROR_INVALID_VALUE)
 
     # Buffer in metres in BC Albers, then back to WGS84 to use the spatial index
+    if metres == 0:
+        # A point buffered by nothing is empty and would match nothing
+        return Q(geometry__intersects=point)
+
     try:
         area = point.transform(3005, clone=True).buffer(min(metres, MAX_TOLERANCE))
         area.transform(4326)

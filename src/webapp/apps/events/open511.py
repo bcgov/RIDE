@@ -283,8 +283,9 @@ def build_event_description(event, ivr=False):
             if event.segment:
                 # "Highway 16, Prince George to McBride": the part after the
                 # road name, or all of it when there is no comma
-                segment_parts = (event.segment.description or '').split(',')
-                loc_description = segment_parts[1] if len(segment_parts) > 1 else segment_parts[0]
+                segment_parts = (event.segment.description or '').split(',', 1)
+                place = (segment_parts[1] if len(segment_parts) > 1 else segment_parts[0]).strip()
+                loc_description = f' {place}' if place else ''
 
             # Non-segment rcs
             elif event.chainup:

@@ -366,6 +366,11 @@ class TestSpatialFilters(TestCase):
         # Tolerance is capped at 10 km: Kamloops is ~250 km from Vancouver
         self.assertEqual(ids(self.get(geography=near, tolerance=500000)), {self.vancouver.id})
 
+        # No tolerance matches an event exactly at the point, as saved (to 5 places)
+        lon, lat = (round(value, 5) for value in LIONS_GATE)
+        self.assertEqual(ids(self.get(geography=f'POINT({lat} {lon})', tolerance=0)), {self.vancouver.id})
+        self.assertEqual(ids(self.get(geography=near, tolerance=0)), set())
+
     def test_tolerance_must_be_numeric(self):
         for value in ('far', 'nan'):
             response = self.get(geography='POINT(49.3 -123.1)', tolerance=value)

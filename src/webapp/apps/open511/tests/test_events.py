@@ -466,10 +466,81 @@ class TestUnusualEvents(TestCase):
             secondary_mp=1, secondary_point=Point(-123.3, 48.6, srid=4326),
         )
         event = make_event(event_type='ROAD_CONDITION', segment=segment, conditions=[{'label': 'Snow covered'}])
-        self.assertIn('Highway 17', event.ivr)
+        self.assertIn('Snow covered Highway 17.', event.ivr)
 
         # Older events may have no stored IVR text, so it is built when served
         Event.objects.filter(pk=event.pk).update(ivr='')
         response = self.client.get(EVENTS_URL)
         self.assertEqual(response.status_code, 200)
-        self.assertIn('Highway 17', events_by_id(response)[f'drivebc.ca/{event.id}']['description'])
+        self.assertIn('Snow covered Highway 17.', events_by_id(response)[f'drivebc.ca/{event.id}']['description'])
+
+
+@patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
+class TestStoredIvr(TestCase):
+    def test_last_update_is_this_edit(self):
+        ''' An edit's text ends with its own time, as the push builds it, not the previous edit's '''
+        from apps.events.open511 import build_event_description
+
+        event = make_event()
+        Event.objects.filter(pk=event.pk).update(last_updated=datetime(2020, 1, 1, tzinfo=timezone.utc))
+        event.refresh_from_db()
+
+        event.severity = 'Major'
+        event.save()
+
+        saved = Event.objects.get(pk=event.pk)
+        self.assertNotIn('2020', saved.ivr)
+        self.assertEqual(saved.ivr, build_event_description(saved, ivr=True))
+
+        served = self.client.get(f'{EVENTS_URL}/drivebc.ca/{event.id}').json()['events'][0]
+        self.assertEqual(served['description'], build_event_description(saved, ivr=True))
+
+    def test_stale_text_rebuilt(self):
+        ''' Migration 0026 rebuilds the text of the versions that are read, and no others '''
+        from importlib import import_module
+
+        from django.apps import apps
+
+        from apps.events.open511 import build_event_description
+
+        first = make_event()
+        current = make_event(id=first.id, severity='Major')
+        Event.objects.filter(pk__in=[first.pk, current.pk]).update(ivr='Stale.')
+
+        with patch('builtins.print'):
+            import_module('apps.events.migrations.0026_rebuild_ivr').rebuild_ivr(apps, None)
+
+        current.refresh_from_db()
+        self.assertEqual(current.ivr, build_event_description(current, ivr=True))
+        self.assertEqual(Event.objects.get(pk=first.pk).ivr, 'Stale.')
+
+    def test_segment_place_with_commas(self):
+        ''' Everything after the road name, not only up to the next comma '''
+        from django.contrib.gis.geos import Point
+
+        from apps.segments.models import Route, Segment
+
+        route = Route.objects.create(id=99013, name='Highway 13')
+        segment = Segment.objects.create(
+            id='3', route=route, name='Highway 13', sorting_order=1,
+            description='Highway 13, between the border (Osoyoos, south) and Highway 1',
+            primary_mp=0, primary_point=Point(-119.4, 49.0, srid=4326),
+            secondary_mp=1, secondary_point=Point(-119.5, 49.1, srid=4326),
+        )
+        event = make_event(event_type='ROAD_CONDITION', segment=segment, conditions=[{'label': 'Snow covered'}])
+        self.assertIn('Snow covered between the border (Osoyoos, south) and Highway 1.', event.ivr)
+
+
+@patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
+class TestIdPlaceholders(TestCase):
+    def test_not_served(self):
+        ''' The admin's id sequence placeholders were never published '''
+        from apps.events.models import ID_PLACEHOLDER_NOTE
+
+        placeholder = make_event(status='Inactive', additional=ID_PLACEHOLDER_NOTE, geometry=None, start={})
+        archived = make_event(status='Inactive')
+
+        response = self.client.get(f'{EVENTS_URL}?status=ALL')
+        self.assertIn(f'drivebc.ca/{archived.id}', events_by_id(response))
+        self.assertNotIn(f'drivebc.ca/{placeholder.id}', events_by_id(response))
+        self.assertEqual(self.client.get(f'{EVENTS_URL}/drivebc.ca/{placeholder.id}').status_code, 404)
