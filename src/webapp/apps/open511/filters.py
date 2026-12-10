@@ -64,6 +64,22 @@ for _subtype, _situations in EVENT_SUBTYPE_GROUPS.items():
         SITUATION_SUBTYPES.setdefault(int(_situation), _subtype.value)
 
 AREA_ID_PATTERN = re.compile(r'^[^/\s]+/\d+$')
+# ASCII digits only: Python's int() and float() also take 1_000 and other
+# scripts' digits, which the original API rejected
+INTEGER_PATTERN = re.compile(r'[+-]?[0-9]+')
+DECIMAL_PATTERN = re.compile(r'[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?')
+
+
+def parse_integer_text(value):
+    ''' The integer in `value`, or None if it isn't one '''
+    text = value.strip()
+    return int(text) if INTEGER_PATTERN.fullmatch(text) else None
+
+
+def parse_decimal_text(value):
+    ''' The number in `value`, or NaN if it isn't one '''
+    text = value.strip() if isinstance(value, str) else ''
+    return float(text) if DECIMAL_PATTERN.fullmatch(text) else math.nan
 
 
 def invalid_value(name):
@@ -107,9 +123,8 @@ def parse_int(params, name, default):
     if value is None or value.strip() == '':
         return default
 
-    try:
-        number = int(value)
-    except ValueError:
+    number = parse_integer_text(value)
+    if number is None:
         raise type_mismatch(name, 'an integer')
 
     if number < 0:
@@ -134,9 +149,8 @@ def parse_pagination(params):
     if value is None or value.strip() == '':
         return 0, limit
 
-    try:
-        offset = int(value)
-    except ValueError:
+    offset = parse_integer_text(value)
+    if offset is None:
         raise type_mismatch('offset', 'an integer')
 
     return min(max(offset, 0), MAX_OFFSET), limit
@@ -164,11 +178,7 @@ def parse_datetime(value, name):
 
 
 def parse_number(value, name):
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        number = math.nan
-
+    number = parse_decimal_text(value)
     if not math.isfinite(number):
         raise type_mismatch(name, 'a number')
 
@@ -303,10 +313,7 @@ def parse_point(value):
 
 def geography_q(geography, tolerance):
     point = parse_point(geography)
-    try:
-        metres = float(tolerance)
-    except ValueError:
-        metres = math.nan
+    metres = parse_decimal_text(tolerance)
     if not math.isfinite(metres):
         raise Open511Error("Invalid parameter value: 'tolerance' must be numeric.", ERROR_INVALID_VALUE)
     if metres < 0:

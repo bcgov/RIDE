@@ -479,8 +479,8 @@ def get_road_state(event, closed_impact_ids=None):
     '''
     "CLOSED" if any of the event's impacts closes the road.
 
-    Pass `closed_impact_ids` (ids of every closing TrafficImpact) to avoid a
-    query per event when building many events.
+    Pass `closed_impact_ids` (ids of every closing TrafficImpact, as strings)
+    to avoid a query per event when building many events.
     '''
     impact_ids = [impact.get("id") for impact in (event.impacts or []) if impact.get("id")]
     if not impact_ids:
@@ -491,7 +491,8 @@ def get_road_state(event, closed_impact_ids=None):
         is_closed = TrafficImpact.objects.filter(id__in=impact_ids, closed=True).exists()
 
     else:
-        is_closed = any(impact_id in closed_impact_ids for impact_id in impact_ids)
+        # As text, since the database matches "5" to 5 in the query above
+        is_closed = any(str(impact_id) in closed_impact_ids for impact_id in impact_ids)
 
     return "CLOSED" if is_closed else "ALL_LANES_OPEN"
 

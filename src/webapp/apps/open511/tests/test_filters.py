@@ -353,6 +353,18 @@ class TestSpatialFilters(TestCase):
     def test_tolerance_alone_is_ignored(self):
         self.assertEqual(len(ids(self.get(tolerance=1000))), 3)
 
+    def test_ascii_numbers_only(self):
+        ''' bbox and tolerance must be plain decimal numbers, as in the original '''
+        response = self.get(bbox='-123_4,48.99,-122.45,49.49')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error_code'], 1003)
+
+        response = self.get(geography='POINT(49.315059 -123.138925)', tolerance='5_000')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error'], "Invalid parameter value: 'tolerance' must be numeric.")
+
+        self.assertEqual(ids(self.get(bbox=' -123.45 ,48.99,-122.45,4.949e1')), {self.vancouver.id})
+
     def test_geography_errors(self):
         response = self.get(geography='POINT(49.3 -123.1)')
         self.assertEqual(response.status_code, 400)
