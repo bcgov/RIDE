@@ -97,9 +97,10 @@ class TestFiltersMatchServedValues(TestCase):
 
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'area_id': 'drivebc.ca/12'})), set())
 
-        response = self.client.get(EVENTS_URL, {'area_id': 'Kamloops'})
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()['error_code'], 1003)
+        for value in ('Kamloops', 'drivebc.ca/\u0663'):
+            response = self.client.get(EVENTS_URL, {'area_id': value})
+            self.assertEqual(response.status_code, 400, value)
+            self.assertEqual(response.json()['error_code'], 1003, value)
 
     def test_lists(self):
         ''' Comma separated values match any of them, as in the original API '''

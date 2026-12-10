@@ -63,7 +63,7 @@ for _subtype, _situations in EVENT_SUBTYPE_GROUPS.items():
     for _situation in _situations:
         SITUATION_SUBTYPES.setdefault(int(_situation), _subtype.value)
 
-AREA_ID_PATTERN = re.compile(r'^[^/\s]+/\d+$')
+AREA_ID_PATTERN = re.compile(r'^[^/\s]+/\d+$', re.ASCII)
 
 
 def plain_number_text(value):
@@ -475,6 +475,15 @@ def filter_events(queryset, params):
     return queryset
 
 
-def page(queryset, offset, limit):
-    ''' Up to limit + 1 events from `offset` (the extra one shows there is a next page) '''
-    return list(queryset[offset:offset + limit + 1])
+def page(queryset, rows, offset, limit):
+    '''
+    Up to limit + 1 events from `offset` (the extra one shows there is a next
+    page), loaded from `rows`.
+
+    The page's keys are found first and its rows loaded after, so a deep
+    offset sorts only keys rather than every skipped event in full, which
+    spilled to disk.
+    '''
+    keys = list(queryset.values_list('pk', flat=True)[offset:offset + limit + 1])
+    events = {event.pk: event for event in rows.filter(pk__in=keys)}
+    return [events[key] for key in keys if key in events]

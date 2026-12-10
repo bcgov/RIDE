@@ -281,7 +281,10 @@ def build_event_description(event, ivr=False):
         if ivr:
             # Bulk rcs
             if event.segment:
-                loc_description = event.segment.description.split(',')[1]
+                # "Highway 16, Prince George to McBride": the part after the
+                # road name, or all of it when there is no comma
+                segment_parts = (event.segment.description or '').split(',')
+                loc_description = segment_parts[1] if len(segment_parts) > 1 else segment_parts[0]
 
             # Non-segment rcs
             elif event.chainup:
@@ -457,6 +460,10 @@ def get_primary_geometry(event):
         return None
 
     if event.geometry.geom_type == "GeometryCollection":
+        # An empty collection has no shape: fall back to the start coordinates
+        if event.geometry.empty:
+            return None
+
         # Start point(0), end point(1), linestring(2) - return linestring
         if len(event.geometry) > 2:
             return event.geometry[2]
@@ -475,6 +482,16 @@ def get_coordinates(event, geometry):
     return [list(pair) for pair in geometry.coords]
 
 
+def impact_id_text(impact_id):
+    '''
+    An impact id as text, so ids stored as "5", 5 or 5.0 compare equal, as
+    they do in the database query in get_road_state
+    '''
+    if isinstance(impact_id, float) and impact_id.is_integer():
+        impact_id = int(impact_id)
+    return str(impact_id)
+
+
 def get_road_state(event, closed_impact_ids=None):
     '''
     "CLOSED" if any of the event's impacts closes the road.
@@ -491,8 +508,7 @@ def get_road_state(event, closed_impact_ids=None):
         is_closed = TrafficImpact.objects.filter(id__in=impact_ids, closed=True).exists()
 
     else:
-        # As text, since the database matches "5" to 5 in the query above
-        is_closed = any(str(impact_id) in closed_impact_ids for impact_id in impact_ids)
+        is_closed = any(impact_id_text(impact_id) in closed_impact_ids for impact_id in impact_ids)
 
     return "CLOSED" if is_closed else "ALL_LANES_OPEN"
 
