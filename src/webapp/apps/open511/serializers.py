@@ -1,4 +1,5 @@
 import datetime
+import struct
 
 from rest_framework import serializers
 
@@ -29,6 +30,32 @@ def plain_numbers(value):
     if isinstance(value, float) and value.is_integer():
         return int(value)
     return value
+
+
+WKB_POINT = 1
+WKB_LINESTRING = 2
+
+
+def coordinates(event, geometry):
+    '''
+    get_coordinates, but a 2D point or line is read from its WKB in one pass:
+    reading each vertex through GEOS took about a third of a 500 event page.
+    '''
+    if geometry is None or geometry.empty or geometry.hasz:
+        return get_coordinates(event, geometry)
+
+    wkb = bytes(geometry.wkb)
+    order = '<' if wkb[0] == 1 else '>'
+    (kind,) = struct.unpack_from(f'{order}I', wkb, 1)
+    if kind == WKB_POINT:
+        return list(struct.unpack_from(f'{order}2d', wkb, 5))
+
+    if kind == WKB_LINESTRING:
+        (count,) = struct.unpack_from(f'{order}I', wkb, 5)
+        values = struct.unpack_from(f'{order}{2 * count}d', wkb, 9)
+        return [list(values[i:i + 2]) for i in range(0, 2 * count, 2)]
+
+    return get_coordinates(event, geometry)
 
 
 def format_timestamp(value):
@@ -72,7 +99,7 @@ class Open511EventSerializer(serializers.Serializer):
         geometry = get_primary_geometry(event)
         return {
             'type': geometry.geom_type if geometry else 'Point',
-            'coordinates': plain_numbers(get_coordinates(event, geometry)),
+            'coordinates': plain_numbers(coordinates(event, geometry)),
         }
 
     def get_roads(self, event):

@@ -245,6 +245,20 @@ class Event(VersionedModel):
 
     ignored_fields = ['meta', 'latest_approved', 'segment', 'description', 'ivr', 'polygon']
 
+    class Meta(VersionedModel.Meta):
+        indexes = [
+            # The latest approved version of each event (Event.current), in
+            # the order the Open511 API lists them, so its list doesn't scan
+            # every version of every event
+            models.Index(
+                fields=['status', 'created', 'id'],
+                condition=Q(latest_approved=True, deleted=False),
+                name='event_current_status_idx',
+            ),
+            # Looking up an event's versions by its id
+            models.Index(fields=['id', 'version'], name='event_id_version_idx'),
+        ]
+
     def save(self, *args, **kwargs):
         '''
         Overriding save for maintaining the `latest_approved` field.

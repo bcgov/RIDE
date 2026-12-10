@@ -11,12 +11,13 @@ them, and values are case sensitive. Invalid values raise Open511Error.
 import datetime
 import math
 import re
-from itertools import islice
 
 from django.contrib.gis.gdal import GDALException
 from django.contrib.gis.geos import GEOSException, GEOSGeometry, Point, Polygon
-from django.db.models import Q
-from django.db.models.functions import Coalesce
+from django.db.models import Case, CharField, F, Q, Value, When
+from django.db.models.fields.json import KT
+from django.db.models.functions import Coalesce, Replace
+from django.db.models.lookups import In
 
 from apps.events.enums import EVENT_SUBTYPE_GROUPS, EventSubtype, EventType
 from apps.events.open511 import (
@@ -27,8 +28,8 @@ from apps.events.open511 import (
     ROAD_NAME_KEYS,
     SEVERITY_MAP,
     accepted_roads,
-    get_road_name,
 )
+from apps.segments.models import Route
 
 from .constants import (
     AREAS_BY_ID,
@@ -77,8 +78,8 @@ def type_mismatch(name, expected):
 
 
 def parse_list(value):
-    ''' The non-empty values of a comma separated list '''
-    return [part.strip() for part in value.split(',') if part.strip()]
+    ''' The distinct non-empty values of a comma separated list, in order '''
+    return list(dict.fromkeys(part.strip() for part in value.split(',') if part.strip()))
 
 
 def parse_choices(params, name, choices):
@@ -348,29 +349,33 @@ def in_effect_on_q(value):
     return Q(effective_start__lte=end) & (Q(end_time__isnull=True) | Q(end_time__gte=start))
 
 
-def road_name_candidates_q(names):
+def served_road_name():
     '''
-    A database prefilter for road_name: every event whose Open511 road name
-    could be one of `names`. page() then checks the exact name.
+    The road name apps.events.open511.get_road_name serves, as SQL, so
+    road_name can be filtered and paged in the database: the first location
+    name that is an accepted road once Hwy is read as Highway, else the route
+    of a bulk road condition's segment, else Other Roads.
     '''
-    qs = []
-    for name in names:
-        if name.lower() == OTHER_ROADS.lower():
-            # Events with no accepted road name: can't narrow down in the database
-            return Q()
+    accepted = sorted(accepted_roads)
+    whens = []
+    for key in ROAD_NAME_KEYS:
+        candidate = Replace(KT(f'start__{key}'), Value('Hwy'), Value('Highway'), output_field=CharField())
+        whens.append(When(In(candidate, accepted), then=candidate))
 
-        # Bulk road conditions use their segment's route name
-        qs.append(Q(event_type=EventType.ROAD_CONDITION, segment__route__name__iexact=name))
-
-        # Location names are matched against accepted roads, with Hwy read as Highway
-        if name.lower() in ACCEPTED_ROADS_LOWER:
-            for spelling in {name, re.sub('highway', 'Hwy', name, flags=re.IGNORECASE)}:
-                qs += [Q(**{f'start__{key}__iexact': spelling}) for key in ROAD_NAME_KEYS]
-
-    return any_of(qs)
+    whens.append(When(Q(event_type=EventType.ROAD_CONDITION, segment__isnull=False), then=F('segment__route__name')))
+    return Case(*whens, default=Value(OTHER_ROADS), output_field=CharField())
 
 
-ACCEPTED_ROADS_LOWER = {name.lower() for name in accepted_roads}
+def filter_road_names(queryset, value):
+    '''
+    Events served with any of a comma separated list of road names, ignoring
+    case. Case is compared in Python, as the original did, against every name
+    an event can be served with; the database then matches those exactly.
+    '''
+    wanted = {name.lower() for name in parse_list(value)}
+    servable = {*accepted_roads, OTHER_ROADS, *Route.objects.values_list('name', flat=True)}
+    names = sorted(name for name in servable if name.lower() in wanted)
+    return queryset.alias(open511_road_name=served_road_name()).filter(open511_road_name__in=names)
 
 
 def jurisdiction_matches(jurisdiction):
@@ -406,7 +411,7 @@ def value_filters(params):
 
 
 def place_filters(params):
-    ''' Q objects for area_id, bbox, geography with tolerance, and road_name '''
+    ''' Q objects for area_id, bbox, and geography with tolerance '''
     if params.get('area_id'):
         yield area_q(params['area_id'])
 
@@ -421,10 +426,6 @@ def place_filters(params):
                 ERROR_INVALID_COORDINATES,
             )
         yield geography_q(params['geography'], params['tolerance'])
-
-    road_names = parse_list(params.get('road_name') or '')
-    if road_names:
-        yield road_name_candidates_q(road_names)
 
 
 def time_filters(params):
@@ -449,19 +450,12 @@ def filter_events(queryset, params):
         queryset = queryset.annotate(effective_start=Coalesce('start_time', 'created'))
         queryset = queryset.filter(in_effect_on_q(params['in_effect_on']))
 
+    if parse_list(params.get('road_name') or ''):
+        queryset = filter_road_names(queryset, params['road_name'])
+
     return queryset
 
 
-def page(queryset, params, offset, limit):
-    '''
-    Up to limit + 1 events from `offset` (the extra one shows there is a next
-    page). road_name is derived from several location fields and the list of
-    accepted roads, so it is checked on each loaded event; events are read in
-    chunks and reading stops once the page is full.
-    '''
-    road_names = {name.lower() for name in parse_list(params.get('road_name') or '')}
-    if not road_names:
-        return list(queryset[offset:offset + limit + 1])
-
-    matches = (event for event in queryset.iterator(chunk_size=500) if get_road_name(event).lower() in road_names)
-    return list(islice(matches, offset, offset + limit + 1))
+def page(queryset, offset, limit):
+    ''' Up to limit + 1 events from `offset` (the extra one shows there is a next page) '''
+    return list(queryset[offset:offset + limit + 1])
