@@ -95,6 +95,7 @@ export default function EditChainUp({ map, feature, serviceAreas, callout, onClo
       if (current !== lookup.current) { return; }
       setPending(new Set());
       setRoad(null);
+      placeCallout(map, callout, coords, sideRef.current); // follow the pin where it was left
       setAlertContext({ message: 'The road could not be checked. Try again.' });
       return;
     }
