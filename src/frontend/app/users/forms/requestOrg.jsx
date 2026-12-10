@@ -10,7 +10,7 @@ import { AlertContext } from "../../contexts";
 import { selectAllOrganizations } from '../../slices/organizations';
 import './requestOrg.scss';
 
-export default function requestOrg({ setRequestingOrg }) {
+export default function RequestOrg({ setRequestingOrg }) {
   const { setAlertContext } = useContext(AlertContext);
 
   const select = useRef()
