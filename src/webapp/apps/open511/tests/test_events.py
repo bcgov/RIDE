@@ -176,6 +176,15 @@ class TestPagination(TestCase):
     def page(self, **params):
         return self.client.get(EVENTS_URL, params).json()
 
+    def test_ascii_integers_only(self):
+        ''' As in the original, limit and offset must be plain integers '''
+        for params in ({'limit': '1_0'}, {'limit': '\u0663'}, {'offset': '1_0'}, {'offset': '\u0663'}, {'limit': '2.0'}):
+            response = self.client.get(EVENTS_URL, params)
+            self.assertEqual(response.status_code, 400, params)
+            self.assertEqual(response.json()['error_code'], 1003, params)
+
+        self.assertEqual(len(self.page(limit=' +3 ')['events']), 3)
+
     def test_pages(self):
         first = self.page(limit=3)
         self.assertEqual([e['id'] for e in first['events']],
@@ -383,3 +392,37 @@ class TestCoordinates(TestCase):
         ]
         for geometry in geometries:
             self.assertEqual(coordinates(event, geometry), get_coordinates(event, geometry), geometry and geometry.wkt)
+
+
+class TestRoadState(TestCase):
+    def test_impact_ids_as_text(self):
+        ''' Impact ids stored as text match, as they do in the push's query '''
+        from apps.events.open511 import get_road_state
+
+        closed = closed_impact()
+        closed_ids = {str(closed.id)}
+        for impact_id in (closed.id, str(closed.id)):
+            event = Event(impacts=[{'id': impact_id}])
+            self.assertEqual(get_road_state(event, closed_ids), 'CLOSED', repr(impact_id))
+            self.assertEqual(get_road_state(event), 'CLOSED', repr(impact_id))
+
+        self.assertEqual(get_road_state(Event(impacts=[{'id': open_impact().id}]), closed_ids), 'ALL_LANES_OPEN')
+
+
+@patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
+class TestTwoPointGeometry(TestCase):
+    def test_start_point(self):
+        '''
+        A collection of a start and an end point is served (and pushed) as its
+        start point; the push used to fail on it
+        '''
+        from django.contrib.gis.geos import GeometryCollection, Point
+
+        from apps.events.open511 import get_primary_geometry
+
+        geometry = GeometryCollection(Point(-122.14, 52.13), Point(-122.0, 52.0), srid=4326)
+        event = make_event(geometry=geometry)
+        self.assertEqual(get_primary_geometry(event).coords, (-122.14, 52.13))
+
+        served = self.client.get(f'{EVENTS_URL}/drivebc.ca/{event.id}').json()['events'][0]
+        self.assertEqual(served['geography'], {'type': 'Point', 'coordinates': [-122.14, 52.13]})

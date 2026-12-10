@@ -23,11 +23,14 @@ def published_events():
     ).select_related(
         'segment__route',
         'service_area__parent',
+        # read by the IVR text fallback for road conditions without a segment
+        'chainup',
     ).defer(
         'meta',
         'polygon',
         'description',
         'segment__geometry',
+        'chainup__geometry',
         'service_area__geometry',
         'service_area__segments',
         'service_area__routes',
@@ -79,7 +82,9 @@ class Open511View(APIView):
     def serializer_context(self):
         return {
             'request': self.request,
-            'closed_impact_ids': set(TrafficImpact.objects.filter(closed=True).values_list('id', flat=True)),
+            'closed_impact_ids': {
+                str(impact_id) for impact_id in TrafficImpact.objects.filter(closed=True).values_list('id', flat=True)
+            },
         }
 
 

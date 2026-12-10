@@ -82,7 +82,7 @@ class Open511EventSerializer(serializers.Serializer):
 
     Context:
       request: used to build the absolute `url` and `jurisdiction_url`
-      closed_impact_ids: ids of every TrafficImpact that closes the road, so
+      closed_impact_ids: ids (as strings) of every TrafficImpact that closes the road, so
         road state needs no query per event
     '''
 
