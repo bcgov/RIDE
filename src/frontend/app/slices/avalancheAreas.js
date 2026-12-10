@@ -110,7 +110,7 @@ export const slice = createSlice({
       .addCase(fetchOneThunk.rejected, (state, action) => {
         if (action.meta.writes !== state.writes) { return; }
         // deleted elsewhere
-        if (action.payload?.status === 404) { adapter.removeOne(state, action.meta.arg); }
+        if (action.payload?.status === 404) { removeDeleted(state, action.meta.arg); }
       })
 
       .addCase(addOrUpdateThunk.pending, (state) => { state.writeStatus = 'pending'; })
