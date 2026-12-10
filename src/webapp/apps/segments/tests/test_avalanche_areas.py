@@ -317,6 +317,10 @@ class TestCreate(AvalancheAreaTestCase):
         x, y = self.end
         self.assert_invalid(points=[point('start', 'Start', self.start), point('end', 'End', (str(x), str(y)))])
 
+    def test_road_name_is_text(self):
+        response = self.assert_invalid(points=[point('start', 'Start', self.start, road=97), point('end', 'End', self.end)])
+        assert response.json() == {'points': ['Avalanche area points must be on a road']}
+
     def test_coordinates_are_lng_lat(self):
         response = self.assert_invalid(points=[point('start', 'Start', self.start), point('end', 'End', (500, 500))])
         assert response.json() == {'points': ['Each point needs a location']}
@@ -433,6 +437,13 @@ class TestRoutes(AvalancheAreaTestCase):
         assert response.json() == {'detail': 'Current location is not a valid Ministry road for avalanche areas'}
 
         assert self.client.get(f'{URL}/routes').status_code == 400
+
+    def test_coordinates_are_finite_lng_lat(self):
+        self.client.force_login(self.approver)
+        for lat, lng in (('nan', 'nan'), ('inf', '-123'), ('49', '500')):
+            response = self.client.get(f'{URL}/routes', {'lat': lat, 'lng': lng})
+            assert response.status_code == 400, (lat, lng, response.content)
+            assert response.json() == {'detail': 'lat and lng are required'}
 
     def test_approvers_only(self):
         self.client.force_login(self.user)

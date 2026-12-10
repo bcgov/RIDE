@@ -233,7 +233,7 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Each point needs a location')
 
         name = location.get('name')
-        if not name or name in ('error', 'pending'):
+        if not isinstance(name, str) or not name or name in ('error', 'pending'):
             raise serializers.ValidationError(NO_ROAD_MESSAGE)
 
         # candidate reference locations are only used while editing
