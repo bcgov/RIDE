@@ -201,7 +201,10 @@ class AvalancheAreaAPIView(ModelViewSet):
     def routes(self, request):
         ''' Ministry routes near lat/lng, nearest first, so the editor can match start and end. '''
         try:
-            point = Point(float(request.query_params['lng']), float(request.query_params['lat']), srid=4326)
+            lng, lat = float(request.query_params['lng']), float(request.query_params['lat'])
+            if not (-180 <= lng <= 180 and -90 <= lat <= 90):  # also refuses nan
+                raise ValueError
+            point = Point(lng, lat, srid=4326)
 
         except (KeyError, ValueError):
             raise ValidationError({'detail': 'lat and lng are required'})
