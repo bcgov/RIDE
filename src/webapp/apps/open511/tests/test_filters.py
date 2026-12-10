@@ -1,12 +1,18 @@
 from datetime import datetime, timezone
 from unittest.mock import patch
 
+from django.contrib.gis.geos import Point
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from apps.events.enums import EventType
 from apps.events.models import Event
+from apps.events.open511 import get_road_name
+from apps.segments.models import Route, Segment
 from apps.open511.constants import AREAS, EVENT_SUBTYPES, EVENT_TYPES, SEVERITIES
-from apps.open511.filters import SITUATION_SUBTYPES
+from apps.open511.filters import SITUATION_SUBTYPES, served_road_name
+from apps.open511.views import published_events
 
 from .helpers import (
     INCIDENT,
@@ -128,6 +134,21 @@ class TestFiltersMatchServedValues(TestCase):
         for name in ('highway 1', 'HIGHWAY 1', 'HighWay 1'):
             self.assertEqual(len(ids(self.client.get(EVENTS_URL, {'road_name': name}))), 2, name)
 
+    def test_repeated_values(self):
+        ''' Repeating a value matches the same events as giving it once, at the same cost '''
+        for param, value in (
+            ('road_name', 'Highway 1'),
+            ('event_subtype', 'HAZARD'),
+            ('severity', 'MINOR'),
+            ('area_id', 'drivebc.ca/3'),
+        ):
+            once = ids(self.client.get(EVENTS_URL, {param: value, 'limit': 500}))
+            with CaptureQueriesContext(connection) as queries:
+                repeated = self.client.get(EVENTS_URL, {param: ','.join([value] * 300), 'limit': 500})
+            self.assertEqual(ids(repeated), once, param)
+            sql = queries.captured_queries[-1]['sql']
+            self.assertLess(len(sql), 20000, param)
+
     def test_road_name_pages(self):
         everything = ids(self.client.get(EVENTS_URL, {'road_name': 'Highway 97', 'limit': 500}))
         first = self.client.get(EVENTS_URL, {'road_name': 'Highway 97', 'limit': 10}).json()
@@ -157,6 +178,56 @@ class TestFiltersMatchServedValues(TestCase):
         everything = ids(self.client.get(EVENTS_URL, {'limit': 500}))
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'jurisdiction': 'drivebc.ca', 'limit': 500})), everything)
         self.assertEqual(ids(self.client.get(EVENTS_URL, {'jurisdiction': 'other.ca'})), set())
+
+
+@patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
+class TestServedRoadName(TestCase):
+    ''' road_name is filtered in SQL, which must give the name get_road_name serves '''
+
+    @classmethod
+    def setUpTestData(cls):
+        route = Route.objects.create(id=99016, name='Highway 16')
+        segment = Segment.objects.create(
+            id='1', route=route, name='Prince George to McBride', description='Highway 16, Prince George to McBride', sorting_order=1,
+            primary_mp=0, primary_point=Point(PRINCE_GEORGE, srid=4326),
+            secondary_mp=1, secondary_point=Point(KAMLOOPS, srid=4326),
+        )
+        starts = [
+            {'name': 'Hwy 1'},
+            {'name': 'hwy 1'},
+            {'name': 'Hwy 1 Hwy'},
+            {'name': 'Highway 1A'},
+            {'name': 'Trans-Canada Highway', 'ROAD_NAME_ALIAS1': 'Highway 1'},
+            {'name': 'Unknown Road', 'ROAD_NAME_FULL': 'Unknown Road', 'ROAD_NAME_ALIAS4': 'Hwy 97'},
+            {'name': '', 'ROAD_NAME_ALIAS2': 'Highway 5'},
+            {'name': 'Lac Le Jeune Road'},
+            {},
+        ]
+        for start in starts:
+            make_event(start={**start, 'coords': list(KAMLOOPS)})
+            make_event(start={**start, 'coords': list(KAMLOOPS)}, event_type=EventType.ROAD_CONDITION, segment=segment)
+            make_event(start={**start, 'coords': list(KAMLOOPS)}, event_type=EventType.ROAD_CONDITION)
+
+    def test_matches_get_road_name(self):
+        events = published_events().annotate(served=served_road_name()).order_by('id')
+        self.assertEqual(len(events), 27)
+        for event in events:
+            self.assertEqual(event.served, get_road_name(event), event.start)
+
+        names = {event.served for event in events}
+        self.assertTrue({'Highway 1', 'Highway 1A', 'Highway 97', 'Highway 5', 'Highway 16', 'Other Roads'} <= names, names)
+
+    def test_case_is_compared_in_python(self):
+        ''' As get_road_name(event).lower() was, even where Postgres lowers letters differently '''
+        Route.objects.filter(id=99016).update(name='İnce Road')
+        served = sum(get_road_name(event) == 'İnce Road' for event in published_events())
+        self.assertGreater(served, 0)
+        for value, expected in (('İnce Road', served), ('İNCE ROAD', served), ('ince road', 0)):
+            response = self.client.get(EVENTS_URL, {'road_name': value, 'limit': 500})
+            self.assertEqual(len(response.json()['events']), expected, value)
+
+        response = self.client.get(EVENTS_URL, {'road_name': 'Other Roads,\x00'})
+        self.assertEqual(response.status_code, 200)
 
 
 @patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)

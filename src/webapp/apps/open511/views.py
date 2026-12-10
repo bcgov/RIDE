@@ -132,7 +132,7 @@ class Events(Open511View):
         # Active events first, then in the order they were recorded, the same for
         # every page so following next_url lists each event once
         queryset = filter_events(published_events(), params).order_by(*EVENT_ORDER)
-        events = page(queryset, params, offset, limit)
+        events = page(queryset, offset, limit)
 
         has_next = len(events) > limit
         events = events[:limit]

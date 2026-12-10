@@ -358,3 +358,28 @@ class TestAccess(TestCase):
 
         self.assertEqual(len(response.json()['events']), 7)
         self.assertEqual(len(few), len(many))
+
+
+class TestCoordinates(TestCase):
+    ''' Coordinates read from WKB are the ones GEOS gives '''
+
+    def test_matches_get_coordinates(self):
+        from django.contrib.gis.geos import LineString, MultiPoint, Point, Polygon
+
+        from apps.events.open511 import get_coordinates
+        from apps.open511.serializers import coordinates
+
+        event = Event(start={'coords': [-120.5, 50.25]})
+        geometries = [
+            None,
+            Point(-122.14, 52.13, srid=4326),
+            Point(-122, 52, srid=4326),
+            Point(srid=4326),
+            Point(-122.14, 52.13, 7.5, srid=4326),
+            LineString((-122.14, 52.13), (-122.0, 52.0), (-121.987654321, 51.123456789), srid=4326),
+            LineString((-122.1, 52.1, 1), (-122.0, 52.0, 2), srid=4326),
+            Polygon(((0, 0), (0, 1), (1, 1), (0, 0)), srid=4326),
+            MultiPoint(Point(1, 2), Point(3, 4), srid=4326),
+        ]
+        for geometry in geometries:
+            self.assertEqual(coordinates(event, geometry), get_coordinates(event, geometry), geometry and geometry.wkt)
