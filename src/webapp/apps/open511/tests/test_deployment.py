@@ -64,9 +64,29 @@ class TestPublicUrl(TestCase):
 
     def test_malformed_setting(self):
         ''' A URL without a scheme or host is refused rather than breaking every link '''
-        for value in ('gateway.example', 'gateway.example/open511', '/open511', '//gateway.example', 'ftp://gateway.example'):
-            with self.subTest(value), override_settings(OPEN511_PUBLIC_URL=value), self.assertRaises(ImproperlyConfigured):
-                public_url()
+        from django.apps import apps
+
+        for value in (
+            'gateway.example', 'gateway.example/open511', '/open511', '//gateway.example', 'ftp://gateway.example',
+            'https://gateway.example:abc', 'https://gateway.example/?key=1', 'https://gateway.example/#top',
+            'https://user:secret@gateway.example', 'https://@gateway.example', 'https://gateway.example:0',
+            'https://gateway.example:', 'https://[::1', 'https://gate way.example',
+            'https://gateway.example/open 511', 'https://gateway.example/a\tb',
+        ):
+            with self.subTest(value), override_settings(OPEN511_PUBLIC_URL=value):
+                with self.assertRaises(ImproperlyConfigured):
+                    public_url()
+                # Checked when RIDE starts
+                with self.assertRaises(ImproperlyConfigured):
+                    apps.get_app_config('open511').ready()
+
+        with override_settings(OPEN511_PUBLIC_URL='https://gateway.example:8443/open511'):
+            self.assertEqual(public_url(), ('https://gateway.example:8443', '/open511'))
+        # Whitespace around the value, as an env file may leave, is ignored
+        with override_settings(OPEN511_PUBLIC_URL=' https://gateway.example/open511 \n'):
+            self.assertEqual(public_url(), ('https://gateway.example', '/open511'))
+        with override_settings(OPEN511_PUBLIC_URL=' '):
+            self.assertEqual(public_url(), (None, '/api/open511'))
 
     @override_settings(OPEN511_PUBLIC_URL='https://gateway.example/open511/')
     def test_gateway_path(self):
@@ -94,6 +114,18 @@ class TestCacheHeaders(TestCase):
             response = self.client.get(url)
             self.assertEqual(response.status_code, status, url)
             self.assertEqual(response['Cache-Control'], cache_control, url)
+            # JSON and XML share URLs: caches must keep them apart
+            self.assertIn('Accept', re.split(r',\s*', response['Vary']), url)
+
+    def test_preflight_whatever_the_format(self):
+        ''' Browsers need a preflight to succeed; any format error comes with the request itself '''
+        for url in (f'{EVENTS_URL}?format=nope', '/api/open511/areas?format=kml', f'{EVENTS_URL}?format=csv'):
+            response = self.client.options(
+                url, HTTP_ORIGIN='https://example.com', HTTP_ACCESS_CONTROL_REQUEST_METHOD='GET',
+                HTTP_ACCESS_CONTROL_REQUEST_HEADERS='x-requested-with',
+            )
+            self.assertEqual(response.status_code, 200, url)
+            self.assertEqual(response['Access-Control-Allow-Origin'], '*', url)
 
     def test_preflight_not_shared(self):
         response = self.client.options(
@@ -107,11 +139,39 @@ class TestCacheHeaders(TestCase):
 
     def test_no_cookies(self):
         ''' Nothing depends on cookies, so caches needn't keep a copy per cookie '''
-        self.client.cookies['sessionid'] = 'stale0123456789abcdefghijklmnopqr'
-        for url in (EVENTS_URL, '/api/open511/areas', f'{EVENTS_URL}?severity=BAD'):
-            response = self.client.get(url)
-            self.assertNotIn('Cookie', re.split(r',\s*', response.get('Vary', '')), url)
-            self.assertNotIn('sessionid', response.cookies, url)
+        for cookies in (
+            {'sessionid': 'stale0123456789abcdefghijklmnopqr'},
+            # Malformed: Django would reset or delete these
+            {'sessionid': 'short'},
+            {'csrftoken': 'not-a-token'},
+        ):
+            self.client.cookies.clear()
+            for name, value in cookies.items():
+                self.client.cookies[name] = value
+            for url in (EVENTS_URL, '/api/open511/areas', f'{EVENTS_URL}?severity=BAD'):
+                response = self.client.get(url)
+                self.assertNotIn('Cookie', re.split(r',\s*', response.get('Vary', '')), (url, cookies))
+                self.assertEqual(dict(response.cookies), {}, (url, cookies))
+                self.assertTrue(response['Cache-Control'].startswith('public'), (url, cookies))
+
+    def test_cookie_set_anyway_is_private(self):
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        from apps.open511.middleware import IgnoreCookiesMiddleware
+
+        def view(request):
+            response = HttpResponse()
+            response['Cache-Control'] = 'public, max-age=30'
+            response.set_cookie('something', 'x')
+            return response
+
+        response = IgnoreCookiesMiddleware(view)(RequestFactory().get(EVENTS_URL))
+        self.assertEqual(response['Cache-Control'], 'private, no-store')
+
+        # Other paths are left alone
+        response = IgnoreCookiesMiddleware(view)(RequestFactory().get('/api/events/'))
+        self.assertEqual(response['Cache-Control'], 'public, max-age=30')
 
     def test_login_still_required_elsewhere(self):
         ''' Views without the exemption still send anonymous users to log in '''
