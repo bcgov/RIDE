@@ -414,9 +414,8 @@ start script runs.
 | `OPEN511_API_URL`, `OPEN511_API_KEY` | no | Open511 events endpoint that approved events are published to. The sync is skipped, with a warning, when they're unset |
 | `DISABLE_OPEN511_SYNC` | no | Skip publishing altogether. Default `False`, and always skipped under test |
 | `ROUTE_PLANNER_API_URL`, `ROUTE_PLANNER_API_KEY` | no | BC Route Planner, for TLIDs and route geometries. The URL needs a trailing slash |
-| `RIDE_FROM_EMAIL_DEFAULT` | no | Sender for access request emails. Default `DoNotReply_RIDE@gov.bc.ca` |
 | `ACCESS_REQUEST_RECEIVERS` | no | Semicolon-separated recipients for access requests. Default `ride.support@gov.bc.ca` |
-| `RIDE_NOTIFICATION_FROM_EMAIL_DEFAULT` | no | Sender address for event notification emails, shown as `DriveBC RIDE`. Default `DoNotReply_RIDE@gov.bc.ca` |
+| `RIDE_NOTIFICATION_FROM_EMAIL_DEFAULT` | no | Sender address for event notification and access request emails, shown as `DriveBC RIDE`. Default `DoNotReply_RIDE@gov.bc.ca` |
 | `RIDE_NOTIFICATION_ADDRESS_BOOK_EMAIL` | no | Address subscribers are asked to add to their address book. Defaults to `RIDE_NOTIFICATION_FROM_EMAIL_DEFAULT` |
 | `RIDE_NOTIFICATION_SUBJECT_PREFIX` | no | Text put in front of notification subjects, such as `[DEV] `. Default empty |
 | `RIDE_SUPPORT_EMAIL` | no | Support address shown in notification emails. Default `ride.support@gov.bc.ca` |
