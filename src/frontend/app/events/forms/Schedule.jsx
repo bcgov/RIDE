@@ -117,10 +117,9 @@ function ScheduleEditor(props) {
 
   // Main Component
   return (
-    <div
+    <fieldset
       id={id}
       className="event-schedule-editor"
-      role="group"
       aria-label={`Schedule ${index + 1}`}
       aria-describedby={problem.message ? errorId : undefined}>
       <FormField
@@ -180,7 +179,7 @@ function ScheduleEditor(props) {
         <button type="button" className="event-text-link danger" onClick={onRemove}>Remove schedule</button>
         <button type="button" className="event-text-link" onClick={onDone}>Done</button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -263,6 +262,20 @@ function Schedules({ errors, event, dispatch, badTimes, setBadTime }) {
     focusNextRef.current = 'begins';
   };
 
+  // Escape closes the open line, not the panel; a keyboard drag keeps its own. A ref
+  // callback for the open line, listening on it for keys from its summary and editor.
+  const closeOnEscape = (id) => (line) => {
+    const keydown = (e) => {
+      if (e.key !== 'Escape' || e.target.closest('.event-row-grip')) { return; }
+      e.preventDefault();
+      e.stopPropagation();
+      close(id);
+    };
+
+    line.addEventListener('keydown', keydown);
+    return () => line.removeEventListener('keydown', keydown);
+  };
+
   /* Rendering */
   // Sub components
   const renderLine = ({ item: schedule, index, grip }) => {
@@ -272,15 +285,9 @@ function Schedules({ errors, event, dispatch, badTimes, setBadTime }) {
 
     return (
       <div
+        ref={open ? closeOnEscape(schedule.id) : undefined}
         className={`event-schedule-line ${open ? 'open' : ''}`}
-        data-invalid={submitted && problem.message ? '' : undefined}
-        onKeyDown={(e) => {
-          // Escape closes the open line, not the panel; a keyboard drag keeps its own
-          if (!open || e.key !== 'Escape' || e.target.closest('.event-row-grip')) { return; }
-          e.preventDefault();
-          e.stopPropagation();
-          close(schedule.id);
-        }}>
+        data-invalid={submitted && problem.message ? '' : undefined}>
         <div className="event-schedule-head">
           {grip}
 

@@ -138,9 +138,10 @@ export default function Home() {
 
   // The preview: the form's event beside it once it has a start, otherwise a saved event on its own
   const savedPreview = useMemo(() => previewRow ? toFormEvent(previewRow) : null, [previewRow]);
-  const livePreview = formOpen
-    ? ((event.showPreview && event.location.start.name) ? event : null)
-    : savedPreview;
+  let livePreview = savedPreview;
+  if (formOpen) {
+    livePreview = (event.showPreview && event.location.start.name) ? event : null;
+  }
   if (livePreview && livePreview !== heldPreview) {
     setHeldPreview(livePreview);
   }
@@ -226,7 +227,7 @@ export default function Home() {
   };
 
   // A row's element in the table, found by its event id
-  const rowElement = (id) => [...document.querySelectorAll('.avalanche-rows [role="row"][data-id]')]
+  const rowElement = (id) => [...document.querySelectorAll('.avalanche-rows tr[data-id]')]
     .find((element) => element.dataset.id === id);
 
   // Where focus goes once a row is cleared: the row after it, or before it at the
@@ -234,7 +235,7 @@ export default function Home() {
   const neighbourOf = (id) => {
     const row = rowElement(id);
     const neighbour = row?.nextElementSibling || row?.previousElementSibling;
-    return neighbour?.matches('[role="row"][data-id]') ? neighbour : document.querySelector('.avalanche-new-btn');
+    return neighbour?.matches('tr[data-id]') ? neighbour : document.querySelector('.avalanche-new-btn');
   };
 
   // Focus left on the cleared row, its closed form or nothing goes to the neighbour
@@ -365,6 +366,12 @@ export default function Home() {
   )), routes, allAreas);
 
   /* Rendering */
+  // Sub components
+  // Until the list first loads: why it couldn't be read, or a spinner
+  const notLoaded = error ?
+    <p className="avalanche-error" role="alert">{`Couldn't load avalanche events: ${error}. Retrying…`}</p> :
+    <Spinner />;
+
   // Main Component
   return (
     <div className="avalanche-page">
@@ -395,7 +402,7 @@ export default function Home() {
               onOpen={openRow}
               onReconfirm={reconfirm}
               onClear={askClear} /> :
-            (error ? <p className="avalanche-error" role="alert">{`Couldn't load avalanche events: ${error}. Retrying…`}</p> : <Spinner />)
+            notLoaded
           }
         </div>
       </div>

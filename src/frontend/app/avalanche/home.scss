@@ -187,14 +187,27 @@
   }
 }
 
-// Clip, not scroll: a scroll container here would stop the header sticking to the page
+// Clip, not scroll: a scroll container here would stop the header sticking to the page.
+// The table and its head and body are blocks, and each row a grid (.avalanche-grid).
 .avalanche-scroll {
+  display: block;
   overflow-x: clip;
   border-radius: 0 0 7px 7px;
 
   // the column minimums and gaps, so the header and rows line up
   > * {
+    display: block;
     min-width: 1080px;
+  }
+
+  // none of a table cell's own padding, centring or bold
+  :where(th, td) {
+    padding: 0;
+  }
+
+  :where(th) {
+    font-weight: inherit;
+    text-align: inherit;
   }
 }
 
@@ -209,6 +222,7 @@
   }
 }
 
+// The table head: sticky itself, as a row can't stick outside it
 .avalanche-header {
   // sticky at the page's top padding, so it sits flush at the top edge
   position: sticky;
@@ -412,7 +426,9 @@
   background: $Grey-invert;
 }
 
+// a grid, so its one cell spans the row
 .avalanche-empty {
+  display: grid;
   padding: 32px 12px;
   text-align: center;
   color: $Type-Secondary;

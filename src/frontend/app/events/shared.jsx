@@ -74,16 +74,18 @@ function DraggableRow({
       </span>;
 
   // The empty last row has no remove button, only a space that keeps it aligned
-  const removeButton = noX ? null : (isDraggable
-    ? <IconButton
-        icon={faXmark}
-        label={`Remove ${rowName}`}
-        variant="small"
-        className="event-row-remove"
-        onClick={() => remove(id)} />
+  let removeButton = null;
+  if (!noX) {
+    removeButton = isDraggable
+      ? <IconButton
+          icon={faXmark}
+          label={`Remove ${rowName}`}
+          variant="small"
+          className="event-row-remove"
+          onClick={() => remove(id)} />
 
-    : <span className="event-row-remove-space" aria-hidden="true" />
-  );
+      : <span className="event-row-remove-space" aria-hidden="true" />;
+  }
 
   return (
     <div
@@ -173,7 +175,7 @@ export function DraggableRows({
               key={`${label} row ${i}`}
               noX={noX}
               rowName={rowName}
-              footer={rowFooter && rowFooter(item, i)}
+              footer={rowFooter?.(item, i)}
               renderRow={renderRow}
             >
               { Child &&

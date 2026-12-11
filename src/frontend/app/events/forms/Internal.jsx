@@ -39,16 +39,16 @@ function NoteComposer({ label, defaultValue, requireText, saving, onSave, onCanc
     onSave(text);
   };
 
+  // Escape in the box or on its buttons cancels the note, not the panel
+  const onKeyDown = (e) => {
+    if (e.key !== 'Escape') { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    onCancel();
+  };
+
   return (
-    <div
-      className="event-note-composer"
-      onKeyDown={(e) => {
-        // Escape cancels the note, not the panel
-        if (e.key !== 'Escape') { return; }
-        e.preventDefault();
-        e.stopPropagation();
-        onCancel();
-      }}>
+    <div className="event-note-composer">
       <textarea
         ref={textareaRef}
         name="note"
@@ -56,11 +56,12 @@ function NoteComposer({ label, defaultValue, requireText, saving, onSave, onCanc
         aria-label={label}
         defaultValue={defaultValue}
         onBlur={onBlur}
+        onKeyDown={onKeyDown}
       />
 
       <div className="event-note-actions">
-        <button type="button" className="event-note-save" disabled={saving} onClick={save}>Save</button>
-        <button type="button" className="event-text-link" onClick={onCancel}>Cancel</button>
+        <button type="button" className="event-note-save" disabled={saving} onClick={save} onKeyDown={onKeyDown}>Save</button>
+        <button type="button" className="event-text-link" onClick={onCancel} onKeyDown={onKeyDown}>Cancel</button>
       </div>
     </div>
   );

@@ -167,6 +167,24 @@ export function getVisibilityLayer(event) {
   }
 }
 
+// User can only edit events within the service area that contains the event start point.
+function canEditStart(event, authContext, serviceAreaBoundaries) {
+  if (authContext?.is_approver) { return true; }
+  if (!event?.location?.start?.coords || !serviceAreaBoundaries) { return false; }
+
+  const userAreaIds = new Set((authContext?.service_areas || []).map((id) => String(id)));
+  const authorizedBoundaries = Object.values(serviceAreaBoundaries || {}).filter((boundary) => (
+    boundary?.geometry && userAreaIds.has(String(boundary.id))
+  ));
+
+  let startCoords = event.location.start.coords;
+  if (Array.isArray(startCoords?.[0])) { startCoords = startCoords[0]; }
+
+  return authorizedBoundaries.length > 0 && authorizedBoundaries.some((boundary) =>
+    turf.booleanPointInPolygon(startCoords, boundary.geometry)
+  );
+}
+
 // Preview toggle in the form head; greyed out until there is something to preview
 export function PreviewToggle({ pressed, disabled, onClick }) {
   return (
@@ -476,7 +494,7 @@ export class EventForm extends Component {
             const areaErrors = AVALANCHE_ERRORS.filter((key) => data?.[key]);
             if (areaErrors.length) {
               this.setState({
-                errors: Object.fromEntries(areaErrors.map((key) => [key, [].concat(data[key]).join(' ')])),
+                errors: Object.fromEntries(areaErrors.map((key) => [key, [data[key]].flat().join(' ')])),
               });
               return;
             }
@@ -581,21 +599,7 @@ export class EventForm extends Component {
 
     const needsApproval = (event?.is_closure || event?.details?.severity === 'Major') && !authContext?.is_approver;
 
-    // User can only edit events within the service area that contains the event start point.
-    let canEditStartPoint = !!authContext?.is_approver;
-    if (!canEditStartPoint && event?.location?.start?.coords && serviceAreaBoundaries) {
-      const userAreaIds = new Set((authContext?.service_areas || []).map((id) => String(id)));
-      const authorizedBoundaries = Object.values(serviceAreaBoundaries || {}).filter((boundary) => (
-        boundary?.geometry && userAreaIds.has(String(boundary.id))
-      ));
-
-      let startCoords = event.location.start.coords;
-      if (Array.isArray(startCoords?.[0])) { startCoords = startCoords[0]; }
-
-      canEditStartPoint = authorizedBoundaries.length > 0 && authorizedBoundaries.some((boundary) =>
-        turf.booleanPointInPolygon(startCoords, boundary.geometry)
-      );
-    }
+    const canEditStartPoint = canEditStart(event, authContext, serviceAreaBoundaries);
 
     const pendingNextUpdate = getPendingNextUpdate(event);
 

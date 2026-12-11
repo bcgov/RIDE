@@ -147,7 +147,7 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition }
         }
 
         {/* At least one stays on, so the last one on can't be turned off */}
-        <div className="event-timing-chips" role="group" aria-label="Fields shown">
+        <fieldset className="event-timing-chips" aria-label="Fields shown">
           <Chip
             icon={faArrowsRotate}
             pressed={showNext}
@@ -163,7 +163,7 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition }
             onChange={toggleEnd}>
             End time
           </Chip>
-        </div>
+        </fieldset>
       </>}>
 
       {showNext && nextField('Next update', 'Next update')}

@@ -12,7 +12,8 @@ const MARGIN = 8;
 // Hover tooltip for a single control.
 // Props:
 //   text: the tooltip text; nothing shows when empty
-//   children: the control; the wrapper has no box, so layout is unchanged
+//   children: the control; the wrapper has no box, so layout is unchanged, and
+//     listens for the control's pointer, key and focus events
 // The tooltip is a fixed layer on document.body, so no panel overflow clips it.
 // It sits below the control, flips above near the bottom of the window, and
 // shows on hover or keyboard focus.
@@ -22,6 +23,7 @@ export default function Tooltip(props) {
   const { text, children } = props;
 
   // Refs
+  const anchorRef = useRef();
   const tipRef = useRef();
 
   // States
@@ -61,28 +63,39 @@ export default function Tooltip(props) {
     };
   }, [anchor]);
 
-  /* Handlers */
-  const hide = () => setAnchor(null);
+  // Shows on hover or keyboard focus of the control; hides as it's left, pressed or typed in
+  useEffect(() => {
+    const wrapper = anchorRef.current;
 
-  const onFocus = (e) => {
-    // Keyboard focus only, not the focus a click leaves behind
-    if (e.target.matches(':focus-visible')) {
-      setAnchor(e.currentTarget.firstElementChild);
-    }
-  };
+    const show = () => setAnchor(wrapper.firstElementChild);
+    const hide = () => setAnchor(null);
+    const onFocus = (e) => {
+      // Keyboard focus only, not the focus a click leaves behind
+      if (e.target.matches(':focus-visible')) { show(); }
+    };
+
+    wrapper.addEventListener('pointerenter', show);
+    wrapper.addEventListener('pointerleave', hide);
+    wrapper.addEventListener('pointerdown', hide);
+    wrapper.addEventListener('keydown', hide);
+    wrapper.addEventListener('focusin', onFocus);
+    wrapper.addEventListener('focusout', hide);
+
+    return () => {
+      wrapper.removeEventListener('pointerenter', show);
+      wrapper.removeEventListener('pointerleave', hide);
+      wrapper.removeEventListener('pointerdown', hide);
+      wrapper.removeEventListener('keydown', hide);
+      wrapper.removeEventListener('focusin', onFocus);
+      wrapper.removeEventListener('focusout', hide);
+    };
+  }, []);
 
   /* Rendering */
   // Main Component
   return (
     <>
-      <span
-        className="ride-tooltip-anchor"
-        onPointerEnter={(e) => setAnchor(e.currentTarget.firstElementChild)}
-        onPointerLeave={hide}
-        onPointerDown={hide}
-        onKeyDown={hide}
-        onFocus={onFocus}
-        onBlur={hide}>
+      <span ref={anchorRef} className="ride-tooltip-anchor">
         {children}
       </span>
 

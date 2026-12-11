@@ -20,7 +20,7 @@ export default function DayToggles(props) {
   /* Rendering */
   // Main Component
   return (
-    <div className={`ride-day-toggles ${className || ''}`} role="group" aria-labelledby={labelledBy}>
+    <fieldset className={`ride-day-toggles ${className || ''}`} aria-labelledby={labelledBy}>
       {DAYS.map((day, i) => (
         <button
           key={day}
@@ -33,6 +33,6 @@ export default function DayToggles(props) {
           {DAY_SHORT[day]}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }

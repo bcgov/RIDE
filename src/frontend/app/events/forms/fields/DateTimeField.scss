@@ -1,7 +1,9 @@
 @use "../../../styles/variables.scss" as *;
 
 // Date and time field: 32px, grey fill, calendar-clock at the left and
-// delete-left at the right; the native input shows only while focused
+// delete-left at the right; the native input shows only while focused. It
+// fills the whole box, under the clear button, so a click anywhere in the
+// box lands in it and opens the picker.
 .ride-datetime {
   position: relative;
   display: flex;
@@ -32,7 +34,6 @@
   }
 
   &-value {
-    position: relative;
     display: flex;
     align-items: center;
     flex: 1;
@@ -55,14 +56,16 @@
     color: $Type-Disabled;
   }
 
-  // Under the text until focused; the field's own click opens the picker
+  // Over the text, unseen until focused; its click opens the picker
   &-input {
     position: absolute;
     inset: 0;
+    box-sizing: border-box;
     width: 100%;
     height: 100%;
     margin: 0;
-    padding: 0;
+    // the box's padding, and the calendar-clock and the gap after it
+    padding: 0 8px 0 32px;
     border: 0;
     background: transparent;
     font: inherit;
@@ -70,7 +73,7 @@
     line-height: 20px;
     color: $Type-Primary;
     opacity: 0;
-    pointer-events: none;
+    cursor: pointer;
 
     &:focus {
       outline: none;
@@ -83,7 +86,7 @@
 
   &[data-focused] &-input {
     opacity: 1;
-    pointer-events: auto;
+    cursor: auto;
   }
 
   &[data-focused] &-text {
@@ -97,7 +100,10 @@
     color: $Grey80;
   }
 
+  // Over the input
   &-clear {
+    position: relative;
+    z-index: 1;
     display: grid;
     place-items: center;
     flex: none;
