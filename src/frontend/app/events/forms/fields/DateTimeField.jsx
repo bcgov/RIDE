@@ -98,6 +98,7 @@ export default function DateTimeField(props) {
     <div
       className={`ride-datetime ${draft ? '' : 'empty'} ${className || ''}`}
       data-focused={focused ? '' : undefined}
+      role="presentation"
       onClick={openPicker}>
       <FontAwesomeIcon icon={faCalendarClock} className="ride-datetime-icon" aria-hidden="true" />
 

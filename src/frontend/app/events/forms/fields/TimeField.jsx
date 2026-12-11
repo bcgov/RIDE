@@ -66,6 +66,7 @@ export default function TimeField(props) {
   return (
     <div
       className={`ride-time ${invalid ? 'invalid' : ''} ${className || ''}`}
+      role="presentation"
       onClick={() => ref.current?.focus()}>
       <FontAwesomeIcon icon={faClock} className="ride-time-icon" aria-hidden="true" />
 
