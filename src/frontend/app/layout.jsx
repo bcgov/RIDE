@@ -1,5 +1,5 @@
 // React
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 // Navigation
 import { NavLink, Outlet, useSearchParams } from 'react-router';
@@ -10,7 +10,8 @@ import { faBug } from '@fortawesome/pro-solid-svg-icons';
 // Internal imports
 import { AlertContext, AuthContext, DebuggingContext } from './contexts';
 import { API_HOST, ENVIRONMENT, SHOW_DEBUG_CONTROL } from './env.js';
-import Alert from "./components/shared/Alert";
+import AdminNavigation from "./components/shared/AdminNavigation";
+import Alert, { getAlertDuration } from "./components/shared/Alert";
 import UserNavigation from "./components/shared/UserNavigation";
 
 import Logo from './shared/icons/Logo.jsx';
@@ -40,12 +41,9 @@ export default function Layout() {
   // Routing
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Refs
-  const isInitialAlertMount = useRef(true);
-  const timeout = useRef();
-
   // States
   const [alertContext, setAlertContext] = useState();
+  const [hint, setHint] = useState(null);
   const [authContext, setAuthContext] = useState(getInitialAuthContext());
   const [debuggingIsOn, setDebuggingIsOn] = useState(getInitialDebuggingContext());
 
@@ -54,23 +52,14 @@ export default function Layout() {
 
   // Effects
   useEffect(() => {
-    if (isInitialAlertMount.current) {
-      isInitialAlertMount.current = false;
-      return;
-    }
+    if (!alertContext) { return; }
 
-    if (alertContext) {
-      // Clear existing close alert timers
-      if (timeout.current) {
-        clearTimeout(timeout.current);
-      }
+    // Close the alert after its own time; a newer alert restarts the clock
+    const timeout = setTimeout(() => {
+      setAlertContext(null);
+    }, getAlertDuration(alertContext));
 
-      // Set new close alert timer to reference
-      timeout.current = setTimeout(() => {
-        setAlertContext(null);
-      }, 10000);
-    }
-
+    return () => clearTimeout(timeout);
   }, [alertContext]);
 
   useEffect(() => {
@@ -140,44 +129,43 @@ export default function Layout() {
         </NavLink>
 
         {authContext.username &&
-          <>
-            <NavLink to="/events/">Events</NavLink>
-
-            { showUsersLink &&
-              <NavLink to="/users/">Users</NavLink>
-            }
+          <nav className="main-nav" aria-label="Main">
+            <NavLink to="/events/" data-label="Events">Events</NavLink>
 
             { showRoadConditionsLink &&
-              <NavLink to="/segments/">Road Conditions</NavLink>
+              <NavLink to="/segments/" data-label="Road conditions">Road conditions</NavLink>
             }
 
             { showChainUpsLink &&
-              <NavLink to="/chainups/">Chain-Ups</NavLink>
+              <NavLink to="/chainups/" data-label="Chain-ups">Chain-ups</NavLink>
             }
-
-            { showChainUpsLink && authContext.enable_map_setup &&
-              <NavLink to="/mapsetup/">Map setup</NavLink>
-            }
-          </>
+          </nav>
         }
 
-        {(SHOW_DEBUG_CONTROL || debuggingIsOn) &&
-          <div className='right debug-toggle'>
-            <button
-              className={debuggingIsOn ? 'debugging' : ''}
-              aria-label={debuggingIsOn ? 'debug mode on' : 'debug mode off'}
-              onClick={() => { localStorage.setItem('debugging', !debuggingIsOn); setDebuggingIsOn(!debuggingIsOn)}}
-            ><FontAwesomeIcon icon={faBug} /></button>
-          </div>
-        }
+        <div className="header-actions">
+          {(SHOW_DEBUG_CONTROL || debuggingIsOn) &&
+            <div className='debug-toggle'>
+              <button
+                className={debuggingIsOn ? 'debugging' : ''}
+                aria-label={debuggingIsOn ? 'debug mode on' : 'debug mode off'}
+                onClick={() => { localStorage.setItem('debugging', !debuggingIsOn); setDebuggingIsOn(!debuggingIsOn)}}
+              ><FontAwesomeIcon icon={faBug} /></button>
+            </div>
+          }
 
-        <UserNavigation authContext={authContext} />
+          <AdminNavigation
+            showUsers={showUsersLink}
+            showMapSettings={showChainUpsLink && authContext.enable_map_setup}
+          />
+
+          <UserNavigation authContext={authContext} />
+        </div>
       </header>
 
       <main>
         <DebuggingContext value={debuggingIsOn}>
           <AuthContext.Provider value={{authContext, setAuthContext}}>
-            <AlertContext value={{alertContext, setAlertContext}}>
+            <AlertContext value={{alertContext, setAlertContext, hint, setHint}}>
               <Outlet />
 
               <Alert />

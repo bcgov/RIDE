@@ -27,7 +27,7 @@ function layerStyle(feature) {
 
 function applyFilter(map, filter) {
   map?.get('chainups')?.getSource().getFeatures().forEach((feature) => {
-    feature.set('visible', !filter || filter(feature.get('raw')));
+    feature.set('visible', !filter || feature.get('canDrag') || filter(feature.get('raw')));
   });
 }
 

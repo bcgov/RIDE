@@ -1,6 +1,5 @@
 // React
 import { useContext, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 // External imports
 import { useSelector } from 'react-redux';
@@ -16,6 +15,8 @@ import { createChainUp, getChainUpRoute, updateChainUp } from '../shared/data/ch
 import RIDEDropdown from '../components/shared/dropdown';
 import RIDETextInput from '../components/shared/textinput';
 import Spinner from '../components/shared/spinner';
+import MapCallout, { placeCallout } from './MapCallout';
+import SidePanel from './SidePanel';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 import { selectDistrictById } from '../slices/districts';
 
@@ -51,12 +52,14 @@ function areaAt(boundaries, lnglat) {
 
 // feature without raw data is a new pin: create mode. showPanel false keeps just the
 // landmarks tooltip, for the right-click preview before "Create chain-up" is chosen.
-export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClose, showPanel = true }) {
+export default function EditChainUp({ map, feature, serviceAreas, callout, onClose, showPanel = true }) {
   const { setAlertContext } = useContext(AlertContext);
   const chainup = feature.get('raw');
   const creating = !chainup;
   const originalCoords = useRef(feature.getGeometry().getCoordinates());
   const lookup = useRef(0); // ignore nearby results from an earlier pin position
+  const sideRef = useRef();
+  sideRef.current = showPanel ? 'right' : 'left'; // the preview leaves the right to the menu
 
   const [ name, setName ] = useState(chainup?.name || '');
   const [ description, setDescription ] = useState(chainup?.description || '');
@@ -68,6 +71,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
   const [ snap, setSnap ] = useState(creating ? 'Manually specified' : 'Current location');
   const [ saving, setSaving ] = useState(false);
   const [ submitted, setSubmitted ] = useState(false); // show errors after first save attempt
+  const [ closing, setClosing ] = useState(null); // { result }, held while the panel leaves
 
   // service area follows the pin; district is its parent
   const [ areaId, setAreaId ] = useState(chainup?.area);
@@ -84,11 +88,22 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     setRoad(undefined);
     setPending(new Set(['road']));
 
-    const { properties, closest } = await getDRA(coords, null, map);
+    let found;
+    try {
+      found = await getDRA(coords, null, map);
+    } catch {
+      if (current !== lookup.current) { return; }
+      setPending(new Set());
+      setRoad(null);
+      placeCallout(map, callout, coords, sideRef.current); // follow the pin where it was left
+      setAlertContext({ message: 'The road could not be checked. Try again.' });
+      return;
+    }
     if (current !== lookup.current) { return; }
+    const { properties, closest } = found;
     if (snapPin && closest) { coords = ll2g(closest.geometry.coordinates); }
     feature.getGeometry().setCoordinates(coords);
-    tooltip.setPosition(coords);
+    placeCallout(map, callout, coords, sideRef.current);
 
     const lnglat = g2ll(coords);
     const containing = areaAt(boundariesRef.current, lnglat);
@@ -126,8 +141,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
   };
 
   useEffect(() => {
-    tooltip.setPositioning(showPanel ? 'center-left' : 'center-right');
-    tooltip.setOffset(showPanel ? [16, 0] : [-16, 0]);
+    if (callout.getPosition()) { placeCallout(map, callout, callout.getPosition(), sideRef.current); }
   }, [showPanel]);
 
   useEffect(() => {
@@ -135,10 +149,10 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     feature.dragEnd = (coords) => { setSnap('Manually specified'); void locate(coords); };
     void locate(originalCoords.current, creating); // edit keeps the saved spot
 
+    const lookups = lookup;
     return () => {
-      tooltip.setPosition(undefined);
-      tooltip.setPositioning('center-right');
-      tooltip.setOffset([-16, 0]);
+      lookups.current++; // drop lookups still in flight
+      callout.setPosition(undefined);
       feature.set('canDrag', false);
       delete feature.dragEnd;
     };
@@ -151,10 +165,18 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     .filter((c) => SNAP_SOURCES.has(c.source))
     .map((c) => ({ name: c.phrase, candidate: c }));
 
-  const cancel = () => {
+  // the pin is done at once; the form stays until the panel has left
+  const close = (result) => {
     lookup.current++;
+    callout.setPosition(undefined);
+    feature.set('canDrag', false);
+    delete feature.dragEnd;
+    setClosing({ result });
+  };
+
+  const cancel = () => {
     feature.getGeometry().setCoordinates(originalCoords.current);
-    onClose(null);
+    close(null);
   };
 
   const errors = {};
@@ -183,106 +205,109 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
 
     request.then((saved) => {
       setAlertContext({ message: `Chain-up successfully ${creating ? 'created' : 'updated'}`, type: 'success' });
-      onClose(saved);
+      close(saved);
     }).catch((err) => {
       setAlertContext({ message: err.message || `Could not ${creating ? 'create' : 'update'} chain-up` });
       setSaving(false);
     });
   };
 
-  const tooltipContent = createPortal(
-    <>
-      { pending.size > 0 ? <Spinner size='sm' label='' /> : <>
-        <strong>{roadLabel(road)}</strong>
-        { candidates.length > 0 &&
-          <ul>
-            {candidates.slice(0, 5).map((c) => <li key={c.id || c.phrase}>{c.phrase}</li>)}
-          </ul>
-        }
-      </> }
-    </>,
-    tooltip.getElement()
+  const tooltip = (
+    <MapCallout
+      overlay={callout}
+      title={roadLabel(road)}
+      lines={[...new Set(candidates.map((c) => c.phrase))].slice(0, 5)}
+      loading={pending.size > 0} />
   );
 
-  if (!showPanel) { return tooltipContent; }
+  if (!showPanel) { return tooltip; }
+
+  const footer = <>
+    <button
+      type='button'
+      className='primary'
+      disabled={saving || pending.size > 0 || !!closing}
+      onClick={save}>
+      <FontAwesomeIcon icon={faCircleCheck} /> {creating ? 'Create' : 'Update'}
+    </button>
+    <button type='button' className='plain' disabled={saving || !!closing} onClick={cancel}>
+      <FontAwesomeIcon icon={faXmark} /> Cancel
+    </button>
+  </>;
 
   return (
-    <div className='edit-chainup'>
-      <h3 className='header'>{creating ? 'Create' : 'Edit'} chain-up</h3>
+    <>
+      <SidePanel
+        title={`${creating ? 'Create' : 'Edit'} chain-up`}
+        footer={footer}
+        open={!closing}
+        onClosed={() => onClose(closing?.result || null)}>
 
-      <div className='card'>
-        <strong>Details</strong>
+        <section className='card'>
+          <h3>Details</h3>
 
-        <div className='details'>
-          <div>
-            <span className='label'>District</span>
-            <p>{areaLabel(district)}</p>
-          </div>
-          <div>
-            <span className='label'>Service Area</span>
-            <p>{areaLabel(area)}</p>
-          </div>
-          { !creating &&
+          <dl className='facts'>
             <div>
-              <span className='label'>Active chain-up</span>
-              <p>No</p>
+              <dt>District</dt>
+              <dd>{areaLabel(district)}</dd>
             </div>
-          }
-        </div>
+            <div>
+              <dt>Service Area</dt>
+              <dd>{areaLabel(area)}</dd>
+            </div>
+            { !creating &&
+              <div>
+                <dt>Active chain-up</dt>
+                <dd>No</dd>
+              </div>
+            }
+          </dl>
 
-        <div className='field'>
-          <span className='label'>Direction</span>
-          <RIDEDropdown label={''} items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
-        </div>
+          <div className='field'>
+            <span className='field-label'>Direction</span>
+            <RIDEDropdown label={''} items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
+          </div>
 
-        <div className={shown.name ? 'error' : ''}>
-          <RIDETextInput label='Name' extraClasses='field' value={name} handler={setName} maxLength={90} />
-          { shown.name && <span className='error-message'>{shown.name}</span> }
-        </div>
+          <RIDETextInput
+            label='Name'
+            extraClasses='field'
+            value={name}
+            handler={setName}
+            maxLength={90}
+            error={shown.name} />
 
-        <div className={shown.description ? 'error' : ''}>
-          <RIDETextInput label='Detailed location' extraClasses='field' value={description} handler={setDescription} maxLength={255} />
-          { shown.description && <span className='error-message'>{shown.description}</span> }
-        </div>
-      </div>
+          <RIDETextInput
+            label='Detailed location'
+            extraClasses='field'
+            value={description}
+            handler={setDescription}
+            maxLength={255}
+            error={shown.description} />
+        </section>
 
-      <div className='card'>
-        <strong>Location</strong>
+        <section className='card'>
+          <h3>Location</h3>
 
-        <div className={`field ${shown.location ? 'error' : ''}`}>
-          <span className='label'>Snap to</span>
-          { pending.size > 0
-            ? <div className='loading-select'>{snap}<Spinner size='sm' label='' /></div>
-            : <RIDEDropdown
-                label={''}
-                items={snapItems}
-                handler={(item) => {
-                  // drop the distance from the label
-                  setSnap(item.name.replace(/^(At |.+? of )/, ''));
-                  void locate(ll2g(item.candidate.coords));
-                }}
-                value={snap} />
-          }
-        </div>
+          <div className={`field ${shown.location ? 'invalid' : ''}`}>
+            <span className='field-label'>Snap to</span>
+            { pending.size > 0
+              ? <div className='loading-select'>{snap}<Spinner size='sm' label='' /></div>
+              : <RIDEDropdown
+                  label={''}
+                  items={snapItems}
+                  handler={(item) => {
+                    // drop the distance from the label
+                    setSnap(item.name.replace(/^(At |.+? of )/, ''));
+                    void locate(ll2g(item.candidate.coords));
+                  }}
+                  value={snap} />
+            }
+            { shown.location && <p className='field-error'>{shown.location}</p> }
+          </div>
+        </section>
+      </SidePanel>
 
-        { shown.location && <span className='error-message'>{shown.location}</span> }
-
-      </div>
-
-      <div className='actions'>
-        <button
-          type='button'
-          className='update'
-          disabled={saving || pending.size > 0}
-          onClick={save}>
-          <FontAwesomeIcon icon={faCircleCheck} /> {creating ? 'Create' : 'Update'}
-        </button>
-        <button type='button' className='cancel' onClick={cancel}>
-          <FontAwesomeIcon icon={faXmark} /> Cancel
-        </button>
-      </div>
-
-      {tooltipContent}
-    </div>
+      {tooltip}
+    </>
   );
 }

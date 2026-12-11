@@ -1,0 +1,120 @@
+@use "../../styles/variables.scss" as *;
+
+.admin-nav {
+  display: flex;
+
+  &-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    border: 1px solid $Border-dark;
+    border-radius: 4px;
+    background: $White;
+    color: $Type-Primary;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    cursor: pointer;
+    outline: none;
+    transition: background-color 120ms ease-out, color 120ms ease-out;
+
+    @include reduced-motion {
+      transition: none;
+    }
+
+    &:hover {
+      background: $Grey-invert;
+      color: $Type-Secondary;
+    }
+
+    &:active, &[data-open] {
+      background: $Grey40;
+      color: $Type-Primary;
+    }
+
+    // Keyboard focus, from Headless UI. :focus-visible can also match when a
+    // click closes the menu and focus comes back to the button
+    &[data-focus] {
+      background: $Grey40;
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    svg {
+      flex: none;
+      width: 14px;
+      height: 14px;
+    }
+
+    .admin-nav-chevron {
+      width: 11px;
+      transition: transform 120ms ease-out;
+
+      @include reduced-motion {
+        transition: none;
+      }
+    }
+
+    &[data-open] .admin-nav-chevron {
+      transform: rotate(180deg);
+    }
+  }
+
+  // Placed against .header-actions, so its right edge lines up with the user
+  // button's and it stays inside the window
+  &-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 200px;
+    padding: 4px;
+    outline: none;
+    transform-origin: top left;
+    @include flyout-surface;
+
+    &[data-closed] {
+      pointer-events: none;
+      @include flyout-closed;
+    }
+
+    &[data-leave] {
+      transition: opacity 120ms ease-in, transform 120ms ease-in, filter 120ms ease-in;
+
+      @include reduced-motion {
+        transition: none;
+      }
+    }
+
+    .admin-nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      color: $Type-Primary;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      text-decoration: none;
+
+      &[aria-current="page"] {
+        font-weight: 700;
+      }
+
+      &[data-focus] {
+        background: $Blue10;
+        color: $BC-Blue;
+        outline: none;
+      }
+
+      svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+      }
+    }
+  }
+}

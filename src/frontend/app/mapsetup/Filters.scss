@@ -1,0 +1,372 @@
+@use "../styles/variables.scss" as *;
+
+.map-filters-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid $Grey110;
+  border-radius: 4px;
+  background: $White;
+  color: $Type-Primary;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.43;
+  box-shadow: $Shadow-map-control;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+
+  @include reduced-motion {
+    transition: none;
+  }
+
+  &:hover, &:focus-visible {
+    background: $Grey40;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  &[aria-expanded="true"] {
+    background: $Type-Primary;
+    color: $White;
+  }
+
+  svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+// 8px under the button; ends above the zoom control: 52px top, then 12px
+// inset, 56px control and an 8px gap at the bottom
+.map-filters {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-height: calc(100% - 128px);
+  overflow: hidden;
+  background: $Grey10;
+  border-radius: 8px;
+  box-shadow: $Shadow-flyout;
+  color: $Type-Primary;
+  font-size: 14px;
+  line-height: 1.43;
+  transform-origin: top right;
+
+  &[data-closed] {
+    pointer-events: none;
+    @include flyout-closed;
+  }
+
+  &[data-leave] {
+    transition: opacity 120ms ease-in, transform 120ms ease-in, filter 120ms ease-in;
+
+    @include reduced-motion {
+      transition: none;
+    }
+  }
+
+  [hidden] {
+    display: none;
+  }
+
+  &-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 16px;
+    background: $White;
+    border-bottom: 1px solid $Divider;
+
+    h2 {
+      flex: 1;
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.43;
+      color: inherit;
+    }
+  }
+
+  &-close, &-clear {
+    display: grid;
+    place-items: center;
+    flex: none;
+    border-radius: 50%;
+    cursor: pointer;
+
+    svg {
+      width: 11px;
+      height: 14px;
+    }
+  }
+
+  &-close {
+    width: 24px;
+    height: 24px;
+    background: $Grey10;
+    color: $ViewDetailsText;
+
+    &:hover {
+      background: $Grey30;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+  }
+
+  // stays above the scrolling sections
+  &-search {
+    position: relative;
+    flex: none;
+    padding: 8px 8px 0;
+
+    input {
+      width: 100%;
+      height: 32px;
+      padding: 6px 32px 6px 7px;
+      border: 1px solid $Divider;
+      border-radius: 4px;
+      background: $White;
+      color: $Type-Primary;
+      font: inherit;
+      transition: border-color 120ms ease-out;
+
+      &:hover {
+        border-color: $Input-border;
+      }
+
+      &:focus {
+        outline: none;
+        border-color: $Focus;
+        box-shadow: inset 0 0 0 1px $Focus;
+      }
+
+      &::placeholder {
+        color: $Type-Disabled;
+      }
+
+      &::-webkit-search-cancel-button {
+        display: none;
+      }
+    }
+
+    > svg {
+      position: absolute;
+      top: 17px;
+      right: 17px;
+      width: 14px;
+      height: 14px;
+      color: $Type-Disabled;
+      pointer-events: none;
+    }
+  }
+
+  &-clear {
+    position: absolute;
+    top: 14px;
+    right: 13px;
+    width: 22px;
+    height: 22px;
+    background: none;
+    color: $Grey80;
+
+    &:hover {
+      background: $Grey-invert;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 0;
+    }
+  }
+
+  &-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12.5px 8px 12px;
+    // 16px fades at an edge with more list past it
+    --fade-t: 0px;
+    --fade-b: 0px;
+    mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent 100%);
+  }
+
+  // headings on a 16px line, their text on the panel's 16px left edge
+  &-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    legend {
+      padding: 0 0 8px 8px;
+      font-weight: 700;
+      line-height: 1.143;
+    }
+
+    &.collapsed legend {
+      padding-bottom: 12px;
+    }
+
+    &:not(.collapsed) + & {
+      margin-top: 4px;
+    }
+  }
+
+  &-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: -2px 0 -2px -4px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    background: none;
+    color: $Type-Primary;
+    font: inherit;
+    cursor: pointer;
+    transition: background-color 120ms ease-out;
+
+    &:hover {
+      background: $Grey-invert;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 0;
+    }
+
+    // points up while the section is open
+    svg {
+      width: 12px;
+      height: 12px;
+      transform-origin: 50% 56.25%;
+      transition: transform 120ms ease-out;
+    }
+
+    &[aria-expanded="true"] svg {
+      transform: rotate(180deg);
+    }
+  }
+
+  &-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    background: $White;
+    border-radius: 4px;
+  }
+
+  &-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: $Type-Secondary;
+    cursor: pointer;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+
+    span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    input {
+      appearance: none;
+      flex: none;
+      width: 12px;
+      height: 12px;
+      margin: 0;
+      border: 1px solid $Input-border;
+      border-radius: 50%;
+      background: $White;
+      cursor: pointer;
+      transition: background-color 120ms ease-out, border-color 120ms ease-out, border-width 120ms ease-out;
+
+      &:checked {
+        border: 4px solid $BC-Blue;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: 2px;
+      }
+    }
+
+    &:has(input:checked) {
+      background: $Blue10;
+      border-color: $Focus;
+      color: $BC-Blue;
+    }
+
+    &:not(:has(input:checked)):not(:has(input:disabled)):hover {
+      background: $Grey10;
+      color: $Type-Primary;
+
+      input {
+        border-color: $Border-dark;
+      }
+    }
+
+    // Type while a side panel is open
+    &:has(input:disabled) {
+      color: $Type-Disabled;
+      cursor: not-allowed;
+
+      input {
+        border-color: $Grey60;
+        cursor: not-allowed;
+      }
+    }
+
+    &:has(input:checked:disabled) {
+      background: $Grey20;
+      border-color: $Divider;
+
+      input {
+        border-color: $Type-Disabled;
+      }
+    }
+  }
+
+  &-empty {
+    margin: 0;
+    padding: 4px 8px;
+    font-size: 14px;
+    line-height: 1.43;
+    color: $Grey80;
+  }
+
+  @include reduced-motion {
+    &-search input, &-heading, &-heading svg, &-row, &-row input {
+      transition: none;
+    }
+  }
+}

@@ -10,7 +10,7 @@
       width: 150px;
     }
 
-    .ride-textinput-input {
+    .ride-textinput-control {
       flex: 1;
     }
 
@@ -24,6 +24,11 @@
     flex-direction: row;
     align-items: center;
     width: 100%;
+
+    // messages go on their own line under the input
+    &:has(> .ride-textinput-message) {
+      flex-wrap: wrap;
+    }
   }
 
   &-label {
@@ -31,12 +36,51 @@
     margin-right: 1.25rem;
   }
 
+  // sizes like the input alone, and holds the error icon
+  &-control {
+    position: relative;
+    display: flex;
+  }
+
   &-input {
+    flex: 1 1 auto;
     resize: none;
     border-radius: .25rem;
     border: 1px solid black;
     background: $Grey10;
     padding: .25rem .75rem;
     font-size: 0.875rem;
+  }
+
+  // specific enough to hold over pages that restyle the input
+  .ride-textinput-control .ride-textinput-input[data-invalid] {
+    border-color: $Error;
+    padding-right: 30px;
+  }
+
+  &-control &-icon {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    width: 14px;
+    height: 14px;
+    transform: translateY(-50%);
+    color: $Red-dark;
+    pointer-events: none;
+  }
+
+  // a <p>, so reset the global paragraph styles
+  &-message {
+    width: 100%;
+    max-width: none;
+    margin: 4px 0 0;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.3333;
+    color: $Grey80;
+  }
+
+  &-error {
+    color: $Red-dark;
   }
 }

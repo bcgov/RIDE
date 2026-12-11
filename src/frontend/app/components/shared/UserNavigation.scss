@@ -1,153 +1,141 @@
 @use "../../styles/variables.scss" as *;
 
 .user-nav {
+  position: relative;
   display: flex;
-  flex-direction: row;
-  margin-left: auto;
-
-  @media (min-width: 1200px) {
-    order: 2;
-    margin-left: auto;
-  }
 
   &-btn {
-    border: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 4px;
     background: $BC-Yellow;
     color: $Type-Primary;
+    cursor: pointer;
+    outline: none;
+    transition: background-color 120ms ease-out;
 
-    &:hover {
+    @include reduced-motion {
+      transition: none;
+    }
+
+    &:hover, &[data-open] {
       background: $Gold40;
     }
 
-    #user-icon {
-      height: 1.5em;
+    // Keyboard focus, from Headless UI, as on the Admin button
+    &[data-focus] {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    svg {
+      flex: none;
+    }
+
+    .user-nav-shield {
+      width: 21px;
+      height: 18px;
+    }
+
+    .user-nav-chevron {
+      width: 11px;
+      height: 14px;
+      transition: transform 120ms ease-out;
+
+      @include reduced-motion {
+        transition: none;
+      }
+    }
+
+    &[data-open] .user-nav-chevron {
+      transform: rotate(180deg);
     }
   }
 
-  // Generic dropdown styling
+  // Sets its own colour: the dev, test and uat headers make their text white
   &-dropdown {
-    padding: 0;
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 10;
     width: 268px;
-    top: 2rem;
-    height: unset;
     overflow: hidden;
+    color: $Type-Primary;
+    outline: none;
+    transform-origin: top right;
+    @include flyout-surface;
 
-    &:last-of-type {
-      margin-left: 12px;
-      margin-right: 10px;
-
-      @media (min-width: 576px) {
-        margin-right: 0;
-      }
+    &[data-closed] {
+      pointer-events: none;
+      @include flyout-closed;
     }
 
-    button {
-      margin: 0;
-    }
+    &[data-leave] {
+      transition: opacity 120ms ease-in, transform 120ms ease-in, filter 120ms ease-in;
 
-    .dropdown-menu {
-      margin-top: 0.5rem;
-      min-width: 268px;
-      max-height: calc(100vh - 3.75rem); /* 3.75rem is rough height of header bar */
-      padding: 0;
-      box-shadow: 0px 6.4px 14.4px 0px rgba(0, 0, 0, 0.13), 0px 1.2px 3.6px 0px rgba(0, 0, 0, 0.10);
-      overflow-y: auto;
-
-      .dropdown-item {
-        &:hover {
-          background-color: $White;
-        }
-      }
-
-      .menu-items {
-        padding: 0.25rem;
-
-        .menu-item {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          color: $Type-Primary;
-          text-decoration: none;
-          padding: 0.75rem 1rem 0.75rem 0.25rem;
-
-          &:hover {
-            background: $BtnHover-Secondary;
-            .fa-chevron-right {
-              transform: translateX(2px);
-              transition: 0.4s transform $Anim-gentle;
-            }
-          }
-
-          svg {
-            font-size: 0.825rem;
-            transition: 0.4s transform $Anim-gentle;
-          }
-
-          .menu-item-header {
-            svg {
-              width: 2.5rem;
-              text-align: right;
-            }
-
-            .item-count {
-              display: inline-block;
-              margin-left: 0.75rem;
-              padding: 0rem 0.4rem;
-              border-radius: 0.8rem;
-              background: $BC-Blue;
-              color: white;
-              font-size: 12px;
-            }
-          }
-        }
+      @include reduced-motion {
+        transition: none;
       }
     }
+  }
 
-    // User menu
-    #user-menu-header {
-      display: flex;
-      justify-content: center;
-      flex-direction: column;
+  &-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+    background: $Grey10;
+    text-align: center;
+    cursor: default;
+  }
 
-      background: $Grey10;
+  &-avatar {
+    width: 36px;
+    height: 36px;
+    margin: 8px;
+    color: $Type-Primary;
+  }
 
-      padding: 0.5rem;
-      cursor: default;
+  &-email {
+    margin: 0;
+    color: $Type-Primary;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+    overflow-wrap: anywhere;
+  }
 
-      #user-icon {
-        font-size: 2.25rem;
-        padding: 0.5rem;
-      }
+  &-signout {
+    margin: 16px 0 8px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: $Type-Link;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    cursor: pointer;
 
-      #user-email {
-        font-size: 14px;
-        font-weight: 700;
-        color: $Type-Primary;
-        text-align: center;
-      }
-
-      #signout-link {
-        text-align: center;
-        margin: 1rem 0;
-
-        button {
-          margin-bottom: 0.5rem;
-          color: $Type-Link;
-          cursor: pointer;
-          background: none;
-          border: none;
-
-          &:hover {
-            text-decoration: underline;
-          }
-        }
-      }
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
     }
 
-    .release-tag {
-      font-size: 75%;
-      color: $Grey60;
-      margin: .5rem;
+    // Keyboard focus, from Headless UI. It also marks the item under the
+    // mouse, which shows the underline instead
+    &[data-focus]:not(:hover) {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
     }
+  }
+
+  &-release {
+    margin: 8px 12px;
+    color: $Grey60;
+    font-size: 10.5px;
+    line-height: 1.5;
   }
 }

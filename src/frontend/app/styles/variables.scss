@@ -105,6 +105,11 @@ $BtnActive-Secondary: $White;
 
 //Animations
 $Anim-gentle: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+$Anim-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+//Shadows
+$Shadow-flyout: 0px 6.4px 14.4px 0px rgba(0, 0, 0, 0.13), 0px 1.2px 3.6px 0px rgba(0, 0, 0, 0.10);
+$Shadow-map-control: 0 3.2px 7.2px rgba(0, 0, 0, 0.13), 0 0.6px 1.8px rgba(0, 0, 0, 0.1);
 
 $Border-dark: #353433;
 
@@ -129,3 +134,24 @@ $Green: #3B7142;
 // Error notification
 $Error-Notification: #FDD47B;
 $Stale-Notification: #E0DEDC;
+
+// Mixins
+@mixin flyout-surface {
+  background: $White;
+  border-radius: 8px;
+  box-shadow: $Shadow-flyout;
+}
+
+// End state of a closing flyout: for the flyout-out keyframes, and for Headless UI
+// on [data-closed] with a 120ms ease-in transition on [data-leave]
+@mixin flyout-closed {
+  opacity: 0;
+  transform: scale(0.94);
+  filter: blur(4px);
+}
+
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
+  }
+}
