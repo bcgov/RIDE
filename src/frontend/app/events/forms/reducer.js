@@ -11,6 +11,9 @@ function ensurePendingSet(point) {
 }
 
 function convertToTimezone(time, timezone) {
+  // times may be ISO strings rather than Dates, e.g., when editing an event
+  // using the saved copy returned by the API after an update
+  time = new Date(time);
   return new TZDate(
     time.getFullYear(), time.getMonth(), time.getDate(), time.getHours(), time.getMinutes(),
     timezone
@@ -68,15 +71,21 @@ export default function eventReducer(event, action) {
 
     case 'set start': {
       const timing = { ...event.timing };
-      if (timing.nextUpdate && !timing.nextUpdateIsDefault) {
-        // only shift times when the user has entered a time explicitly
-        timing.nextUpdate = convertToTimezone(timing.nextUpdate, action.value.timezone)
-      }
-      if (timing.startTime) {
-        timing.startTime = convertToTimezone(timing.startTime, action.value.timezone)
-      }
-      if (timing.endTime) {
-        timing.endTime = convertToTimezone(timing.endTime, action.value.timezone)
+      const timezone = action.value.timezone;
+      // Only shift times when the timezone actually changes.  Updates that
+      // don't carry a timezone (e.g., refreshing nearby suggestions) would
+      // otherwise produce invalid dates.
+      if (timezone && timezone !== event.location.start.timezone) {
+        if (timing.nextUpdate && !timing.nextUpdateIsDefault) {
+          // only shift times when the user has entered a time explicitly
+          timing.nextUpdate = convertToTimezone(timing.nextUpdate, timezone)
+        }
+        if (timing.startTime) {
+          timing.startTime = convertToTimezone(timing.startTime, timezone)
+        }
+        if (timing.endTime) {
+          timing.endTime = convertToTimezone(timing.endTime, timezone)
+        }
       }
       event.location.start = { ...event.location.start, ...action.value };
       return {...event, timing };
