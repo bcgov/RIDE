@@ -129,20 +129,24 @@ def has_active_events(area, events=None):
         return False
 
     buffered = area.geometry.transform(3005, clone=True).buffer(AVALANCHE_AREA_BUFFER_METRES)
-    for event in events:
-        # linked events lock only their own area
-        if event.avalanche_area or not event.geometry:
-            continue
+    return any(unlinked_event_in_area(event, roads, buffered) for event in events)
 
-        start = (event.start or {}).get('name', '').replace('Hwy ', 'Highway ')
-        if start not in roads:
-            continue
 
-        for member in event.geometry:
-            if member.transform(3005, clone=True).intersects(buffered):
-                return True
+def unlinked_event_in_area(event, roads, buffered):
+    '''
+    Whether an active avalanche event that isn't linked to an area starts on
+    one of the roads and lies within the buffered line, in EPSG:3005
+    '''
 
-    return False
+    # linked events lock only their own area
+    if event.avalanche_area or not event.geometry:
+        return False
+
+    start = (event.start or {}).get('name', '').replace('Hwy ', 'Highway ')
+    if start not in roads:
+        return False
+
+    return any(member.transform(3005, clone=True).intersects(buffered) for member in event.geometry)
 
 
 class AvalancheAreaSerializer(serializers.ModelSerializer):
