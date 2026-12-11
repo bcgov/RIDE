@@ -22,9 +22,8 @@ import { getInitialEvent } from '../../../events/forms/index.jsx';
 
 import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
 import { getIconAndStroke } from '../../../events/icons/index.js';
-import { getPendingNextUpdate } from '../../../shared/helpers.js';
+import { get, getPendingNextUpdate, patch } from '../../../shared/helpers.js';
 import { applyPinLocationUpdate } from './Pins';
-import { get, patch } from '../../../shared/helpers.js';
 
 import { refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
