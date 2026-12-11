@@ -17,7 +17,7 @@ import requests
 
 from apps.events.enums import EventType
 from apps.events.helpers import get_route_projection
-from apps.events.open511 import build_event_description, sync_open511_data
+from apps.events.open511 import build_event_description, queue_open511_data_sync
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp, Route
 from apps.shared.models import BaseModel, LocationField, OrderedListField, VersionedModel
@@ -328,7 +328,7 @@ class Event(VersionedModel):
                          or kwargs.get('force_update'))
 
             if not skip_sync:
-                sync_open511_data(self)
+                queue_open511_data_sync(self)
 
     def _simplify_coords(self):
         # lines ~10m, all coords to 5 places (~1m)
@@ -407,6 +407,18 @@ class Event(VersionedModel):
 
         self.tlids = list(tlids)
         self.save(force_update=True)
+
+
+class Open511SyncQueue(models.Model):
+    '''
+    Events queued for syncing to Open511 with huey task.
+    '''
+
+    event_key = models.CharField(max_length=20, unique=True)
+    event = ForeignKey(Event, on_delete=models.CASCADE, related_name='+')
+    previous = ForeignKey(Event, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created = models.DateTimeField(auto_now_add=True)
+    attempts = models.PositiveIntegerField(default=0)
 
 
 class QueuedEventNotification(BaseModel):

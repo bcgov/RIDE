@@ -6,8 +6,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from .enums import NotificationKind, EventType
-from .models import (Condition, Event, EventReminderNotification, QueuedEventNotification, TrafficImpact,
-                     _is_notification_disabled)
+from .models import (Condition, Event, EventReminderNotification, Open511SyncQueue, QueuedEventNotification,
+                     TrafficImpact, _is_notification_disabled)
 from .serializers import EventSerializer
 from ..users.models import get_task_user
 
@@ -89,6 +89,19 @@ class LatestApprovedFilter(YesNoFilter):
 
     def apply_no(self, queryset):
         return queryset.filter(latest_approved=False)
+
+
+class FailedAttemptsFilter(YesNoFilter):
+    title = 'failed attempts'
+    parameter_name = 'failed'
+    yes_label = 'Failed at least once'
+    no_label = 'Not attempted yet'
+
+    def apply_yes(self, queryset):
+        return queryset.filter(attempts__gt=0)
+
+    def apply_no(self, queryset):
+        return queryset.filter(attempts=0)
 
 
 @admin.action(description='Create dummy inactive event (advance ID sequence)')
@@ -288,3 +301,25 @@ class EventReminderNotificationAdmin(admin.ModelAdmin):
     list_display = ('id', 'event_id', 'kind', 'next_update', 'last_sent', 'count', 'stopped')
     list_filter = ['kind', 'stopped']
     search_fields = ['event_id']
+
+
+@admin.action(description='Purge all queued Open511 syncs')
+def purge_open511_queue(modeladmin, request, queryset):
+    # Ignore selection; Django still requires at least one row checked.
+    count, _ = Open511SyncQueue.objects.all().delete()
+    modeladmin.message_user(
+        request,
+        f'Purged {count} queued Open511 syncs.',
+        level=messages.SUCCESS,
+    )
+
+
+@admin.register(Open511SyncQueue)
+class Open511SyncQueueAdmin(admin.ModelAdmin):
+    actions = [purge_open511_queue]
+    list_filter = (FailedAttemptsFilter, 'event__event_type', 'created')
+    list_display = ('event_key', 'event', 'previous', 'attempts', 'created')
+    list_select_related = ('event', 'previous')
+    search_fields = ['event_key']
+    raw_id_fields = ('event', 'previous')
+    ordering = ('created',)
