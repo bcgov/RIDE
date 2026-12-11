@@ -697,7 +697,7 @@ def send_open511_data(event, previous_approved=None):
                 OPEN511_SYNC_SUCCESSES.inc()
                 return
 
-            # Roll back the Event.save() transaction and surface error to the frontend
+            # Raise so process_open511_queue counts a failed attempt and retries the row next run
             try:
                 if 'event_validation_errors' in data:
                     errors = list(data['event_validation_errors'].values())[0]
