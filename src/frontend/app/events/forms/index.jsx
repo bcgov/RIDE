@@ -180,7 +180,7 @@ function canEditStart(event, authContext, serviceAreaBoundaries) {
   let startCoords = event.location.start.coords;
   if (Array.isArray(startCoords?.[0])) { startCoords = startCoords[0]; }
 
-  return authorizedBoundaries.length > 0 && authorizedBoundaries.some((boundary) =>
+  return authorizedBoundaries.some((boundary) =>
     turf.booleanPointInPolygon(startCoords, boundary.geometry)
   );
 }
