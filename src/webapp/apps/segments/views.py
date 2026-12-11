@@ -1,12 +1,13 @@
 import json
 import logging
+import math
 import re
 import time
 
 import requests
 from django.conf import settings
 from django.contrib.gis.gdal import GDALException
-from django.contrib.gis.geos import GEOSException, GEOSGeometry, LineString, Point, WKTWriter
+from django.contrib.gis.geos import GEOSException, LineString, Point, WKTWriter
 from django.contrib.gis.measure import D
 from django.db import transaction
 from django.db.models import Max
@@ -214,12 +215,10 @@ class RouteAPIView(ModelViewSet):
 
 class ITNAPIView(APIView):
     """
-    Road lines from the GBA transport line layer that intersect a polygon.
+    Road lines from the GBA transport line layer near a point.
 
-    The polygon is WKT (or EWKT) in BC Albers (EPSG:3005), the layer's native
-    CRS; a polygon given with another SRID is transformed to it. GeoJSON input
-    is read as EPSG:4326, per the GeoJSON spec. Results come back as GeoJSON in
-    EPSG:4326.
+    Takes lon and lat (EPSG:4326) and an optional radius in metres, and returns
+    the lines within that distance of the point, as GeoJSON in EPSG:4326.
 
     GBA needs its API key in a header and sends no CORS headers, so the browser
     can't call it directly; this view makes the call server-side instead.
@@ -228,32 +227,44 @@ class ITNAPIView(APIView):
 
     DEFAULT_COUNT = 100
     MAX_COUNT = 1000
-    GBA_SRID = 3005
+    DEFAULT_RADIUS = 400  # metres
+    MAX_RADIUS = 2000
+    GBA_SRID = 3005  # BC Albers, the layer's native CRS, in metres
     # Production runs one sync gunicorn worker with a 30s timeout. The read
     # timeout only limits gaps between bytes, so DEADLINE caps the whole
     # download: worst case is about connect + DEADLINE + read = 25s.
     TIMEOUT = (3, 10)  # (connect, read) seconds
     DEADLINE = 12
 
-    def get_geometry(self, value):
-        # Parse and re-serialize so only valid WKT reaches the CQL filter
+    @staticmethod
+    def get_number(params, name, default=None):
+        value = params.get(name, default)
         try:
-            geometry = GEOSGeometry(value)
-        except (ValueError, TypeError, GEOSException, GDALException):
-            raise ParseError('geometry must be a WKT polygon')
+            number = float(value)
+        except (TypeError, ValueError):
+            number = math.nan
+        if not math.isfinite(number):
+            raise ParseError(f'{name} must be a number')
+        return number
 
-        if geometry.geom_type not in ('Polygon', 'MultiPolygon') \
-                or geometry.empty or not geometry.valid:
-            raise ParseError('geometry must be a valid, non-empty WKT polygon')
+    def get_area(self, params):
+        lon = self.get_number(params, 'lon')
+        lat = self.get_number(params, 'lat')
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ParseError('lon and lat must be a point in EPSG:4326')
 
-        if geometry.srid and geometry.srid != self.GBA_SRID:
-            try:
-                geometry.transform(self.GBA_SRID)
-            except (GEOSException, GDALException):
-                raise ParseError(f'geometry SRID {geometry.srid} cannot be transformed')
+        radius = self.get_number(params, 'radius', self.DEFAULT_RADIUS)
+        radius = max(1, min(radius, self.MAX_RADIUS))
 
-        # 2D only; CQL doesn't take 'POLYGON Z'
-        return WKTWriter(dim=2, trim=True).write(geometry).decode()
+        # Buffer in BC Albers so the radius is in metres
+        point = Point(lon, lat, srid=4326)
+        try:
+            point.transform(self.GBA_SRID)
+        except (GEOSException, GDALException):
+            raise ParseError('lon and lat cannot be placed in BC Albers')
+
+        area = point.buffer(radius)
+        return WKTWriter(dim=2, trim=True, precision=2).write(area).decode()
 
     def fetch(self, params):
         started = time.monotonic()
@@ -274,7 +285,7 @@ class ITNAPIView(APIView):
             logger.warning('missing GBA_URL or GBA_API_KEY')
             return Response({'detail': 'ITN lookup is not configured'}, status=503)
 
-        wkt = self.get_geometry(request.query_params.get('geometry', ''))
+        wkt = self.get_area(request.query_params)
 
         try:
             count = int(request.query_params.get('count', self.DEFAULT_COUNT))

@@ -29,12 +29,11 @@ import { refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
 
 
-// GBA is called through the webapp, which holds the API key server-side
-async function getITN() {
-  return get(`${API_HOST}/api/itn`, {
-    geometry: 'POLYGON((1363993.743559985 583988.9433947466, 1364292.6457295404 583889.948206027, 1364433.7618294405 583609.0724174073, 1364334.4268002845 583310.8492393605, 1364052.8286017296 583169.9736149553, 1363753.9248018845 583268.9685916798, 1363612.8103458255 583549.8444045102, 1363712.1470052744 583848.0677945605, 1363993.743559985 583988.9433947466))',
-    count: 100,
-  });
+// Road lines near a map coordinate. GBA is called through the webapp, which
+// holds the API key server-side and searches a radius around the point.
+async function getITN(coordinate) {
+  const [lon, lat] = g2ll(coordinate);
+  return get(`${API_HOST}/api/itn`, { lon, lat, count: 100 });
 }
 
 
@@ -298,7 +297,7 @@ export default function EventsLayer({ event, dispatch }) {
             debugging: true,
             action: () => {
               setContextMenu([]);
-              getITN()
+              getITN(coordinate)
                 .then((data) => console.log('ITN data', data))
                 .catch((error) => setAlertContext?.({ message: error.message || 'ITN lookup failed' }));
             }
