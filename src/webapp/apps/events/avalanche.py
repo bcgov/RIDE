@@ -178,9 +178,8 @@ def find_route_tlids(start, end):
                 tlids |= set(response.json()['tlids'])
             else:
                 response.raise_for_status()
-        except Exception as e:
-            logger.error(f'Failed to get route between {payload["points"]}')
-            logger.error(e)
+        except Exception:
+            logger.exception(f'Failed to get route between {payload["points"]}')
             return None
 
     tlids.discard(None)
@@ -253,6 +252,22 @@ def build_avalanche_location(area, start_id, end_id, client_start=None, find_tli
     return location
 
 
+def event_span(event, positions, along):
+    '''
+    Where an event's start and end lie along its area, lowest first, from the
+    positions of the area's points by id.  A point since removed from the area
+    is placed by the event's own location, with along.
+    '''
+
+    start = positions.get(event.avalanche_start)
+    if start is None:
+        start = along(event.start)
+    end = positions.get(event.avalanche_end)
+    if end is None:
+        end = along(event.end) if event.end else start
+    return sorted((start, end))
+
+
 def overlapping_event(area, start_id, end_id, exclude_id=None):
     '''
     An active event linked to the area whose stretch overlaps the one between
@@ -279,15 +294,7 @@ def overlapping_event(area, start_id, end_id, exclude_id=None):
         events = events.exclude(id=exclude_id)
 
     for event in events:
-        # a point since removed from the area is placed by the event's own location
-        other_start = positions.get(event.avalanche_start)
-        if other_start is None:
-            other_start = along(event.start)
-        other_end = positions.get(event.avalanche_end)
-        if other_end is None:
-            other_end = along(event.end) if event.end else other_start
-        other_low, other_high = sorted((other_start, other_end))
-
+        other_low, other_high = event_span(event, positions, along)
         if low <= other_high + SAME_PLACE_METRES and other_low <= high + SAME_PLACE_METRES:
             return event
 

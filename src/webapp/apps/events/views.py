@@ -52,6 +52,46 @@ class EventPreview:
     next_update: datetime.datetime | None = None
     link: str | None = None
 
+    @classmethod
+    def from_payload(cls, data):
+        ''' The preview of an unsaved form payload, after move_keys '''
+
+        segment_data = data.get('segment')
+        segment = Segment.objects.filter(uuid=segment_data['uuid']).first() if segment_data else None
+
+        chainup_data = data.get('chainup')
+        chainup = ChainUp.objects.filter(uuid=chainup_data['uuid']).first() if chainup_data else None
+
+        return cls(
+            situation=data.get('situation') or 0,
+            event_type=data.get('event_type'),
+            conditions=data.get('conditions') or [],
+            start_time=parse_preview_datetime(data.get('start_time')),
+            end_time=parse_preview_datetime(data.get('end_time')),
+            schedules=data.get('schedules') or [],
+            delay_amount=data.get('delay_amount') or 0,
+            delay_unit=data.get('delay_unit') or 'minutes',
+            impacts=data.get('impacts') or [],
+            restrictions=data.get('restrictions') or [],
+            additional=data.get('additional') or '',
+            segment=segment,
+            start=data.get('start') or {},
+            end=data.get('end'),
+            chainup=chainup,
+            last_updated=parse_preview_datetime(data.get('last_updated')),
+            next_update=parse_preview_datetime(data.get('next_update')),
+            link=data.get('link', '')
+        )
+
+
+def parse_preview_datetime(value):
+    ''' An ISO datetime from a preview payload, or None if it can't be read '''
+
+    try:
+        return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
 
 class Events(viewsets.ModelViewSet):
     queryset = Event.last.all().select_related(
@@ -95,38 +135,7 @@ class Events(viewsets.ModelViewSet):
             except ValidationError:
                 pass
 
-        def parse_dt(value):
-            try:
-                return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
-            except (TypeError, ValueError, AttributeError):
-                return None
-
-        segment_data = data.get('segment')
-        segment = Segment.objects.filter(uuid=segment_data['uuid']).first() if segment_data else None
-
-        chainup_data = data.get('chainup')
-        chainup = ChainUp.objects.filter(uuid=chainup_data['uuid']).first() if chainup_data else None
-
-        preview_data = EventPreview(
-            situation=data.get('situation') or 0,
-            event_type=data.get('event_type'),
-            conditions=data.get('conditions') or [],
-            start_time=parse_dt(data.get('start_time')),
-            end_time=parse_dt(data.get('end_time')),
-            schedules=data.get('schedules') or [],
-            delay_amount=data.get('delay_amount') or 0,
-            delay_unit=data.get('delay_unit') or 'minutes',
-            impacts=data.get('impacts') or [],
-            restrictions=data.get('restrictions') or [],
-            additional=data.get('additional') or '',
-            segment=segment,
-            start=data.get('start') or {},
-            end=data.get('end'),
-            chainup=chainup,
-            last_updated=parse_dt(data.get('last_updated')),
-            next_update=parse_dt(data.get('next_update')),
-            link=data.get('link', '')
-        )
+        preview_data = EventPreview.from_payload(data)
 
         return Response({
             'description': build_event_description(preview_data),

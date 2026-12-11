@@ -102,7 +102,8 @@ class TestBuildAvalancheLocation(AvalancheLocationTestCase):
         return build_avalanche_location(self.area, start_id, end_id, client_start)
 
     def assert_near(self, coords, expected):
-        assert abs(coords[0] - expected[0]) < 1e-6 and abs(coords[1] - expected[1]) < 1e-6, (coords, expected)
+        assert abs(coords[0] - expected[0]) < 1e-6, (coords, expected)
+        assert abs(coords[1] - expected[1]) < 1e-6, (coords, expected)
 
     def test_geometry_has_start_end_and_line(self):
         geometry = self.build()['geometry']
@@ -150,7 +151,8 @@ class TestBuildAvalancheLocation(AvalancheLocationTestCase):
         }
         assert 'candidates' not in start
         # the form's location fields
-        assert start['useOther'] is False and start['nearbyPending'] is False
+        assert start['useOther'] is False
+        assert start['nearbyPending'] is False
 
     def test_timezone_from_coords_when_the_point_has_none(self):
         self.area.points[0]['location'].pop('timezone')

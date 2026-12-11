@@ -92,6 +92,40 @@ def schedule_spans(schedule):
     return spans
 
 
+def schedule_message(schedule):
+    ''' What is wrong with a schedule on its own; '' when it is fine '''
+    if not any(schedule.get(day) for day in ORDERED_DAYS):
+        return 'Select at least one day'
+    if schedule.get('allDay'):
+        return ''
+
+    start_time = schedule.get('startTime')
+    end_time = schedule.get('endTime')
+    if not start_time or not end_time:
+        return 'Set when it begins and ends'
+    if time_minutes(start_time) is None or time_minutes(end_time) is None:
+        return 'Enter times as HH:MM'
+    if time_minutes(start_time) == time_minutes(end_time):
+        return 'Begins and ends can’t be the same time'
+    return ''
+
+
+def schedule_overlaps(spans, index):
+    '''
+    The day indexes on which the schedule at index overlaps others, and the
+    indexes of those others, from each schedule's spans
+    '''
+    days = set()
+    others = set()
+    for start, end, day in spans[index]:
+        for j, other_spans in enumerate(spans):
+            if j != index and any(start < other_end and other_start < end
+                                  for other_start, other_end, _ in other_spans):
+                days.add(day)
+                others.add(j)
+    return days, others
+
+
 def schedule_problems(schedules):
     '''
     What is wrong with each schedule, by index; '' when it is fine.  The same
@@ -101,22 +135,7 @@ def schedule_problems(schedules):
 
     # Checks on each schedule alone; only schedules that pass them are checked
     # for overlaps
-    messages = []
-    for schedule in schedules:
-        all_day = schedule.get('allDay')
-        start_time = schedule.get('startTime')
-        end_time = schedule.get('endTime')
-
-        if not any(schedule.get(day) for day in ORDERED_DAYS):
-            messages.append('Select at least one day')
-        elif not all_day and (not start_time or not end_time):
-            messages.append('Set when it begins and ends')
-        elif not all_day and (time_minutes(start_time) is None or time_minutes(end_time) is None):
-            messages.append('Enter times as HH:MM')
-        elif not all_day and time_minutes(start_time) == time_minutes(end_time):
-            messages.append('Begins and ends can’t be the same time')
-        else:
-            messages.append('')
+    messages = [schedule_message(schedule) for schedule in schedules]
 
     spans = [
         [] if message else schedule_spans(schedule)
@@ -129,17 +148,7 @@ def schedule_problems(schedules):
             problems.append(message)
             continue
 
-        days = set()
-        others = set()
-        for start, end, day in spans[si]:
-            for j, other_spans in enumerate(spans):
-                if j == si:
-                    continue
-                for other_start, other_end, _ in other_spans:
-                    if start < other_end and other_start < end:
-                        days.add(day)
-                        others.add(j)
-
+        days, others = schedule_overlaps(spans, si)
         if days:
             other_list = ', '.join(str(j + 1) for j in sorted(others))
             day_list = ', '.join(DAY_LABELS[ORDERED_DAYS[d]] for d in sorted(days))
@@ -369,12 +378,7 @@ class EventSerializer(KeyMoveSerializer):
         '''
 
         self._avalanche_area = None
-
-        location = data.get('location')
-        sent = location.get('avalanche') if isinstance(location, dict) else None
-        sent = sent if isinstance(sent, dict) else {}
-        for key, field in zip(['area', 'start', 'end'], AVALANCHE_FIELDS):
-            data[field] = sent[key] if key in sent else getattr(self.instance, field, None)
+        self.read_avalanche_link(data)
 
         area_id = data['avalanche_area']
         if not area_id:
@@ -414,6 +418,18 @@ class EventSerializer(KeyMoveSerializer):
         data['avalanche_area'] = area.id
         data['category'] = 'Avalanche'
         self._avalanche_area = area
+
+    def read_avalanche_link(self, data):
+        '''
+        DBC22-7472: sets the event's avalanche fields from location.avalanche,
+        with the saved event's for keys not sent
+        '''
+
+        location = data.get('location')
+        sent = location.get('avalanche') if isinstance(location, dict) else None
+        sent = sent if isinstance(sent, dict) else {}
+        for key, field in zip(['area', 'start', 'end'], AVALANCHE_FIELDS):
+            data[field] = sent[key] if key in sent else getattr(self.instance, field, None)
 
     def keep_saved_location(self, data):
         '''
@@ -507,12 +523,7 @@ class EventSerializer(KeyMoveSerializer):
         if 'meta' in obj:
             del obj['meta']
 
-        # DBC22-7472: location.avalanche only for events linked to an area,
-        # and never the fields themselves
-        if not instance.avalanche_area and isinstance(obj.get('location'), dict):
-            obj['location'].pop('avalanche', None)
-        for field in AVALANCHE_FIELDS:
-            obj.pop(field, None)
+        self.remove_avalanche_fields(instance, obj)
 
         if obj.get('type') == 'ROAD_CONDITION':
             if instance.segment:
@@ -535,6 +546,17 @@ class EventSerializer(KeyMoveSerializer):
             del obj['chainup']
 
         return obj
+
+    def remove_avalanche_fields(self, instance, obj):
+        '''
+        DBC22-7472: location.avalanche only for events linked to an area, and
+        never the fields themselves
+        '''
+
+        if not instance.avalanche_area and isinstance(obj.get('location'), dict):
+            obj['location'].pop('avalanche', None)
+        for field in AVALANCHE_FIELDS:
+            obj.pop(field, None)
 
     def is_automatically_approved(self, data):
         '''
