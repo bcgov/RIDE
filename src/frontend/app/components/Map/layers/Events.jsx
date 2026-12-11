@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState, useRef } from 'react';
 import { useSelector, useDispatch, useStore } from 'react-redux';
+import { useNavigate } from 'react-router';
 
 import * as turf from '@turf/turf';
 
@@ -25,6 +26,7 @@ import { getIconAndStroke } from '../../../events/icons/index.js';
 import { getPendingNextUpdate } from '../../../shared/helpers.js';
 import { applyPinLocationUpdate } from './Pins';
 import { patch } from '../../../shared/helpers.js';
+import { editsOnAvalanchePage } from '../../../shared/data/avalanche.js';
 
 import { refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
@@ -172,6 +174,7 @@ function addEventsLayer(map) {
 
 export default function EventsLayer({ event, dispatch }) {
 
+  const navigate = useNavigate();
   const { setAlertContext } = useContext(AlertContext);
   const { authContext } = useContext(AuthContext);
   const { map } = useContext(MapContext);
@@ -324,6 +327,11 @@ export default function EventsLayer({ event, dispatch }) {
             label: 'Edit event',
             action: () => {
               setContextMenu([]);
+              // DBC22-7472: approvers edit an avalanche area's events on the Avalanche page
+              if (editsOnAvalanchePage(raw, authContext)) {
+                navigate('/avalanche/', { state: { openId: raw.id } });
+                return;
+              }
               selectFeature(map, feature);
               dispatch({ type: 'reset form', value: raw, showPreview: true, showForm: true });
             }

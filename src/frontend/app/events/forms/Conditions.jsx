@@ -1,40 +1,63 @@
 import Select from 'react-select';
 import { useSelector } from 'react-redux';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleExclamation } from '@fortawesome/pro-regular-svg-icons';
 
 import { DraggableRows } from '../shared';
-import { selectStyle } from '../../components/Map/helpers';
+import FormCard from '../../components/shared/FormCard';
+import { FORM_SELECT_COMPONENTS } from '../../components/shared/FormField';
 import { selectAllConditions } from '../../slices/conditions';
 
-function Condition({ id, item, change, current, itemsSource=[]}) {
+function Condition({ id, index, item, change, current, itemsSource=[]}) {
   return (
     <Select
       name={`impact ${id}`}
-      value={[{ value: id, label: item.label }]}
+      aria-label={`Condition ${index + 1}`}
+      className="form-select"
+      classNamePrefix="form-select"
+      components={FORM_SELECT_COMPONENTS}
+      placeholder="Select one"
+      value={id ? [{ value: id, label: item.label }] : null}
       options={ itemsSource.filter((item) => (
           item.id !== id && !current.includes(item.id)
         )).map((item) => ({ value: item.id, label: item.label }))
       }
-      styles={selectStyle}
       onChange={(changed) => { change(id, { id: changed.value, label: changed.label }) }}
     ></Select>
   );
 }
 
+// Props:
+//   caption: optional hint at the top of the card
 export default function Conditions({ errors, event, dispatch, caption }) {
   const conditions = useSelector(selectAllConditions);
-  const displayErrors = event.conditions.length === 0 && errors['Conditions'] ? errors : {};
+  const error = event.conditions.length === 0 ? errors['Conditions'] : null;
 
   return (
-    <DraggableRows
-      label="Conditions"
-      limit={10}
-      itemsSource={conditions}
-      Child={Condition}
-      items={event.conditions || []}
-      dispatch={dispatch}
-      errors={displayErrors}
-      section={'conditions'}
-      caption={caption}
-    />
+    <FormCard title="Conditions" className="event-conditions-card">
+      { caption &&
+        <p className="event-card-hint">{caption}</p>
+      }
+
+      <div className="ride-field" data-invalid={error ? '' : undefined}>
+        <DraggableRows
+          label="Conditions"
+          rowName="condition"
+          limit={10}
+          itemsSource={conditions}
+          Child={Condition}
+          items={event.conditions || []}
+          dispatch={dispatch}
+          section={'conditions'}
+        />
+
+        { error &&
+          <p className="ride-field-message ride-field-error">
+            <FontAwesomeIcon icon={faCircleExclamation} aria-hidden="true" />
+            {error}
+          </p>
+        }
+      </div>
+    </FormCard>
   );
 }

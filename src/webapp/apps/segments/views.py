@@ -228,7 +228,10 @@ class AvalancheAreaAPIView(ModelViewSet):
     def perform_update(self, serializer):
         serializer.save(user=self.request.user)
 
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
+        # one avalanche write at a time, so an event can't be linked to the area meanwhile
+        AvalancheArea.lock_ids()
         instance = self.get_object()
 
         if has_active_events(instance):

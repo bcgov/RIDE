@@ -32,20 +32,10 @@
   }
 
   &-head {
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 60px;
-    padding: 0 16px;
-    background: $White;
-    border-bottom: 1px solid $Divider;
+    @include panel-head;
 
     h2 {
-      margin: 0;
-      font-size: 22px;
-      font-weight: 700;
-      line-height: 1.4;
-      color: inherit;
+      @include panel-title;
     }
   }
 
@@ -59,6 +49,7 @@
     padding: 12px;
   }
 
+  // keeps its top border and fixed height: the shared foot has a shadow instead
   &-foot {
     flex: none;
     display: flex;
@@ -113,21 +104,16 @@
     }
   }
 
+  // the shared card without a head row: the title sits in the padded body
   .card {
+    @include form-card;
     display: flex;
     flex-direction: column;
     gap: 12px;
     padding: 12px;
-    background: $White;
-    border: 1px solid $Divider;
-    border-radius: 6px;
 
     h3 {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 700;
-      line-height: 1.43;
-      color: inherit;
+      @include form-card-title;
     }
   }
 
@@ -143,12 +129,8 @@
   }
 
   .facts dt, .field-label, .field .ride-textinput-label {
+    @include field-label;
     margin: 0;
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.3333;
-    letter-spacing: .01em;
-    color: $Type-Secondary;
   }
 
   .field, .field .ride-textinput-container {
@@ -160,15 +142,8 @@
 
   .field {
     .ride-textinput-input, .ride-dropdown-button {
-      width: 100%;
+      @include form-control;
       min-width: 0;
-      height: 32px;
-      padding: 6px 8px;
-      background: $White;
-      border: 1px solid $Divider;
-      border-radius: 4px;
-      font-size: 14px;
-      color: $Type-Primary;
     }
 
     // longhand, so the shared invalid outline still wins
@@ -184,10 +159,6 @@
     .ride-textinput-input:focus-visible, .ride-dropdown-button[data-focus] {
       outline: 2px solid $Focus;
       outline-offset: 2px;
-    }
-
-    .ride-textinput-input::placeholder {
-      color: $Type-Disabled;
     }
 
     // 4px under the input
@@ -219,14 +190,10 @@
 
     // stands in for a dropdown while its items load
     .loading-select {
+      @include form-control;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      height: 32px;
-      padding: 6px 8px;
-      background: $White;
-      border: 1px solid $Divider;
-      border-radius: 4px;
       color: $Grey70;
 
       .spinner-container { width: auto; height: auto; }

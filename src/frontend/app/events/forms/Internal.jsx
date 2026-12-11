@@ -1,127 +1,159 @@
-import { useContext, useRef, useState } from 'react';
-import TimeAgo from 'react-timeago';
+// React
+import { useContext, useEffect, useRef, useState } from 'react';
 
+// External imports
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faPlus } from '@fortawesome/pro-regular-svg-icons';
+
+// Internal imports
 import { AuthContext } from '../../contexts.js';
 import { API_HOST } from '../../env.js';
+import FormCard from '../../components/shared/FormCard';
 
-import Tooltip from '../Tooltip.jsx';
-
-import { patch, deleteRequest } from '../../shared/helpers.js';
+import { patch } from '../../shared/helpers.js';
 import { getCookie } from '../shared.jsx';
 
-function Note({ note, dispatch }) {
-  const { authContext } = useContext(AuthContext);
+// Text box with Save and Cancel, for a new note or an edit in place.
+// Props:
+//   label: accessible name of the text box
+//   defaultValue: starting text
+//   requireText: Save with an empty box puts the cursor back instead
+//   saving: disables Save while a request is out
+//   onSave(text), onCancel, onBlur(e)
+function NoteComposer({ label, defaultValue, requireText, saving, onSave, onCancel, onBlur }) {
+  const textareaRef = useRef();
 
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const textarea = useRef();
+  // Cursor after any text when the box opens
+  useEffect(() => {
+    const el = textareaRef.current;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
 
-  async function updateNote(e) {
-    if (saving) { return; }
-    try {
-      setSaving(true);
-      const response = await patch(`${API_HOST}/api/notes/${note.id}`, {
-        text: textarea.current.value });
-      dispatch({ type: 'update note', value: response});
-      setEditing(false);
-    } catch (err) {
-      console.log(err);
-    } finally {
-      setSaving(false);
+  const save = () => {
+    const text = textareaRef.current.value;
+    if (requireText && text.trim().length === 0) {
+      textareaRef.current.focus();
+      return;
     }
-  }
+    onSave(text);
+  };
 
-  async function deleteNote(e) {
-    if (saving) { return; }
-
-    try {
-      setSaving(true);
-      await deleteRequest(`${API_HOST}/api/notes/${note.id}`);
-      dispatch({ type: 'remove note', value: note});
-    } catch (err) {
-      console.log(err);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const canEditNote = authContext.is_superuser || note.user?.username === authContext.username;
-
-  const EditButton = () => {
-    return (
-      <>
-        <button type="button" onClick={(e) => setEditing(true)}>
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="16" height="16" fill="currentColor"><path d="M505 122.9L517.1 135C526.5 144.4 526.5 159.6 517.1 168.9L488 198.1L441.9 152L471 122.9C480.4 113.5 495.6 113.5 504.9 122.9zM273.8 320.2L408 185.9L454.1 232L319.8 366.2C316.9 369.1 313.3 371.2 309.4 372.3L250.9 389L267.6 330.5C268.7 326.6 270.8 323 273.7 320.1zM437.1 89L239.8 286.2C231.1 294.9 224.8 305.6 221.5 317.3L192.9 417.3C190.5 425.7 192.8 434.7 199 440.9C205.2 447.1 214.2 449.4 222.6 447L322.6 418.4C334.4 415 345.1 408.7 353.7 400.1L551 202.9C579.1 174.8 579.1 129.2 551 101.1L538.9 89C510.8 60.9 465.2 60.9 437.1 89zM152 128C103.4 128 64 167.4 64 216L64 488C64 536.6 103.4 576 152 576L424 576C472.6 576 512 536.6 512 488L512 376C512 362.7 501.3 352 488 352C474.7 352 464 362.7 464 376L464 488C464 510.1 446.1 528 424 528L152 528C129.9 528 112 510.1 112 488L112 216C112 193.9 129.9 176 152 176L264 176C277.3 176 288 165.3 288 152C288 138.7 277.3 128 264 128L152 128z"/></svg>
-          Edit
-        </button>
-
-        {/*
-          <button type="button" onClick={deleteNote}>
-            { saving
-              ? <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="16" height="16" fill="currentColor" className="spinner"><path d="M272 112C272 85.5 293.5 64 320 64C346.5 64 368 85.5 368 112C368 138.5 346.5 160 320 160C293.5 160 272 138.5 272 112zM272 528C272 501.5 293.5 480 320 480C346.5 480 368 501.5 368 528C368 554.5 346.5 576 320 576C293.5 576 272 554.5 272 528zM112 272C138.5 272 160 293.5 160 320C160 346.5 138.5 368 112 368C85.5 368 64 346.5 64 320C64 293.5 85.5 272 112 272zM480 320C480 293.5 501.5 272 528 272C554.5 272 576 293.5 576 320C576 346.5 554.5 368 528 368C501.5 368 480 346.5 480 320zM139 433.1C157.8 414.3 188.1 414.3 206.9 433.1C225.7 451.9 225.7 482.2 206.9 501C188.1 519.8 157.8 519.8 139 501C120.2 482.2 120.2 451.9 139 433.1zM139 139C157.8 120.2 188.1 120.2 206.9 139C225.7 157.8 225.7 188.1 206.9 206.9C188.1 225.7 157.8 225.7 139 206.9C120.2 188.1 120.2 157.8 139 139zM501 433.1C519.8 451.9 519.8 482.2 501 501C482.2 519.8 451.9 519.8 433.1 501C414.3 482.2 414.3 451.9 433.1 433.1C451.9 414.3 482.2 414.3 501 433.1z"/></svg>
-              : <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="16" height="16" fill="currentColor"><path d="M262.2 48C248.9 48 236.9 56.3 232.2 68.8L216 112L120 112C106.7 112 96 122.7 96 136C96 149.3 106.7 160 120 160L520 160C533.3 160 544 149.3 544 136C544 122.7 533.3 112 520 112L424 112L407.8 68.8C403.1 56.3 391.2 48 377.8 48L262.2 48zM128 208L128 512C128 547.3 156.7 576 192 576L448 576C483.3 576 512 547.3 512 512L512 208L464 208L464 512C464 520.8 456.8 528 448 528L192 528C183.2 528 176 520.8 176 512L176 208L128 208zM288 280C288 266.7 277.3 256 264 256C250.7 256 240 266.7 240 280L240 456C240 469.3 250.7 480 264 480C277.3 480 288 469.3 288 456L288 280zM400 280C400 266.7 389.3 256 376 256C362.7 256 352 266.7 352 280L352 456C352 469.3 362.7 480 376 480C389.3 480 400 469.3 400 456L400 280z"/></svg>
-            }
-            Delete
-          </button>
-        */}
-      </>
-    );
-  }
+  // Escape in the box or on its buttons cancels the note, not the panel
+  const onKeyDown = (e) => {
+    if (e.key !== 'Escape') { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    onCancel();
+  };
 
   return (
-    <div className={`note ${saving && 'saving'}`} key={note.id}>
-      <div className="icon">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M115.9 448.9C83.3 408.6 64 358.4 64 304C64 171.5 178.6 64 320 64C461.4 64 576 171.5 576 304C576 436.5 461.4 544 320 544C283.5 544 248.8 536.8 217.4 524L101 573.9C97.3 575.5 93.5 576 89.5 576C75.4 576 64 564.6 64 550.5C64 546.2 65.1 542 67.1 538.3L115.9 448.9zM153.2 418.7C165.4 433.8 167.3 454.8 158 471.9L140 505L198.5 479.9C210.3 474.8 223.7 474.7 235.6 479.6C261.3 490.1 289.8 496 319.9 496C437.7 496 527.9 407.2 527.9 304C527.9 200.8 437.8 112 320 112C202.2 112 112 200.8 112 304C112 346.8 127.1 386.4 153.2 418.7z"/></svg>
-      </div>
+    <div className="event-note-composer">
+      <textarea
+        ref={textareaRef}
+        name="note"
+        className="ride-field-input"
+        aria-label={label}
+        defaultValue={defaultValue}
+        onBlur={onBlur}
+        onKeyDown={onKeyDown}
+      />
 
-      <div className="note-inner">
-        <div className="header">
-          <div className="attribution">{note.user.first_name} {note.user.last_name}</div>
-          {/* <div className="updated">Updated {new Date(note.last_updated).toLocaleString()}</div> */}
-          <div className="updated">Updated <TimeAgo date={new Date(note.last_updated)} /></div>
-        </div>
-
-        <div className="body">
-          { editing
-            ? <textarea ref={textarea} defaultValue={note.text}/>
-            : note.text
-          }
-        </div>
-
-        <div className="buttons">
-          { editing
-            ? <>
-                <button type="button" onClick={updateNote}>
-                  { saving
-                    ? <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="16" height="16" fill="currentColor" className="spinner"><path d="M272 112C272 85.5 293.5 64 320 64C346.5 64 368 85.5 368 112C368 138.5 346.5 160 320 160C293.5 160 272 138.5 272 112zM272 528C272 501.5 293.5 480 320 480C346.5 480 368 501.5 368 528C368 554.5 346.5 576 320 576C293.5 576 272 554.5 272 528zM112 272C138.5 272 160 293.5 160 320C160 346.5 138.5 368 112 368C85.5 368 64 346.5 64 320C64 293.5 85.5 272 112 272zM480 320C480 293.5 501.5 272 528 272C554.5 272 576 293.5 576 320C576 346.5 554.5 368 528 368C501.5 368 480 346.5 480 320zM139 433.1C157.8 414.3 188.1 414.3 206.9 433.1C225.7 451.9 225.7 482.2 206.9 501C188.1 519.8 157.8 519.8 139 501C120.2 482.2 120.2 451.9 139 433.1zM139 139C157.8 120.2 188.1 120.2 206.9 139C225.7 157.8 225.7 188.1 206.9 206.9C188.1 225.7 157.8 225.7 139 206.9C120.2 188.1 120.2 157.8 139 139zM501 433.1C519.8 451.9 519.8 482.2 501 501C482.2 519.8 451.9 519.8 433.1 501C414.3 482.2 414.3 451.9 433.1 433.1C451.9 414.3 482.2 414.3 501 433.1z"/></svg>
-                    : <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="16" height="16" fill="currentColor"><path d="M505 122.9L517.1 135C526.5 144.4 526.5 159.6 517.1 168.9L488 198.1L441.9 152L471 122.9C480.4 113.5 495.6 113.5 504.9 122.9zM273.8 320.2L408 185.9L454.1 232L319.8 366.2C316.9 369.1 313.3 371.2 309.4 372.3L250.9 389L267.6 330.5C268.7 326.6 270.8 323 273.7 320.1zM437.1 89L239.8 286.2C231.1 294.9 224.8 305.6 221.5 317.3L192.9 417.3C190.5 425.7 192.8 434.7 199 440.9C205.2 447.1 214.2 449.4 222.6 447L322.6 418.4C334.4 415 345.1 408.7 353.7 400.1L551 202.9C579.1 174.8 579.1 129.2 551 101.1L538.9 89C510.8 60.9 465.2 60.9 437.1 89zM152 128C103.4 128 64 167.4 64 216L64 488C64 536.6 103.4 576 152 576L424 576C472.6 576 512 536.6 512 488L512 376C512 362.7 501.3 352 488 352C474.7 352 464 362.7 464 376L464 488C464 510.1 446.1 528 424 528L152 528C129.9 528 112 510.1 112 488L112 216C112 193.9 129.9 176 152 176L264 176C277.3 176 288 165.3 288 152C288 138.7 277.3 128 264 128L152 128z"/></svg>
-                  }
-                  Save changes
-                </button>
-                <button type="button" onClick={() => setEditing(false)}>
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M135.5 169C126.1 159.6 126.1 144.4 135.5 135.1C144.9 125.8 160.1 125.7 169.4 135.1L320.4 286.1L471.4 135.1C480.8 125.7 496 125.7 505.3 135.1C514.6 144.5 514.7 159.7 505.3 169L354.3 320L505.3 471C514.7 480.4 514.7 495.6 505.3 504.9C495.9 514.2 480.7 514.3 471.4 504.9L320.4 353.9L169.4 504.9C160 514.3 144.8 514.3 135.5 504.9C126.2 495.5 126.1 480.3 135.5 471L286.5 320L135.5 169z"/></svg>
-                  Cancel
-                </button>
-              </>
-            : canEditNote && <EditButton />
-          }
-          <span className="id-version">{note.id} ({note.version})</span>
-        </div>
+      <div className="event-note-actions">
+        <button type="button" className="event-note-save" disabled={saving} onClick={save} onKeyDown={onKeyDown}>Save</button>
+        <button type="button" className="event-text-link" onClick={onCancel} onKeyDown={onKeyDown}>Cancel</button>
       </div>
     </div>
   );
 }
 
-export default function InternalNotes ({ event, dispatch }) {
+// One note: name, Posted or Updated date, then the text and Edit note, or
+// the text box (children) while it is edited. A note not yet posted (on a new
+// event) has no name or date.
+function Note({ note, canEdit, editButtonRef, onEdit, children }) {
+  const date = note.last_updated && new Date(note.last_updated);
 
-  const textarea = useRef();
-  const [adding, setAdding] = useState(false);
+  return (
+    <div className="event-note">
+      { note.user &&
+        <div className="event-note-head">
+          <span className="event-note-by">{note.user.first_name} {note.user.last_name}</span>
 
-  async function addNote(e) {
-    if (adding || textarea.current.value.trim().length === 0) { return; }
+          { date &&
+            <span className="event-note-at">
+              {note.version > 0 ? 'Updated' : 'Posted'}&nbsp;
+              <time dateTime={date.toISOString()} title={date.toLocaleString()}>{date.toDateString()}</time>
+            </span>
+          }
+        </div>
+      }
+
+      { children ||
+        <>
+          <p className="event-note-text">{note.text}</p>
+
+          { canEdit &&
+            <div className="event-note-actions">
+              <button ref={editButtonRef} type="button" className="event-text-link" onClick={onEdit}>Edit note</button>
+            </div>
+          }
+        </>
+      }
+    </div>
+  );
+}
+
+export default function InternalNotes({ event, dispatch }) {
+  /* Setup */
+  // Context
+  const { authContext } = useContext(AuthContext);
+
+  // States
+  // The open text box: 'new', 'pending' (a new event's note) or a note id
+  const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  // Refs
+  const buttonsRef = useRef({});
+  const returnFocusRef = useRef(null);
+  const pendingBeforeRef = useRef(null);
+  const pendingOpenRef = useRef(false);
+
+  const isNewEvent = !event.id;
+
+  // On a new event the one note is kept on the event and posted with it
+  const pending = isNewEvent ? event.notes.find((note) => !note.id) : null;
+  const hasPending = !!pending?.text;
+
+  // Back to the link that opened the text box once it closes
+  useEffect(() => {
+    if (editing !== null || !returnFocusRef.current) { return; }
+    const button = buttonsRef.current[returnFocusRef.current] || buttonsRef.current.add;
+    returnFocusRef.current = null;
+    button?.focus();
+  }, [editing]);
+
+  /* Handlers */
+  const open = (key) => {
+    if (key === 'pending') {
+      pendingBeforeRef.current = pending?.text || '';
+      pendingOpenRef.current = true;
+    }
+    setEditing(key);
+  };
+
+  // box: when given, close only if that box is still the open one (a request
+  // can finish after its box was cancelled and another opened)
+  const close = (key, box) => {
+    returnFocusRef.current = key;
+    setEditing((current) => (box === undefined || current === box ? null : current));
+  };
+
+  async function addNote(text) {
+    if (saving) { return; }
 
     try {
-      setAdding(true);
+      setSaving(true);
       const response = await fetch(`${API_HOST}/api/notes`, {
         method: 'POST',
         headers: {
@@ -131,52 +163,142 @@ export default function InternalNotes ({ event, dispatch }) {
         credentials: "include",
         body: JSON.stringify({
           event: event.id,
-          text: textarea.current.value,
+          text: text,
         }),
       });
+      if (!response.ok) { throw new Error(`Note not saved (${response.status})`); }
       const addedNote = await response.json();
-      textarea.current.value = '';
       dispatch({ type: 'add note', value: addedNote});
+      close('add', 'new');
     } catch (err) {
       console.log(err);
     } finally {
-      setAdding(false);
+      setSaving(false);
     }
   }
 
-  const isNewEvent = !event.id;
+  async function updateNote(note, text) {
+    if (saving) { return; }
 
-  return <>
-    <div className="title">
-      { isNewEvent
-        ? <><strong>Internal Note</strong> (optional)</>
-        : <div><strong>Internal Notes</strong>&nbsp;<Tooltip text="Notes ordered by creation, descending (latest first)"></Tooltip></div>
-      }
-    </div>
+    try {
+      setSaving(true);
+      const response = await patch(`${API_HOST}/api/notes/${note.id}`, { text });
+      dispatch({ type: 'update note', value: response});
+      close(note.id, note.id);
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setSaving(false);
+    }
+  }
 
-    <div className="table">
-      <div className={`note add-note ${ adding && 'saving' }`}>
-        <textarea
-          ref={textarea}
-          name="note"
-          placeholder="add a note"
-          onBlur={(e) => isNewEvent && dispatch({ type: 'set note', value: e.target.value })}
+  const savePending = (text) => {
+    pendingOpenRef.current = false;
+    dispatch({ type: 'set note', value: text });
+    close('pending');
+  };
+
+  // Put back the note as it was before the box opened, or none
+  const cancelPending = () => {
+    pendingOpenRef.current = false;
+    if (pendingBeforeRef.current) {
+      dispatch({ type: 'set note', value: pendingBeforeRef.current });
+    } else {
+      dispatch({ type: 'remove note', value: {} });
+    }
+    close(pendingBeforeRef.current ? 'pending' : 'add');
+  };
+
+  /* Rendering */
+  // Sub components
+  const composer = (key, note) => {
+    if (key === 'pending') {
+      return (
+        <div key={key} className="event-note">
+          <NoteComposer
+            label="Internal note"
+            defaultValue={pending?.text || ''}
+            requireText
+            onSave={savePending}
+            onCancel={cancelPending}
+            onBlur={(e) => pendingOpenRef.current && dispatch({ type: 'set note', value: e.target.value })}
+          />
+        </div>
+      );
+    }
+
+    if (key === 'new') {
+      return (
+        <div key={key} className="event-note">
+          <NoteComposer
+            label="New internal note"
+            requireText
+            saving={saving}
+            onSave={addNote}
+            onCancel={() => close('add')}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <Note key={key} note={note}>
+        <NoteComposer
+          label="Edit internal note"
+          defaultValue={note.text}
+          saving={saving}
+          onSave={(text) => updateNote(note, text)}
+          onCancel={() => close(note.id)}
         />
-        { !isNewEvent &&
-          <button
-            type="button"
-            onClick={addNote}
-          >
-            { adding
-              ? <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="16" height="16" fill="currentColor" className="spinner"><path d="M272 112C272 85.5 293.5 64 320 64C346.5 64 368 85.5 368 112C368 138.5 346.5 160 320 160C293.5 160 272 138.5 272 112zM272 528C272 501.5 293.5 480 320 480C346.5 480 368 501.5 368 528C368 554.5 346.5 576 320 576C293.5 576 272 554.5 272 528zM112 272C138.5 272 160 293.5 160 320C160 346.5 138.5 368 112 368C85.5 368 64 346.5 64 320C64 293.5 85.5 272 112 272zM480 320C480 293.5 501.5 272 528 272C554.5 272 576 293.5 576 320C576 346.5 554.5 368 528 368C501.5 368 480 346.5 480 320zM139 433.1C157.8 414.3 188.1 414.3 206.9 433.1C225.7 451.9 225.7 482.2 206.9 501C188.1 519.8 157.8 519.8 139 501C120.2 482.2 120.2 451.9 139 433.1zM139 139C157.8 120.2 188.1 120.2 206.9 139C225.7 157.8 225.7 188.1 206.9 206.9C188.1 225.7 157.8 225.7 139 206.9C120.2 188.1 120.2 157.8 139 139zM501 433.1C519.8 451.9 519.8 482.2 501 501C482.2 519.8 451.9 519.8 433.1 501C414.3 482.2 414.3 451.9 433.1 433.1C451.9 414.3 482.2 414.3 501 433.1z"/></svg>
-              : <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="16" height="16" fill="currentColor"><path d="M505 122.9L517.1 135C526.5 144.4 526.5 159.6 517.1 168.9L488 198.1L441.9 152L471 122.9C480.4 113.5 495.6 113.5 504.9 122.9zM273.8 320.2L408 185.9L454.1 232L319.8 366.2C316.9 369.1 313.3 371.2 309.4 372.3L250.9 389L267.6 330.5C268.7 326.6 270.8 323 273.7 320.1zM437.1 89L239.8 286.2C231.1 294.9 224.8 305.6 221.5 317.3L192.9 417.3C190.5 425.7 192.8 434.7 199 440.9C205.2 447.1 214.2 449.4 222.6 447L322.6 418.4C334.4 415 345.1 408.7 353.7 400.1L551 202.9C579.1 174.8 579.1 129.2 551 101.1L538.9 89C510.8 60.9 465.2 60.9 437.1 89zM152 128C103.4 128 64 167.4 64 216L64 488C64 536.6 103.4 576 152 576L424 576C472.6 576 512 536.6 512 488L512 376C512 362.7 501.3 352 488 352C474.7 352 464 362.7 464 376L464 488C464 510.1 446.1 528 424 528L152 528C129.9 528 112 510.1 112 488L112 216C112 193.9 129.9 176 152 176L264 176C277.3 176 288 165.3 288 152C288 138.7 277.3 128 264 128L152 128z"/></svg>
-            }
-            Add note
-          </button>
-        }
-      </div>
+      </Note>
+    );
+  };
 
-      { event.notes.filter((note) => note.id > 0).map((note) => <Note key={note.id} note={note} dispatch={dispatch} />) }
-    </div>
-  </>;
+  const notes = event.notes.filter((note) => note.id > 0);
+  const canAdd = isNewEvent ? !hasPending && editing !== 'pending' : editing !== 'new';
+  const isEmpty = notes.length === 0 && !hasPending && editing === null;
+
+  // Main component
+  return (
+    <FormCard
+      className="event-notes-card"
+      bodyClassName="event-notes-body"
+      title="Internal notes"
+      actions={canAdd &&
+        <button
+          ref={(el) => { buttonsRef.current.add = el; }}
+          type="button"
+          className="event-text-link"
+          onClick={() => open(isNewEvent ? 'pending' : 'new')}>
+          <FontAwesomeIcon icon={faPlus} aria-hidden="true" />
+          Add entry
+        </button>
+      }>
+
+      { (editing === 'new' || editing === 'pending') && composer(editing) }
+
+      { hasPending && editing !== 'pending' &&
+        <Note
+          note={pending}
+          canEdit
+          editButtonRef={(el) => { buttonsRef.current.pending = el; }}
+          onEdit={() => open('pending')} />
+      }
+
+      { notes.map((note) => (
+        editing === note.id
+          ? composer(note.id, note)
+          : <Note
+              key={note.id}
+              note={note}
+              canEdit={authContext.is_superuser || note.user?.username === authContext.username}
+              editButtonRef={(el) => { buttonsRef.current[note.id] = el; }}
+              onEdit={() => open(note.id)} />
+      ))}
+
+      { isEmpty &&
+        <p className="event-note-empty">No internal notes yet.</p>
+      }
+    </FormCard>
+  );
 }

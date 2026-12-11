@@ -1,26 +1,27 @@
-import { Component } from 'react';
+import { Component, createRef } from 'react';
 import { connect } from 'react-redux';
 
 import * as turf from '@turf/turf';
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faCheckDouble, faCircleCheck, faCircleX, faTrashCan, faXmark
+  faArrowsRotate, faChevronDown, faCircleCheck, faCircleX, faEye, faTrashCan, faXmark
 } from '@fortawesome/pro-regular-svg-icons';
 
 import { set } from '../../slices';
 
+import AvalancheLocation from './AvalancheLocation';
 import Conditions from './Conditions';
 import Details from './Details';
 import Delays from './Delays';
 import Scheduled from './Schedule';
+import { scheduleProblems } from './schedules';
 import EventTiming from './Timing';
 import Impacts from './Impacts';
 import InternalNotes from './Internal';
 import Location from './Location';
 import Restrictions from './Restrictions';
 import AdditionalMessaging from './Additional';
-import External from './External';
 import {
   CHANGE_TYPE_FORMS, CONDITIONS_FORMS, DELAYS_FORMS, DETAILS_FORMS,
   EXTERNAL_FORMS, IMPACTS_FORMS, INTERNAL_FORMS, RESTRICTIONS_FORMS,
@@ -36,11 +37,19 @@ import { AuthContext } from '../../contexts';
 import { patch, getNextUpdate, getPendingNextUpdate } from '../../shared/helpers';
 import Tabs from '../../shared/Tabs';
 import ConfirmDialog from '../../components/shared/ConfirmDialog';
+import { FormGroup } from '../../components/shared/FormCard';
+import IconButton from '../../components/shared/IconButton';
+import PanelShell from '../../components/shared/PanelShell';
+import StatusPill from '../../components/shared/StatusPill';
 import History from '../History/History';
 
 import './forms.scss';
 
 const ONE_HOUR = 1000 * 60 * 60;
+
+// DBC22-7472: the server's errors for an event in an avalanche area, shown on its Location card
+const AVALANCHE_ERRORS = ['avalanche_area', 'avalanche_start', 'avalanche_end'];
+
 export const INVALID_ADDITIONAL_CHARACTERS = /[<>[\]{}\\|~`!@#$%^&*()_+=]/;
 
 export function getLater(severity) {
@@ -140,7 +149,7 @@ function getLabel(eventType) {
 }
 
 
-function getVisibilityLayer(event) {
+export function getVisibilityLayer(event) {
   if (event.is_closure) {
     return 'closures';
 
@@ -158,19 +167,90 @@ function getVisibilityLayer(event) {
   }
 }
 
+// User can only edit events within the service area that contains the event start point.
+function canEditStart(event, authContext, serviceAreaBoundaries) {
+  if (authContext?.is_approver) { return true; }
+  if (!event?.location?.start?.coords || !serviceAreaBoundaries) { return false; }
+
+  const userAreaIds = new Set((authContext?.service_areas || []).map((id) => String(id)));
+  const authorizedBoundaries = Object.values(serviceAreaBoundaries || {}).filter((boundary) => (
+    boundary?.geometry && userAreaIds.has(String(boundary.id))
+  ));
+
+  let startCoords = event.location.start.coords;
+  if (Array.isArray(startCoords?.[0])) { startCoords = startCoords[0]; }
+
+  return authorizedBoundaries.some((boundary) =>
+    turf.booleanPointInPolygon(startCoords, boundary.geometry)
+  );
+}
+
+// Preview toggle in the form head; greyed out until there is something to preview
+export function PreviewToggle({ pressed, disabled, onClick }) {
+  return (
+    <IconButton
+      icon={faEye}
+      label="Preview"
+      tooltip={disabled ? 'Choose a start point to preview' : 'Preview'}
+      variant="flyout"
+      pressed={!!pressed}
+      disabled={disabled}
+      onClick={onClick} />
+  );
+}
+
 export class EventForm extends Component {
   static contextType = AuthContext;
+
+  // The edit bar shows the saved highway, so it is read again only when another
+  // event or version loads, not as the pins move
+  static getDerivedStateFromProps(props, state) {
+    const { event } = props;
+    const savedKey = event.id ? `${event.id} v${event.version}` : null;
+    if (savedKey === state.savedKey) { return null; }
+
+    return {
+      savedKey,
+      savedHighway: event.id ? (event.location?.start?.name || '') : '',
+      badTimes: {},
+    };
+  }
 
   constructor(props) {
     super(props);
     this.state = {
       errors: {},
       clearing: false,
+      // Schedule times typed as text that can't be read, by schedule id and field;
+      // kept out of the event so they never reach the payload
+      badTimes: {},
     };
+    this.formRef = createRef();
+  }
+
+  // Keeps (or with text null drops) a schedule time that can't be read; no field drops both
+  setBadTime = (id, field, text) => {
+    this.setState(({ badTimes }) => {
+      const times = { ...badTimes[id] };
+      if (!field) {
+        delete times.startTime;
+        delete times.endTime;
+      } else if (text == null) {
+        delete times[field];
+      } else {
+        times[field] = text;
+      }
+
+      const next = { ...badTimes, [id]: times };
+      if (!Object.keys(times).length) { delete next[id]; }
+      return { badTimes: next };
+    });
   }
 
   handleSubmit = (e, submitLabel, overrides={}) => {
-    e.target.disabled = true;
+    // currentTarget is the button even when the click lands on its icon
+    const button = e.currentTarget;
+    button.disabled = true;
     e.preventDefault();
     const err = {};
     const { event, map, dispatch, visibleLayers, cancel, setAlertContext, computed } = this.props;
@@ -191,7 +271,33 @@ export class EventForm extends Component {
     const isBulkRoadCondition = form.from_bulk &&
       (form.type === 'ROAD_CONDITION' || form.type === 'Road condition');
 
-    if (!isBulkRoadCondition) {
+    // DBC22-7472: an event in an avalanche area sends the area and its two
+    // points; the server builds the location, line and tlids from them
+    const isAreaEvent = !!form.location.avalanche;
+
+    if (isAreaEvent) {
+      const { highway, area, start, end } = form.location.avalanche;
+      if (!highway && !area) { err.avalanche_highway = 'Select a highway'; }
+      if (!area) { err.avalanche_area = 'Select an avalanche area'; }
+      if (!start) { err.avalanche_start = 'Select a start point'; }
+      if (!end) {
+        err.avalanche_end = 'Select an end point';
+      } else if (start === end) {
+        err.avalanche_end = 'Start and end points must be different';
+      }
+
+      // the highway and alias are the form's own; the alias goes on the start
+      form.location.avalanche = { area: area || null, start: start || null, end: end || null };
+      // a placeholder until the server builds the line; a saved event keeps its own,
+      // as the server leaves an event that isn't active as it is
+      if (!form.geometry && form.location.start.coords) {
+        form.geometry = {
+          type: "GeometryCollection",
+          geometries: [{ type: "Point", coordinates: form.location.start.coords }],
+        };
+      }
+
+    } else if (!isBulkRoadCondition) {
       form.tlids = new Set();
 
       const geometries = [{
@@ -289,11 +395,10 @@ export class EventForm extends Component {
       form.timing.schedules = [];
     } else if (form.type === 'Planned event') {
       form.timing.nextUpdate = null;
+      // An empty end date means ongoing
+      form.timing.ongoing = !form.timing.endTime;
       if (!form.timing.startTime) {
         err.startTime = 'Must set start date';
-      }
-      if (!form.timing.ongoing && !form.timing.endTime) {
-        err.endTime = 'Must set end date';
       }
       if (form.timing.startTime && form.timing.endTime) {
         const start = new Date(form.timing.startTime);
@@ -312,22 +417,9 @@ export class EventForm extends Component {
         form.timing.endTime = null;
       }
 
-      const scheduleErrors = form.timing.schedules.map((schedule) => {
-        const errors = {};
-        if (days_of_the_week.filter((day) => schedule[day]).length === 0) {
-          errors.item = "Must have at least one day selected";
-        }
-        if (!schedule.allDay) {
-          if (!schedule.startTime) {
-            errors.startTime = 'Must set start time';
-          }
-          if (!schedule.endTime) {
-            errors.endTime = 'Must set end time';
-          }
-        }
-        return Object.keys(errors).length ? errors : null;
-      }).filter(Boolean);
-      if (scheduleErrors.length > 0) { err.schedules = scheduleErrors; }
+      // Problems by index, as the Schedule card shows them
+      const problems = scheduleProblems(form.timing.schedules, Object.keys(this.state.badTimes));
+      if (problems.some((problem) => problem.message)) { err.schedules = problems; }
     } else if (form.type === 'Road Condition' || form.type === 'ROAD_CONDITION') {
       form.type = 'ROAD_CONDITION';
       if (form.timing.nextUpdate) {
@@ -398,10 +490,25 @@ export class EventForm extends Component {
       }).then(response => response.json().then(data => ({ ok: response.ok, data })))
         .then(({ ok, data }) => {
           if (!ok) {
+            // the area or a point can't be used: shown on the Location card
+            const areaErrors = AVALANCHE_ERRORS.filter((key) => data?.[key]);
+            if (areaErrors.length) {
+              this.setState({
+                errors: Object.fromEntries(areaErrors.map((key) => [key, [data[key]].flat().join(' ')])),
+              });
+              return;
+            }
+
             const prefix = data?.open511 ? 'Sync to Open511 failed: ' : '';
-            const messages = data?.open511 || [data?.detail || 'Could not save event'];
+            const messages = data?.open511 || data?.schedules || [data?.detail || 'Could not save event'];
             console.error(data);
             setAlertContext?.({ message: `${prefix}${messages.join('\n')}` });
+            return;
+          }
+
+          // a page without the map closes the form and says so itself
+          if (this.props.onSaved) {
+            this.props.onSaved(data, submitLabel);
             return;
           }
 
@@ -416,12 +523,12 @@ export class EventForm extends Component {
             message: `${event_type} successfully ${label}`,
           });
         })
-        .finally(() => e.target.disabled = false);
+        .finally(() => button.disabled = false);
 
     } else {
       if (err.ivr) { setAlertContext?.({ message: err.ivr }); }
       console.log('Errors', err);
-      e.target.disabled = false;
+      button.disabled = false;
     }
   }
 
@@ -441,7 +548,7 @@ export class EventForm extends Component {
   }
 
   componentDidUpdate() {
-    document.querySelector('.error')?.parentNode?.scrollIntoView(true);
+    this.formRef.current?.querySelector('[data-invalid], .error')?.parentNode?.scrollIntoView(true);
   }
 
   clearEvent = (id) => {
@@ -451,12 +558,22 @@ export class EventForm extends Component {
       { status: 'Inactive' },
 
     ).then((updatedEvent) => {
-      this.props.map.get('events').getSource().get(id).set('raw', updatedEvent);
+      const { onCleared } = this.props;
+      if (!onCleared) {
+        this.props.map.get('events').getSource().get(id).set('raw', updatedEvent);
+      }
       this.props.eventDispatch({ type: 'reset form', cancel: true, value: updatedEvent, showPreview: true, showForm: false });
       this.props.setAlertContext({
         type: 'success',
         message: updatedEvent.approved ? 'Event cleared' : 'Event clearing requested',
       });
+
+      // a page without the map takes the cleared event itself
+      if (onCleared) {
+        onCleared(updatedEvent);
+        return;
+      }
+
       clearPins(this.props.map);
       setTimeout(() => {
         const feature = this.props.map.get('events').getSource().get(id);
@@ -472,65 +589,152 @@ export class EventForm extends Component {
 
   render() {
     const { event, eventDispatch, cancel, goToFunc, serviceAreaBoundaries } = this.props;
-    const { errors, clearing } = this.state;
+    const { errors, clearing, savedHighway, badTimes } = this.state;
 
     const { authContext } = this.context;
 
+    // DBC22-7472: located by an avalanche area's points, not by pins
+    const isAreaEvent = !!event.location.avalanche;
+    const hasLocation = !!event.location.start.name || isAreaEvent;
+
     const needsApproval = (event?.is_closure || event?.details?.severity === 'Major') && !authContext?.is_approver;
 
-    // User can only edit events within the service area that contains the event start point.
-    let canEditStartPoint = !!authContext?.is_approver;
-    if (!canEditStartPoint && event?.location?.start?.coords && serviceAreaBoundaries) {
-      const userAreaIds = new Set((authContext?.service_areas || []).map((id) => String(id)));
-      const authorizedBoundaries = Object.values(serviceAreaBoundaries || {}).filter((boundary) => (
-        boundary?.geometry && userAreaIds.has(String(boundary.id))
-      ));
-
-      let startCoords = event.location.start.coords;
-      if (Array.isArray(startCoords?.[0])) { startCoords = startCoords[0]; }
-
-      canEditStartPoint = authorizedBoundaries.length > 0 && authorizedBoundaries.some((boundary) =>
-        turf.booleanPointInPolygon(startCoords, boundary.geometry)
-      );
-    }
+    const canEditStartPoint = canEditStart(event, authContext, serviceAreaBoundaries);
 
     const pendingNextUpdate = getPendingNextUpdate(event);
 
     // when creating (but not when editing) incidents or planned events,
     // user may switch types of event
-    const switchType = !event.id && CHANGE_TYPE_FORMS.includes(event.type);
+    const switchType = !event.id && !isAreaEvent && CHANGE_TYPE_FORMS.includes(event.type);
 
     const clearingRequested = this.context.authContext.is_approver && !event.approved && event.status === 'Inactive';
 
+    const cancelButton = (
+      <button type="button" className="event-form-btn event-form-btn--plain event-form-cancel" onClick={cancel}>
+        <FontAwesomeIcon icon={faXmark} aria-hidden="true" />
+        Cancel
+      </button>
+    );
+
+    let footer = null;
+    if (event.showHistory) {
+      footer = cancelButton;
+
+    } else if (hasLocation) {
+      footer = <>
+        { clearingRequested
+          ? <>
+              <button
+                type="button"
+                className="event-form-btn event-form-btn--primary"
+                onClick={() => this.setState({ clearing: true })}
+              ><FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />
+                Clear
+              </button>
+
+              <button
+                type="button"
+                className="event-form-btn event-form-btn--plain"
+                onClick={(e) => this.handleSubmit(e, 'Reject Clear', { status: 'Active' })}
+              ><FontAwesomeIcon icon={faCircleX} aria-hidden="true" />
+                Reject Clear
+              </button>
+            </>
+          : <>
+              <button
+                type="button"
+                className="event-form-btn event-form-btn--primary"
+                onClick={(e) => this.handleSubmit(e, this.getLabel())}
+              ><FontAwesomeIcon icon={faCircleCheck} aria-hidden="true" />
+                {this.getLabel()}
+              </button>
+
+              { event.id &&
+                <button
+                  type="button"
+                  className="event-form-btn event-form-btn--plain"
+                  onClick={() => this.setState({ clearing: true })}
+                ><FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />
+                  Clear
+                </button>
+              }
+            </>
+        }
+
+        { event.id && event.type === 'ROAD_CONDITION' &&
+          <button
+            type="button"
+            className={`event-form-btn event-form-btn--plain ${pendingNextUpdate ? '' : 'disabled'}`}
+            aria-disabled={!pendingNextUpdate || undefined}
+            onClick={() => {
+              if (pendingNextUpdate) {
+                patch(
+                  `${API_HOST}/api/events/${event.id}`,
+                  { timing: { nextUpdate: pendingNextUpdate.toISOString() } },
+
+                ).then((event) => {
+                  eventDispatch({ type: 'reset form', cancel: true, value: event, showPreview: true, showForm: false });
+                  this.props.setAlertContext({
+                    type: 'success',
+                    message: 'Event reconfirmed',
+                  });
+
+                }).catch((error) => {
+                  this.props.setAlertContext?.({ message: error.message });
+                });
+              }
+            }}
+          >
+            <FontAwesomeIcon icon={faArrowsRotate} aria-hidden="true" />
+            Reconfirm
+          </button>
+        }
+
+        {cancelButton}
+      </>;
+    }
+
+    const title = <>
+      { event.id ? 'Edit' : 'New' }&nbsp;
+      { switchType
+        ? <span className="event-form-type">
+            <select
+              aria-label="Event type"
+              value={event.type}
+              onChange={(e) => eventDispatch({ type: 'set type', value: { type: e.target.value } })}
+            >
+              { CHANGE_TYPE_FORMS.map((t) => {
+                return <option key={t} value={t}>{getLabel(t)}</option>
+              })}
+            </select>
+            <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" />
+          </span>
+        : getLabel(event.type)
+      }
+    </>;
+
     return (
     <div className="form">
-      <form id='event-form'>
-        <div className="section form-header">
-          <div className="title">
-            <h4>
-              { event.id ? 'Edit' : 'Create' }&nbsp;
-              { switchType
-                ? <select
-                    value={event.type}
-                    onChange={(e) => eventDispatch({ type: 'set type', value: { type: e.target.value } })}
-                  >
-                    { CHANGE_TYPE_FORMS.map((t) => {
-                      return <option key={t}>{t}</option>
-                    })}
-                  </select>
-                : getLabel(event.type)
-              }
-            </h4>
-
-            <button type="button" onClick={() => eventDispatch({ type: 'set', value: { showPreview: !event.showPreview } })}>
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M320 144C254.8 144 201.2 173.6 160.1 211.7C121.6 247.5 95 290 81.4 320C95 350 121.6 392.5 160.1 428.3C201.2 466.4 254.8 496 320 496C385.2 496 438.8 466.4 479.9 428.3C518.4 392.5 545 350 558.6 320C545 290 518.4 247.5 479.9 211.7C438.8 173.6 385.2 144 320 144zM127.4 176.6C174.5 132.8 239.2 96 320 96C400.8 96 465.5 132.8 512.6 176.6C559.4 220.1 590.7 272 605.6 307.7C608.9 315.6 608.9 324.4 605.6 332.3C590.7 368 559.4 420 512.6 463.4C465.5 507.1 400.8 544 320 544C239.2 544 174.5 507.2 127.4 463.4C80.6 419.9 49.3 368 34.4 332.3C31.1 324.4 31.1 315.6 34.4 307.7C49.3 272 80.6 220 127.4 176.6zM320 400C364.2 400 400 364.2 400 320C400 290.4 383.9 264.5 360 250.7C358.6 310.4 310.4 358.6 250.7 360C264.5 383.9 290.4 400 320 400zM240.4 311.6C242.9 311.9 245.4 312 248 312C283.3 312 312 283.3 312 248C312 245.4 311.8 242.9 311.6 240.4C274.2 244.3 244.4 274.1 240.5 311.5zM286 196.6C296.8 193.6 308.2 192.1 319.9 192.1C328.7 192.1 337.4 193 345.7 194.7C346 194.8 346.2 194.8 346.5 194.9C404.4 207.1 447.9 258.6 447.9 320.1C447.9 390.8 390.6 448.1 319.9 448.1C258.3 448.1 206.9 404.6 194.7 346.7C192.9 338.1 191.9 329.2 191.9 320.1C191.9 309.1 193.3 298.3 195.9 288.1C196.1 287.4 196.2 286.8 196.4 286.2C208.3 242.8 242.5 208.6 285.9 196.7z"/></svg>
-              Preview
-            </button>
-          </div>
-          { event.id && <div className="subtitle">{event.id} v{event.version}</div> }
-        </div>
+      <PanelShell
+        as="form"
+        id="event-form"
+        ref={this.formRef}
+        onClose={cancel}
+        barLabel={savedHighway}
+        barStatus={event.approved === false && <StatusPill />}
+        title={title}
+        subtitle={event.id && `${event.id} v${event.version}`}
+        actions={
+          <PreviewToggle
+            pressed={event.showPreview}
+            disabled={!event.location.start.name}
+            onClick={() => eventDispatch({ type: 'set', value: { showPreview: !event.showPreview } })} />
+        }
+        bodyScrolls={false}
+        footer={footer}>
 
         <Tabs
+          className="ride-panel-tabs"
           onChange={(tabName) => {
             eventDispatch({ type: 'show history', show: tabName === 'history' });
           }}>
@@ -540,80 +744,76 @@ export class EventForm extends Component {
               name='edit'
               label='Edit event'>
 
-              <div className="form-container">
-                <div className="form-body">
-                  { event.location.start.name && <>
-                    <div className="section location">
-                      <Location errors={errors} event={event} dispatch={eventDispatch} goToFunc={goToFunc} map={this.props.map} />
-                    </div>
-
-                    { DETAILS_FORMS.includes(event.type) &&
-                      <div className="section details">
-                        <Details errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
-                    }
-
-                    { IMPACTS_FORMS.includes(event.type) &&
-                      <div className="section impacts">
-                        <Impacts errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
-                    }
-
-                    { DELAYS_FORMS.includes(event.type) &&
-                      <div className="section delays">
-                        <Delays errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
-                    }
-
-                    { RESTRICTIONS_FORMS.includes(event.type) &&
-                      <div className="section restrictions">
-                        <Restrictions errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
-                    }
-
-                    { CONDITIONS_FORMS.includes(event.type) &&
-                      <div className="section conditions">
-                        <Conditions errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
-                    }
-
-                    { TIMING_FORMS.includes(event.type) &&
-                      <div className="section timing">
-                        <EventTiming
+              <div className="event-form-body">
+                { hasLocation && <>
+                  <FormGroup title="Basic information">
+                    { isAreaEvent
+                      ? <AvalancheLocation
                           errors={errors}
                           event={event}
                           dispatch={eventDispatch}
-                          isRoadCondition={CONDITIONS_FORMS.includes(event.type)}
-                        />
-                      </div>
+                          readOnly={!authContext?.is_approver} />
+                      : <Location errors={errors} event={event} dispatch={eventDispatch} goToFunc={goToFunc} map={this.props.map} />
+                    }
+
+                    { DETAILS_FORMS.includes(event.type) &&
+                      <Details
+                        errors={errors}
+                        event={event}
+                        dispatch={eventDispatch}
+                        lockedCategory={isAreaEvent ? 'Avalanche' : undefined} />
+                    }
+
+                    { IMPACTS_FORMS.includes(event.type) &&
+                      <Impacts event={event} dispatch={eventDispatch} />
+                    }
+
+                    { CONDITIONS_FORMS.includes(event.type) &&
+                      <Conditions errors={errors} event={event} dispatch={eventDispatch} />
                     }
 
                     { event?.type === 'Planned event' &&
-                      <div className="section scheduled">
-                        <Scheduled errors={errors} event={event} dispatch={eventDispatch} />
-                      </div>
+                      <Scheduled
+                        errors={errors}
+                        event={event}
+                        dispatch={eventDispatch}
+                        badTimes={badTimes}
+                        setBadTime={this.setBadTime}
+                      />
+                    }
+
+                    { TIMING_FORMS.includes(event.type) &&
+                      <EventTiming
+                        errors={errors}
+                        event={event}
+                        dispatch={eventDispatch}
+                        isRoadCondition={CONDITIONS_FORMS.includes(event.type)}
+                      />
+                    }
+                  </FormGroup>
+
+                  <FormGroup title="Optional details">
+                    { RESTRICTIONS_FORMS.includes(event.type) &&
+                      <Restrictions event={event} dispatch={eventDispatch} />
+                    }
+
+                    { DELAYS_FORMS.includes(event.type) &&
+                      <Delays errors={errors} event={event} dispatch={eventDispatch} />
                     }
 
                     { event.type &&
-                      <div className="section additional">
-                        <AdditionalMessaging event={event} dispatch={eventDispatch} errors={errors} />
-                      </div>
-                    }
-
-                    { EXTERNAL_FORMS.includes(event.type) &&
-                      <div className="section external">
-                        <External event={event} dispatch={eventDispatch} errors={errors} />
-                      </div>
+                      <AdditionalMessaging
+                        event={event}
+                        dispatch={eventDispatch}
+                        errors={errors}
+                        showExternal={EXTERNAL_FORMS.includes(event.type)} />
                     }
 
                     { INTERNAL_FORMS.includes(event.type) &&
-                      <div className="section internal">
-                        <InternalNotes event={event} dispatch={eventDispatch} />
-                      </div>
+                      <InternalNotes event={event} dispatch={eventDispatch} />
                     }
-                  </>}
-                </div>
-
+                  </FormGroup>
+                </>}
               </div>
             </Tabs.Tab>
           }
@@ -624,93 +824,8 @@ export class EventForm extends Component {
             </Tabs.Tab>
           }
         </Tabs>
+      </PanelShell>
 
-        { event.location.start.name && !event.showHistory &&
-          <div className="section buttons">
-            { clearingRequested
-              ? <>
-                  <button
-                    type="button"
-                    onClick={() => this.setState({ clearing: true })}
-                  ><FontAwesomeIcon icon={faTrashCan} />
-                    Clear
-                  </button>
-
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={(e) => this.handleSubmit(e, 'Reject Clear', { status: 'Active' })}
-                  ><FontAwesomeIcon icon={faCircleX} />
-                    Reject Clear
-                  </button>
-                </>
-              : <>
-                  <button type="button" onClick={(e) => this.handleSubmit(e, this.getLabel())}>
-                    <FontAwesomeIcon icon={faCircleCheck} />
-                    {this.getLabel()}
-                  </button>
-
-                  { event.id &&
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => this.setState({ clearing: true })}
-                    ><FontAwesomeIcon icon={faTrashCan} />
-                      Clear
-                    </button>
-                  }
-                </>
-            }
-
-            { event.id && event.type === 'ROAD_CONDITION' &&
-              <button
-                type="button"
-                className={`secondary ${pendingNextUpdate ? '' : 'disabled'}`}
-                onClick={() => {
-                  if (pendingNextUpdate) {
-                    patch(
-                      `${API_HOST}/api/events/${event.id}`,
-                      { timing: { nextUpdate: pendingNextUpdate.toISOString() } },
-
-                    ).then((event) => {
-                      eventDispatch({ type: 'reset form', cancel: true, value: event, showPreview: true, showForm: false });
-                      this.props.setAlertContext({
-                        type: 'success',
-                        message: 'Event reconfirmed',
-                      });
-
-                    }).catch((error) => {
-                      this.props.setAlertContext?.({ message: error.message });
-                    });
-                  }
-                }}
-              >
-                <FontAwesomeIcon icon={faCheckDouble} />
-                Reconfirm
-              </button>
-            }
-
-
-            <div style={{flex: 1}}></div>
-
-            <button type="button" className="cancel" onClick={cancel}>
-              <FontAwesomeIcon icon={faXmark} />
-              Cancel
-            </button>
-          </div>
-        }
-
-        {event.showHistory &&
-          <div className="section buttons">
-            <div style={{flex: 1}}></div>
-
-            <button type="button" className="cancel" onClick={cancel}>
-              <FontAwesomeIcon icon={faXmark} />
-              Cancel
-            </button>
-          </div>
-        }
-      </form>
       <ConfirmDialog
         open={clearing}
         title={`Clear ${event?.id}`}

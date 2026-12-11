@@ -1,23 +1,162 @@
 import logging
+import re
 
 from datetime import datetime, timezone
 from functools import cached_property
 
+from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
 
 from rest_framework import fields, serializers
 from rest_framework.serializers import ModelSerializer
 
 from config.settings import EVENT_PREFIX
+from .avalanche import (
+    AREA_CHANGED_MESSAGE, AREA_EVENT_TYPES, INACTIVE_MESSAGE, OVERLAP_MESSAGE, TYPE_MESSAGE, area_point,
+    build_avalanche_location, end_tlids, find_route_tlids, overlapping_event,
+)
 from .models import Event, Note, TrafficImpact, Condition
+from .open511 import DAY_LABELS, ORDERED_DAYS
 from .permissions import get_user_service_areas
 from apps.organizations.models import ServiceArea
-from apps.segments.models import Segment, ChainUp
+from apps.segments.models import AvalancheArea, Segment, ChainUp
 from apps.segments.serializers import SegmentSerializer, ChainUpSerializer
 from apps.shared.helpers import transform_road_abbreviations
 from apps.shared.serializers import HistorySerializer, KeyMoveSerializer, UserSerializer, VersionSerializer
+from apps.users.helpers import get_social_username
 
 log = logging.getLogger('debug')
+
+PLANNED_EVENT = 'Planned event'
+AVALANCHE_FIELDS = ['avalanche_area', 'avalanche_start', 'avalanche_end']
+MINUTES_PER_DAY = 1440
+MINUTES_PER_WEEK = MINUTES_PER_DAY * 7
+
+
+def same_coords(saved, location):
+    ''' Whether an event's saved start or end is at a location, as saving rounds coords to 5 places '''
+
+    saved_coords = (saved or {}).get('coords')
+    coords = (location or {}).get('coords')
+    if not saved_coords or not coords or len(saved_coords) != len(coords):
+        return False
+    try:
+        return all(round(a, 5) == round(b, 5) for a, b in zip(saved_coords, coords))
+    except TypeError:
+        return False
+
+
+def time_minutes(time):
+    '''
+    Minutes after midnight for an 'HH:MM' time, or None if it can't be read.
+    Only 'HH:MM', as open511.py parses schedule times with '%H:%M'.
+    '''
+    match = re.fullmatch(r'(\d{1,2}):(\d{2})', time) if isinstance(time, str) else None
+    if not match:
+        return None
+
+    hours, minutes = int(match[1]), int(match[2])
+    if hours > 23 or minutes > 59:
+        return None
+    return hours * 60 + minutes
+
+
+def schedule_spans(schedule):
+    '''
+    Minutes of the week (0 to 10080) a schedule covers, as (start, end, day
+    index): overnight hours spill into the next day, and Sunday's spill wraps to
+    Monday.  Matches scheduleSpans in the front end's events/forms/schedules.js.
+    '''
+    spans = []
+
+    for i, day in enumerate(ORDERED_DAYS):
+        if not schedule.get(day):
+            continue
+
+        start, end = 0, MINUTES_PER_DAY
+        if not schedule.get('allDay'):
+            start = time_minutes(schedule.get('startTime'))
+            end = time_minutes(schedule.get('endTime'))
+            if start is None or end is None:
+                continue
+            if end <= start:
+                end += MINUTES_PER_DAY
+
+        start += i * MINUTES_PER_DAY
+        end += i * MINUTES_PER_DAY
+        if end > MINUTES_PER_WEEK:
+            spans.extend([(start, MINUTES_PER_WEEK, i), (0, end - MINUTES_PER_WEEK, i)])
+        else:
+            spans.append((start, end, i))
+
+    return spans
+
+
+def schedule_message(schedule):
+    ''' What is wrong with a schedule on its own; '' when it is fine '''
+    if not any(schedule.get(day) for day in ORDERED_DAYS):
+        return 'Select at least one day'
+    if schedule.get('allDay'):
+        return ''
+
+    start_time = schedule.get('startTime')
+    end_time = schedule.get('endTime')
+    if not start_time or not end_time:
+        return 'Set when it begins and ends'
+    if time_minutes(start_time) is None or time_minutes(end_time) is None:
+        return 'Enter times as HH:MM'
+    if time_minutes(start_time) == time_minutes(end_time):
+        return 'Begins and ends can’t be the same time'
+    return ''
+
+
+def schedule_overlaps(spans, index):
+    '''
+    The day indexes on which the schedule at index overlaps others, and the
+    indexes of those others, from each schedule's spans
+    '''
+    days = set()
+    others = set()
+    for start, end, day in spans[index]:
+        for j, other_spans in enumerate(spans):
+            if j != index and any(start < other_end and other_start < end
+                                  for other_start, other_end, _ in other_spans):
+                days.add(day)
+                others.add(j)
+    return days, others
+
+
+def schedule_problems(schedules):
+    '''
+    What is wrong with each schedule, by index; '' when it is fine.  The same
+    rules and messages as scheduleProblems in events/forms/schedules.js.
+    '''
+    schedules = [schedule if isinstance(schedule, dict) else {} for schedule in schedules]
+
+    # Checks on each schedule alone; only schedules that pass them are checked
+    # for overlaps
+    messages = [schedule_message(schedule) for schedule in schedules]
+
+    spans = [
+        [] if message else schedule_spans(schedule)
+        for schedule, message in zip(schedules, messages)
+    ]
+    problems = []
+
+    for si, message in enumerate(messages):
+        if message:
+            problems.append(message)
+            continue
+
+        days, others = schedule_overlaps(spans, si)
+        if days:
+            other_list = ', '.join(str(j + 1) for j in sorted(others))
+            day_list = ', '.join(DAY_LABELS[ORDERED_DAYS[d]] for d in sorted(days))
+            problems.append(f'Overlaps schedule {other_list} on {day_list}')
+        else:
+            problems.append('')
+
+    return problems
 
 
 class NoteSerializer(VersionSerializer):
@@ -121,7 +260,29 @@ class EventSerializer(KeyMoveSerializer):
             'timing.ongoing': 'ongoing',
             'timing.schedules': 'schedules',
             'external.url': 'link',
+            'location.avalanche.area': 'avalanche_area',
+            'location.avalanche.start': 'avalanche_start',
+            'location.avalanche.end': 'avalanche_end',
         }
+
+    def validate_schedules(self, schedules):
+        ''' Planned events only, as the event form checks them '''
+        event_type = self.initial_data.get('event_type')
+        if event_type is None and self.instance is not None:
+            event_type = self.instance.event_type
+        if event_type != PLANNED_EVENT or schedules is None:
+            return schedules
+
+        if not isinstance(schedules, list):
+            raise serializers.ValidationError('Schedules must be a list')
+
+        messages = [
+            f'Schedule {i + 1}: {problem}'
+            for i, problem in enumerate(schedule_problems(schedules)) if problem
+        ]
+        if messages:
+            raise serializers.ValidationError(messages)
+        return schedules
 
     def validate_notes(self, notes):
         if len(notes) > 1:
@@ -166,6 +327,10 @@ class EventSerializer(KeyMoveSerializer):
         if self.instance and request and hasattr(request, "user"):
             self.instance.user = request.user
 
+        # DBC22-7472: before the event id lock is taken in get_id(), so other
+        # events can be created while the route planner is asked
+        self.apply_avalanche_location(data)
+
         if data.get('id') is None and self.instance is None:  # creating
             data['id'] = self.get_id()
 
@@ -201,6 +366,154 @@ class EventSerializer(KeyMoveSerializer):
 
         return super().to_internal_value(data)
 
+    def apply_avalanche_location(self, data, preview=False):
+        '''
+        DBC22-7472: an active event linked to an avalanche area takes its
+        start, end, line, tlids and category from the area's points, whatever
+        the client sent.  Link keys not sent are the saved event's, and an area
+        of None unlinks the event.  An event that isn't active keeps its saved
+        link and location, so clearing one never fails.  A preview doesn't wait
+        for a lock or the route planner; otherwise the route planner is asked
+        before the lock is taken, and only when the event's stretch changes.
+        '''
+
+        self._avalanche_area = None
+        self.read_avalanche_link(data)
+
+        area_id = data['avalanche_area']
+        if not area_id:
+            # an empty area is no area, so the event counts as unlinked everywhere
+            data['avalanche_area'] = data['avalanche_start'] = data['avalanche_end'] = None
+            return
+
+        status = data.get('status') or getattr(self.instance, 'status', None) or 'Active'
+        if status != 'Active':
+            self.keep_saved_location(data)
+            return
+
+        event_type = data.get('event_type') or getattr(self.instance, 'event_type', None)
+        if event_type not in AREA_EVENT_TYPES:
+            raise serializers.ValidationError({'avalanche_area': [TYPE_MESSAGE]})
+
+        route = None if preview else self.avalanche_route(area_id, data['avalanche_start'], data['avalanche_end'])
+
+        if not preview:
+            # one avalanche write at a time, from reading the area to saving
+            # the event, so areas and overlap checks see each other
+            AvalancheArea.lock_ids()
+        area = AvalancheArea.current.filter(id=str(area_id)).first()
+        client_start = data['start'] if 'start' in data else getattr(self.instance, 'start', None)
+        built = build_avalanche_location(
+            area, data['avalanche_start'], data['avalanche_end'], client_start, find_tlids=False,
+        )
+
+        if not preview:
+            # the route was found for the points read before the lock
+            ends = (built['start'].get('coords'), built['end'].get('coords'))
+            if route is None or route[0] != ends:
+                raise serializers.ValidationError({'avalanche_area': [AREA_CHANGED_MESSAGE]})
+            built['tlids'] = route[1]
+
+        data.update(built)
+        data['avalanche_area'] = area.id
+        data['category'] = 'Avalanche'
+        self._avalanche_area = area
+
+    def read_avalanche_link(self, data):
+        '''
+        DBC22-7472: sets the event's avalanche fields from location.avalanche,
+        with the saved event's for keys not sent
+        '''
+
+        location = data.get('location')
+        sent = location.get('avalanche') if isinstance(location, dict) else None
+        sent = sent if isinstance(sent, dict) else {}
+        for key, field in zip(['area', 'start', 'end'], AVALANCHE_FIELDS):
+            data[field] = sent[key] if key in sent else getattr(self.instance, field, None)
+
+    def keep_saved_location(self, data):
+        '''
+        DBC22-7472: an event linked to an avalanche area that isn't active
+        keeps the link and location it was saved with, whatever the client
+        sent, as its points aren't checked: it can't be linked or moved to
+        other points, only unlinked.  A new one can't be linked.
+        '''
+
+        if self.instance is None:
+            raise serializers.ValidationError({'avalanche_area': [INACTIVE_MESSAGE]})
+
+        for field in AVALANCHE_FIELDS:
+            saved = getattr(self.instance, field, None)
+            if str(data[field] or '') != str(saved or ''):
+                raise serializers.ValidationError({field: [INACTIVE_MESSAGE]})
+
+        data['start'] = self.instance.start
+        data['end'] = self.instance.end
+        data['geometry'] = self.instance.geometry
+        data['tlids'] = list(self.instance.tlids or [])
+
+    def avalanche_route(self, area_id, start_id, end_id):
+        '''
+        DBC22-7472: the start and end coords of an active event between two
+        points of an area, read without the avalanche lock, and the tlids
+        between them, as the route planner can take seconds.  An event whose
+        stretch hasn't changed keeps its saved tlids without asking.  When the
+        route planner fails, only the start and end ids are kept, and it's
+        asked again on the event's next save.  None when the points can't be
+        found, which build_avalanche_location reports.
+        '''
+
+        area = AvalancheArea.current.filter(id=str(area_id)).first()
+        start_point = area_point(area, start_id) if area is not None else None
+        end_point = area_point(area, end_id) if area is not None else None
+        if start_point is None or end_point is None or start_id == end_id:
+            return None
+
+        start = start_point.get('location') or {}
+        end = end_point.get('location') or {}
+        ends = (start.get('coords'), end.get('coords'))
+        if not all(ends):
+            return ends, end_tlids(start, end)
+
+        # saved tlids of only the ends may be from a failed request, so they're asked for again
+        saved = self.instance
+        link = [str(value or '') for value in (area_id, start_id, end_id)]
+        if (
+            saved is not None and saved.tlids
+            and set(saved.tlids) != set(end_tlids(start, end))
+            and [str(getattr(saved, field) or '') for field in AVALANCHE_FIELDS] == link
+            and same_coords(saved.start, start) and same_coords(saved.end, end)
+        ):
+            return ends, list(saved.tlids)
+
+        tlids = find_route_tlids(start, end)
+        if tlids is None:
+            log.warning(f'Kept only the end tlids of avalanche event {getattr(saved, "id", "(new)")}')
+            tlids = end_tlids(start, end)
+        return ends, tlids
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+
+        # DBC22-7472: events in an avalanche area can't overlap
+        area = getattr(self, '_avalanche_area', None)
+        if area is not None:
+            event_id = self.instance.id if self.instance is not None else attrs.get('id')
+            other = overlapping_event(area, attrs['avalanche_start'], attrs['avalanche_end'], exclude_id=event_id)
+            if other is not None:
+                raise serializers.ValidationError({'avalanche_end': [OVERLAP_MESSAGE.format(
+                    start=self.point_name(area, other.avalanche_start, other.start),
+                    end=self.point_name(area, other.avalanche_end, other.end),
+                )]})
+
+        return attrs
+
+    def point_name(self, area, point_id, location):
+        ''' An area point's name, or the name saved on the event if the point is gone '''
+
+        point = area_point(area, point_id) or (location or {}).get('point') or {}
+        return point.get('name') or (location or {}).get('name') or ''
+
     def to_representation(self, instance):
         obj = super().to_representation(instance)
 
@@ -209,6 +522,8 @@ class EventSerializer(KeyMoveSerializer):
         # way in through key movement and to_internal_value()
         if 'meta' in obj:
             del obj['meta']
+
+        self.remove_avalanche_fields(instance, obj)
 
         if obj.get('type') == 'ROAD_CONDITION':
             if instance.segment:
@@ -231,6 +546,17 @@ class EventSerializer(KeyMoveSerializer):
             del obj['chainup']
 
         return obj
+
+    def remove_avalanche_fields(self, instance, obj):
+        '''
+        DBC22-7472: location.avalanche only for events linked to an area, and
+        never the fields themselves
+        '''
+
+        if not instance.avalanche_area and isinstance(obj.get('location'), dict):
+            obj['location'].pop('avalanche', None)
+        for field in AVALANCHE_FIELDS:
+            obj.pop(field, None)
 
     def is_automatically_approved(self, data):
         '''
@@ -492,3 +818,97 @@ class RcSerializer(EventSerializer):
             'timing.schedules': 'schedules',
             'external.url': 'link',
         }
+
+
+class SocialUserSerializer(ModelSerializer):
+    ''' A user by their IDIR or BCeID username, or their RIDE one without a social account '''
+
+    username = serializers.SerializerMethodField()
+
+    class Meta:
+        model = get_user_model()
+        fields = ['id', 'first_name', 'last_name', 'username']
+
+    def get_username(self, obj):
+        return get_social_username(obj) or obj.username
+
+
+class AvalancheEventSerializer(EventSerializer):
+    '''
+    DBC22-7472: a row of the Avalanche page, the full event with its avalanche
+    area and points, its highway, who reported it first and who last updated
+    it, and whether a change or a clear awaits approval
+    '''
+
+    avalanche = serializers.SerializerMethodField()
+    highway = serializers.SerializerMethodField()
+    first_reported = serializers.SerializerMethodField()
+    last_updated_by = serializers.SerializerMethodField()
+    awaiting_approval = serializers.SerializerMethodField()
+    clearing_requested = serializers.SerializerMethodField()
+
+    # build the lookups once for the whole list, as RcSerializer does
+    @cached_property
+    def _lookups(self):
+        instances = self.parent.instance if self.parent is not None else [self.instance]
+        ids = {event.id for event in instances}
+        area_ids = {event.avalanche_area for event in instances if event.avalanche_area}
+
+        areas = AvalancheArea.current.filter(id__in=area_ids).defer('geometry') if area_ids else []
+        first_versions = Event.objects.filter(id__in=ids, version=0)\
+            .select_related('user').prefetch_related('user__socialaccount_set')\
+            .only('id', 'created', 'user')
+        return {
+            'areas': {area.id: area for area in areas},
+            'first_versions': {event.id: event for event in first_versions},
+        }
+
+    def get_avalanche(self, obj):
+        if not obj.avalanche_area:
+            return None
+
+        area = self._lookups['areas'].get(obj.avalanche_area)
+        return {
+            'area': {
+                'id': obj.avalanche_area,
+                'name': area.name if area else '',
+                'route': area.route_id if area else None,
+                'highway': self.get_highway(obj),
+                'service_area': area.area_id if area else obj.service_area_id,
+            },
+            'start': self.point_summary(area, obj.avalanche_start, obj.start),
+            'end': self.point_summary(area, obj.avalanche_end, obj.end),
+        }
+
+    def point_summary(self, area, point_id, location):
+        ''' An area point, or the one saved on the event if the area or point is gone '''
+
+        point = (area_point(area, point_id) if area else None) or (location or {}).get('point') or {}
+        return {
+            'id': point_id,
+            'name': point.get('name') or '',
+            'description': point.get('description') or '',
+        }
+
+    def get_highway(self, obj):
+        area = self._lookups['areas'].get(obj.avalanche_area) if obj.avalanche_area else None
+        if area is not None:
+            return area.road_name
+
+        return ((obj.start or {}).get('name') or '').replace('Hwy ', 'Highway ')
+
+    def get_first_reported(self, obj):
+        first_version = self._lookups['first_versions'].get(obj.id, obj)
+        return {
+            'user': SocialUserSerializer(first_version.user).data,
+            'date': first_version.created,
+        }
+
+    def get_last_updated_by(self, obj):
+        return SocialUserSerializer(obj.user).data
+
+    def get_awaiting_approval(self, obj):
+        return not obj.approved and obj.status == 'Active'
+
+    def get_clearing_requested(self, obj):
+        return not obj.approved and obj.status == 'Inactive'

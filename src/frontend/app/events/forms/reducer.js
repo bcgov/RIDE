@@ -1,7 +1,7 @@
 import { TZDate } from '@date-fns/tz';
 
 import { LOCATION_BLANK, SCHEDULE_BLANK, getInitialEvent, getLater, days_of_the_week } from './index';
-import { FORM_PHRASE_CATEGORY } from '../references';
+import { FORM_CATEGORY_PHRASE, FORM_PHRASE_CATEGORY } from '../references';
 import { getNextUpdate } from '../../shared/helpers';
 
 function ensurePendingSet(point) {
@@ -16,19 +16,6 @@ function convertToTimezone(time, timezone) {
     timezone
   );
 }
-
-// SonarQube exemption from javascript:S2245 (weak encryption) because random()
-// not used for security purposes (id is used for React keys)
-const id = () => Math.random().toString(36).substr(2, 9); // NOSONAR
-
-function addId(obj) {
-  obj.id = id();
-  return obj;
-}
-
-const numDaysOn = (schedule) => (
-  days_of_the_week.reduce((numOn, day) => numOn + (schedule[day] ? 1 : 0), 0)
-)
 
 export default function eventReducer(event, action) {
   switch (action.type) {
@@ -63,7 +50,14 @@ export default function eventReducer(event, action) {
       } else { // Planned Event
         timing.nextUpdate = null;
       }
-      return {...event, type: new_type, timing};
+
+      // Avalanche situations differ between types, so one the new type lacks is reset
+      let details = event.details;
+      const avalancheSituations = FORM_CATEGORY_PHRASE[new_type]?.Avalanche || [];
+      if (details.category === 'Avalanche' && !avalancheSituations.some((item) => item.id === details.situation)) {
+        details = { ...details, situation: null };
+      }
+      return {...event, type: new_type, timing, details};
     }
 
     case 'set start': {
@@ -80,6 +74,42 @@ export default function eventReducer(event, action) {
       }
       event.location.start = { ...event.location.start, ...action.value };
       return {...event, timing };
+    }
+
+    // DBC22-7472: an event in an avalanche area; action.value holds the selects
+    // (highway, alias, area, start and end ids), action.start and action.end the
+    // points' locations, or null while a point isn't chosen
+    case 'set avalanche': {
+      const start = action.start || structuredClone(LOCATION_BLANK);
+      const end = action.end || structuredClone(LOCATION_BLANK);
+
+      // entered times keep their wall-clock time in the new start's time zone, as for 'set start'
+      const timing = { ...event.timing };
+      const timezone = start.timezone;
+      if (timezone && timezone !== event.location.start.timezone) {
+        if (timing.nextUpdate && !timing.nextUpdateIsDefault) {
+          timing.nextUpdate = convertToTimezone(timing.nextUpdate, timezone);
+        }
+        if (timing.startTime) {
+          timing.startTime = convertToTimezone(timing.startTime, timezone);
+        }
+        if (timing.endTime) {
+          timing.endTime = convertToTimezone(timing.endTime, timezone);
+        }
+      }
+
+      return {
+        ...event,
+        timing,
+        location: {
+          ...event.location,
+          avalanche: { ...event.location.avalanche, ...action.value },
+          start,
+          end,
+        },
+        // nothing to preview without a start
+        showPreview: start.name ? event.showPreview : false,
+      };
     }
 
     case 'set end': {
@@ -211,13 +241,9 @@ export default function eventReducer(event, action) {
 
     case 'toggle days': {
       const schedule = structuredClone(event.timing.schedules[action.index]);
-      delete schedule.error;
       const days = Array.isArray(action.days) ? action.days : [action.days];
       for (const day of days) {
         schedule[day] = action.value;
-      }
-      if (numDaysOn(schedule) === 0) {
-        schedule.error = 'Must have at least one day selected';
       }
       event.timing.schedules[action.index] = schedule;
       return {...event};
@@ -225,7 +251,6 @@ export default function eventReducer(event, action) {
 
     case 'set days': {
       const schedule = event.timing.schedules[action.index];
-      delete schedule.error;
       for (const day of days_of_the_week) { schedule[day] = false; }
       const days = Array.isArray(action.days) ? action.days : [action.days];
       for (const day of days) { schedule[day] = true; }
@@ -243,11 +268,15 @@ export default function eventReducer(event, action) {
       return {...event};
     }
 
+    // action.id is the new schedule's id; action.days are the days it starts with
     case 'add schedule': {
-      if (event.timing.schedules.length === action.currentLength) {
-        event.timing.schedules.push(addId(structuredClone(SCHEDULE_BLANK)));
-      }
-      return {...event};
+      if (event.timing.schedules.some((schedule) => schedule.id === action.id)) { return event; }
+      const schedule = { ...structuredClone(SCHEDULE_BLANK), id: action.id };
+      for (const day of action.days || []) { schedule[day] = true; }
+      return {
+        ...event,
+        timing: { ...event.timing, schedules: [...event.timing.schedules, schedule] },
+      };
     }
 
     case 'set severity': {

@@ -1,9 +1,9 @@
 // React
-import { useContext, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
 
 // Navigation
-import { useNavigate } from 'react-router';
-import { useSelector } from 'react-redux';
+import { useLocation, useNavigate } from 'react-router';
+import { useDispatch, useSelector } from 'react-redux';
 import { createSelector } from '@reduxjs/toolkit';
 
 // OpenLayers
@@ -22,13 +22,14 @@ import Tabs from '../shared/Tabs';
 import Bubble from '../shared/Bubble';
 import RequestOrgForm from '../users/forms/requestOrg';
 
-import EventForm, { getInitialEvent } from './forms';
+import EventForm, { getInitialEvent, getVisibilityLayer } from './forms';
 import reducer from './forms/reducer';
 import Dms from './Dms';
 import Preview from './Preview';
 import Queue from './Queue';
 import Events from './Events';
 
+import { set } from '../slices';
 import { memoizedPending } from '../slices/events';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 
@@ -45,6 +46,10 @@ export function meta() {
 export default function Home() {
   /* Navigation */
   const navigate = useNavigate();
+  const location = useLocation();
+  // DBC22-7472: an event to open for editing, from the Avalanche page; router
+  // state, since layout.jsx clears the query string
+  const editId = location.state?.editId;
 
   /* Hooks */
   // Contexts
@@ -65,7 +70,11 @@ export default function Home() {
   const [ requestingOrg, setRequestingOrg ] = useState(false);
 
   // Selectors
+  const storeDispatch = useDispatch();
   const visibleLayers = useSelector(state => state.visibleLayers);
+  // replaced on every read of the events list
+  const eventsRead = useSelector(state => state.events.byId);
+  const [ firstEventsRead ] = useState(eventsRead);
   const serviceAreaBoundaries = useSelector(selectAllServiceAreaBoundaries);
   const pending = createSelector(
     [memoizedPending],
@@ -94,7 +103,7 @@ export default function Home() {
     mapRef.current = map;
   }, [map]);
 
-  const centerMap = (coords) => {
+  const centerMap = useCallback((coords) => {
     if (!map || !coords ) { return; }
     if (!Array.isArray(coords[0])) { coords = [coords]; }
     coords = coords.filter(Boolean) // filter undefined elements, such as if end isn't set
@@ -106,7 +115,36 @@ export default function Home() {
     } else {
       map.getView().animate({ center: getCenter(extent), duration: 300 });
     }
-  }
+  }, [map]);
+
+  // Once the event is on the map: its layer on, selected, its Edit panel open and
+  // the map centred on it. It is looked for again after each read of the list
+  // until a read since the page opened doesn't have it.
+  useEffect(() => {
+    if (!map || !editId) { return; }
+
+    const feature = map.get('events')?.getSource().get(editId);
+    const raw = feature?.get('raw');
+    const active = raw && (raw.status === 'Active' || !raw.approved);
+
+    if (active) {
+      storeDispatch(set({ [getVisibilityLayer(raw)]: true }));
+      selectFeature(map, feature);
+      dispatch({ type: 'reset form', value: raw, showPreview: true, showForm: true });
+      centerMap(raw.location.start.coords);
+
+    } else if (eventsRead === firstEventsRead) {
+      return;
+
+    } else {
+      setAlertContext({ type: 'info', message: 'This event is no longer active' });
+    }
+
+    navigate(location.pathname, { replace: true, state: null });
+  }, [
+    map, editId, eventsRead, firstEventsRead, centerMap, dispatch, storeDispatch, setAlertContext, navigate,
+    location.pathname,
+  ]);
 
   const cancel = () => {
     clearPins(map);

@@ -326,6 +326,19 @@ export default function PinsLayer({ event, dispatch }) {
 
     const evt = event.preview || event;
 
+    // DBC22-7472: an avalanche area's event is placed by its points, so it gets no
+    // pins to drag, and any left from an earlier event go
+    if (evt.location.avalanche) {
+      const source = map.pins.getSource();
+      if (map.start) { source.removeFeature(map.start); }
+      if (map.end) { source.removeFeature(map.end); }
+      source.remove('start nearby intersections');
+      source.remove('end nearby intersections');
+      map.start = map.end = null;
+      map.route.getGeometry().setCoordinates([]);
+      return;
+    }
+
     if (evt.location.start?.name && (event.showForm || event.showHistory)) { // start location but no pin
       const coords = ll2g(evt.location.start.coords);
       if (map.start) {

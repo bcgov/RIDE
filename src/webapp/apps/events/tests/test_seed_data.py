@@ -1,6 +1,7 @@
 import json
 import random
 from io import StringIO
+from unittest.mock import Mock, patch
 
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
@@ -10,6 +11,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
 from apps.events.management.commands.seed_data import SAMPLE_ID_START, SAMPLE_USER_PREFIX, Command, sample_segments
+from apps.events.models import Event
 from apps.organizations.models import ServiceArea
 from apps.segments.models import AvalancheArea, Route, Segment, nearby_routes, nearby_segments
 from apps.segments.serializers import AvalancheAreaSerializer, has_active_events
@@ -120,6 +122,12 @@ class TestAvalancheAreas(TestCase):
         self.user = get_user_model().objects.create_superuser(username='admin')
         self.command = Command(stdout=StringIO(), stderr=StringIO())
 
+        # the locking incident's tlids come from the route planner
+        route = Mock(ok=True, **{'json.return_value': {'tlids': [7]}})
+        patcher = patch('apps.events.avalanche.requests.get', return_value=route)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def create(self, count, organizations=(), outsider=None):
         self.command.create_avalanche_areas(list(organizations), outsider, self.user,
                                             self.command.get_segments(), [], count)
@@ -135,12 +143,23 @@ class TestAvalancheAreas(TestCase):
             self.assertTrue(area.user.is_approver)
             self.assertTrue(area.road_name.startswith('Highway '))
 
+    def assert_locked_by_linked_event(self, areas):
+        ''' The locking incident is linked to its area, first point to last, with the area's line '''
+
+        event = Event.objects.get(latest=True, avalanche_area__isnull=False)
+        area = next(area for area in areas if area.id == event.avalanche_area)
+        self.assertEqual((event.avalanche_start, event.avalanche_end), (area.points[0]['id'], area.points[-1]['id']))
+        self.assertEqual([member.geom_type for member in event.geometry], ['Point', 'Point', 'LineString'])
+        self.assertEqual(event.category, 'Avalanche')
+        self.assertTrue(has_active_events(area))
+
     def test_areas_anywhere_by_user_without_organizations(self):
         areas = self.create(3)
 
         self.assertEqual(len(areas), 3)
         self.assert_valid(areas, self.user)
         self.assertEqual(sum(has_active_events(area) for area in areas), 1)
+        self.assert_locked_by_linked_event(areas)
 
     def test_areas_in_organizations_by_outsider(self):
         organizations, outsider = self.command.create_organizations(2, self.user, 1)
@@ -152,6 +171,7 @@ class TestAvalancheAreas(TestCase):
         held = {area.id for entry in organizations for area in entry['areas']}
         self.assertTrue(all(area.area_id in held for area in areas))
         self.assertEqual(sum(has_active_events(area) for area in areas), 1)
+        self.assert_locked_by_linked_event(areas)
 
     def test_one_area_is_not_locked(self):
         areas = self.create(1)

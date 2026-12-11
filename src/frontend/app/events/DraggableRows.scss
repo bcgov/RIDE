@@ -1,0 +1,62 @@
+@use "../styles/variables.scss" as *;
+
+// Form / Input with grippers: rows 12px apart; grip, fields and remove 8px apart
+.event-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.event-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.event-row-body {
+  flex: 1;
+  min-width: 0;
+}
+
+// Parts / Gripper: 13x16
+.event-row-grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 13px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: $Type-Primary;
+  cursor: grab;
+  touch-action: none;
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  &[aria-pressed="true"] {
+    cursor: grabbing;
+  }
+
+  svg {
+    display: block;
+    width: 10px;
+    height: 16px;
+  }
+
+  // The empty last row can't be dragged
+  &.inactive {
+    color: $Type-Disabled;
+    cursor: default;
+  }
+}
+
+// Keeps the empty row's fields as wide as the others (IconButton small is 24px)
+.event-row-remove-space {
+  flex: none;
+  width: 24px;
+}

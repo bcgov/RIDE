@@ -16,7 +16,7 @@ const getDefault = (children) => {
 
 export const TabContext = createContext('');
 
-export default function Tabs({ children, onChange, hideSingleTabHandle, errors }) {
+export default function Tabs({ children, onChange, hideSingleTabHandle, errors, className }) {
   const [currentTab, setCurrentTab] = useState(getDefault(children));
 
   let tabs = Array.isArray(children) ? children : [children];
@@ -27,7 +27,7 @@ export default function Tabs({ children, onChange, hideSingleTabHandle, errors }
 
   return (
     <TabContext.Provider value={currentTab}>
-      <div className='tabs-control'>
+      <div className={`tabs-control ${className || ''}`}>
         { showHandles &&
           <div className='tabs-handles'>
             {tabs.filter(child => child).map((child) => {
