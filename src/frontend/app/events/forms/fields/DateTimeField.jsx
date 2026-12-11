@@ -18,7 +18,7 @@ import './DateTimeField.scss';
 export function toLocalValue(value, timeZone) {
   if (!value) { return ''; }
   const datetime = new Date(value);
-  if (isNaN(datetime.valueOf())) { return ''; }
+  if (Number.isNaN(datetime.valueOf())) { return ''; }
   return tzUnaware(datetime, timeZone);
 }
 
@@ -97,9 +97,7 @@ export default function DateTimeField(props) {
   return (
     <div
       className={`ride-datetime ${draft ? '' : 'empty'} ${className || ''}`}
-      data-focused={focused ? '' : undefined}
-      role="presentation"
-      onClick={openPicker}>
+      data-focused={focused ? '' : undefined}>
       <FontAwesomeIcon icon={faCalendarClock} className="ride-datetime-icon" aria-hidden="true" />
 
       <span className="ride-datetime-value">
@@ -116,6 +114,7 @@ export default function DateTimeField(props) {
           aria-describedby={describedBy}
           aria-invalid={invalid || undefined}
           onChange={(e) => setDraft(e.target.value)}
+          onClick={openPicker}
           onFocus={() => setFocused(true)}
           onBlur={commit}
           onKeyDown={(e) => {

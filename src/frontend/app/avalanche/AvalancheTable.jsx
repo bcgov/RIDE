@@ -33,9 +33,9 @@ export default function AvalancheTable(props) {
   return (
     <div className="avalanche-table">
       <div className="avalanche-toolbar">
-        <span className="avalanche-count" role="status">
+        <output className="avalanche-count">
           {`${rows.length} active ${rows.length === 1 ? 'event' : 'events'}`}
-        </span>
+        </output>
 
         {onNew &&
           <span className="avalanche-new">
@@ -52,18 +52,20 @@ export default function AvalancheTable(props) {
         }
       </div>
 
-      <div className="avalanche-scroll" role="table" aria-label="Active avalanche events">
-        <div className="avalanche-grid avalanche-header" role="row">
-          {COLUMNS.map((column) => (
-            <span key={column} role="columnheader">{column}</span>
-          ))}
+      <table className="avalanche-scroll" aria-label="Active avalanche events">
+        <thead className="avalanche-header">
+          <tr className="avalanche-grid">
+            {COLUMNS.map((column) => (
+              <th key={column} scope="col">{column}</th>
+            ))}
 
-          <span role="columnheader">
-            <span className="avalanche-sr-only">Actions</span>
-          </span>
-        </div>
+            <th scope="col">
+              <span className="avalanche-sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
 
-        <div className="avalanche-rows" role="rowgroup">
+        <tbody className="avalanche-rows">
           {rows.map((event) => (
             <AvalancheRow
               key={event.id}
@@ -77,14 +79,14 @@ export default function AvalancheTable(props) {
           ))}
 
           {!rows.length &&
-            <div className="avalanche-empty" role="row">
-              <span role="cell">
+            <tr className="avalanche-empty">
+              <td colSpan={COLUMNS.length + 1}>
                 {filtered ? 'No active avalanche events match these filters.' : 'No active avalanche events'}
-              </span>
-            </div>
+              </td>
+            </tr>
           }
-        </div>
-      </div>
+        </tbody>
+      </table>
     </div>
   );
 }

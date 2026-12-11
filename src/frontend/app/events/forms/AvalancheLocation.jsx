@@ -32,6 +32,73 @@ function CascadeSelect({ name, value, placeholder, disabled, invalid, onChange, 
   );
 }
 
+// "Area - Start to End" as text; the area's name is saved on the points, for users who
+// can't read the areas
+function ReadOnlyLocation({ area, start, end }) {
+  const points = [start?.point?.name, end?.point?.name].filter(Boolean).join(' to ');
+  const areaName = area?.name || start?.point?.area;
+
+  return (
+    <FormCard title={TITLE} className="event-location-card">
+      <FormField label="Highway" plainLabel>
+        <p className="event-field-text">{start?.name}</p>
+      </FormField>
+
+      <FormField label="Avalanche area" plainLabel>
+        <p className="event-field-text">{areaName ? `${areaName} - ${points}` : points}</p>
+      </FormField>
+    </FormCard>
+  );
+}
+
+// The Highway, Alias and Avalanche area options, with the chosen ones first when
+// they aren't among them
+function selectOptions(allAreas, serviceAreaIds, { highway, alias, area }) {
+  const highways = highwayOptions(allAreas, serviceAreaIds);
+  if (highway && !highways.includes(highway)) { highways.unshift(highway); }
+
+  // the server keeps only an alias of the chosen area, so once there is one only its aliases are offered
+  let aliases = [];
+  if (area) {
+    aliases = areaAliases(area);
+  } else if (highway) {
+    aliases = aliasOptions(allAreas, highway, serviceAreaIds);
+  }
+  if (alias && !aliases.includes(alias)) { aliases.unshift(alias); }
+
+  const areas = highway ? areasFor(allAreas, highway, serviceAreaIds) : [];
+  if (area && !areas.includes(area)) { areas.unshift(area); }
+
+  return { highways, aliases, areas };
+}
+
+// The 'set avalanche' action for changes to the selects. Changing a select clears the
+// ones below it; the alias is the highway's, so it leaves the area and points alone,
+// and is cleared only by an area without it.
+//   current: the highway, alias, area, start and end shown
+function avalancheAction(current, changes, allAreas) {
+  const next = { ...current, ...changes };
+  if ('highway' in changes) {
+    Object.assign(next, { alias: null, area: null, start: null, end: null });
+  } else if ('area' in changes) {
+    Object.assign(next, { start: null, end: null });
+  }
+
+  const nextArea = allAreas.find((candidate) => candidate.id === next.area);
+  if ('area' in changes && nextArea && next.alias && !areaAliases(nextArea).includes(next.alias)) {
+    next.alias = null;
+  }
+  const startPoint = nextArea?.points?.find((point) => point.id === next.start);
+  const endPoint = nextArea?.points?.find((point) => point.id === next.end);
+
+  return {
+    type: 'set avalanche',
+    value: next,
+    start: startPoint ? toLocation(startPoint, next.alias) : null,
+    end: endPoint ? toLocation(endPoint) : null,
+  };
+}
+
 // DBC22-7472: the Location card of an event in an avalanche area. Highway, then
 // Alias, Avalanche area, Start point and End point, instead of map pins; the
 // server builds the location and line from the area's points.
@@ -40,8 +107,7 @@ function CascadeSelect({ name, value, placeholder, disabled, invalid, onChange, 
 //     avalanche_start and avalanche_end
 //   event: the event, with location.avalanche
 //   dispatch: the event reducer's
-//   readOnly: shows "Area - Start to End" as text, for users who can't edit it; the
-//     area's name is saved on the points, as these users can't read the areas
+//   readOnly: shows "Area - Start to End" as text, for users who can't edit it
 export default function AvalancheLocation({ errors, event, dispatch, readOnly }) {
   /* Setup */
   const appDispatch = useDispatch();
@@ -64,20 +130,7 @@ export default function AvalancheLocation({ errors, event, dispatch, readOnly })
 
   /* Rendering */
   if (readOnly) {
-    const points = [start?.point?.name, end?.point?.name].filter(Boolean).join(' to ');
-    const areaName = area?.name || start?.point?.area;
-
-    return (
-      <FormCard title={TITLE} className="event-location-card">
-        <FormField label="Highway" plainLabel>
-          <p className="event-field-text">{start?.name}</p>
-        </FormField>
-
-        <FormField label="Avalanche area" plainLabel>
-          <p className="event-field-text">{areaName ? `${areaName} - ${points}` : points}</p>
-        </FormField>
-      </FormCard>
-    );
+    return <ReadOnlyLocation area={area} start={start} end={end} />;
   }
 
   // Superusers see every service area's avalanche areas
@@ -87,46 +140,14 @@ export default function AvalancheLocation({ errors, event, dispatch, readOnly })
   const highway = avalanche.highway ?? area?.road_name ?? (avalanche.area ? start?.name : null) ?? null;
   const alias = avalanche.alias !== undefined ? avalanche.alias : (start?.alias || null);
 
-  const highways = highwayOptions(allAreas, serviceAreaIds);
-  if (highway && !highways.includes(highway)) { highways.unshift(highway); }
-
-  // the server keeps only an alias of the chosen area, so once there is one only its aliases are offered
-  let aliases = [];
-  if (area) {
-    aliases = areaAliases(area);
-  } else if (highway) {
-    aliases = aliasOptions(allAreas, highway, serviceAreaIds);
-  }
-  if (alias && !aliases.includes(alias)) { aliases.unshift(alias); }
-
-  const areas = highway ? areasFor(allAreas, highway, serviceAreaIds) : [];
-  if (area && !areas.includes(area)) { areas.unshift(area); }
-
+  const { highways, aliases, areas } = selectOptions(allAreas, serviceAreaIds, { highway, alias, area });
   const points = area?.points || [];
 
-  // Changing a select clears the ones below it; the alias is the highway's, so
-  // it leaves the area and points alone, and is cleared only by an area without it
   const update = (changes) => {
-    const next = { highway, alias, area: avalanche.area ?? null, start: avalanche.start ?? null, end: avalanche.end ?? null, ...changes };
-    if ('highway' in changes) {
-      Object.assign(next, { alias: null, area: null, start: null, end: null });
-    } else if ('area' in changes) {
-      Object.assign(next, { start: null, end: null });
-    }
-
-    const nextArea = allAreas.find((candidate) => candidate.id === next.area);
-    if ('area' in changes && nextArea && next.alias && !areaAliases(nextArea).includes(next.alias)) {
-      next.alias = null;
-    }
-    const startPoint = nextArea?.points?.find((point) => point.id === next.start);
-    const endPoint = nextArea?.points?.find((point) => point.id === next.end);
-
-    dispatch({
-      type: 'set avalanche',
-      value: next,
-      start: startPoint ? toLocation(startPoint, next.alias) : null,
-      end: endPoint ? toLocation(endPoint) : null,
-    });
+    const current = {
+      highway, alias, area: avalanche.area ?? null, start: avalanche.start ?? null, end: avalanche.end ?? null,
+    };
+    dispatch(avalancheAction(current, changes, allAreas));
   };
 
   return (

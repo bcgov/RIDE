@@ -1,10 +1,15 @@
 @use "../../../styles/variables.scss" as *;
 
-// Seven 32px toggles, 4px apart; on is tinted like a selected radio tile
+// Seven 32px toggles, 4px apart; on is tinted like a selected radio tile. A fieldset,
+// without its own border, margin, padding and minimum width.
 .ride-day-toggles {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .ride-day-toggle {

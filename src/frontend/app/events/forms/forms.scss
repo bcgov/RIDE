@@ -564,10 +564,15 @@
   }
 }
 
+// a fieldset, without its own border, margin, padding and minimum width
 .event-timing-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 // "Must set one or both", before the chips
@@ -716,12 +721,15 @@
   }
 }
 
-// The open line's editor
+// The open line's editor; a fieldset, without its own border, margin and minimum width
 .event-schedule-editor {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  margin: 0;
   padding: 12px;
+  border: 0;
   border-top: 1px solid $Divider;
   background: $White;
 }
