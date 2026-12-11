@@ -33,9 +33,16 @@ from .helpers import (
     get_severity_category,
 )
 from .models import Event, EventReminderNotification, QueuedEventNotification, _is_notification_disabled
+from .open511 import process_open511_queue
 from .serializers import DriveBCChainupSerializer, DriveBCEventSerializer, EventSerializer
 
 logger = logging.getLogger(__name__)
+
+
+@db_periodic_task(crontab(minute="*/1"))
+@lock_task('sync-open511')
+def sync_open511_queue():
+    process_open511_queue()
 
 
 @db_periodic_task(crontab(minute="*"))
