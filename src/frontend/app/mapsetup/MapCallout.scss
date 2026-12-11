@@ -28,15 +28,63 @@
     cursor: text;
   }
 
-  // everything else wraps to the width the lines set
-  > :not(.lines) {
+  // everything else wraps to the width the lines set; the status chip
+  // keeps its own width
+  > :not(.lines, .status) {
     contain: inline-size;
+  }
+
+  // a status chip leads the card
+  &:has(> .status) {
+    padding-inline: 12px;
+  }
+
+  .status {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px 4px 10px;
+    border-radius: 8px;
+    background: $Grey-invert;
+    font-size: 12px;
+    line-height: 1.3333;
+    font-weight: 700;
+
+    svg {
+      width: 8px;
+      height: 10px;
+    }
+  }
+
+  .heading {
+    display: flex;
+    gap: 6px;
+  }
+
+  // level with the title's first line
+  .marker {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 14px;
+    height: 22px;
+  }
+
+  .name {
+    min-width: 0;
   }
 
   .title {
     display: block;
     padding-top: 1px;
     font-weight: 700;
+  }
+
+  .sub {
+    display: block;
+    color: $Type-Secondary;
   }
 
   hr {
@@ -48,7 +96,7 @@
 
   .rows {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: minmax(96px, max-content) 1fr;
     gap: 2px 8px;
     align-items: center;
     margin: 0;
@@ -86,6 +134,44 @@
       white-space: nowrap;
       text-overflow: ellipsis;
     }
+  }
+}
+
+.area-marker {
+  display: block;
+  width: 18px;
+  height: 5px;
+  margin: 0 2px;
+  border-radius: 2.5px;
+  background: $Area-purple;
+}
+
+.point-marker {
+  flex: none;
+
+  &.start {
+    width: 14px;
+    height: 14px;
+    color: $Start-green;
+  }
+
+  &.end {
+    width: 12px;
+    height: 16px;
+    color: $Error;
+  }
+
+  &.mid {
+    display: inline-grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: $BC-Blue;
+    color: $White;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
   }
 }
 

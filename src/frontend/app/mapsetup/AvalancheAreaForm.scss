@@ -1,0 +1,109 @@
+@use "../styles/variables.scss" as *;
+
+// A point's card in the avalanche area panel. Linked while the pointer is on
+// it or its pin; active once its title is clicked or it has focus
+.mapsetup-panel .point-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid $Divider;
+  border-radius: 8px;
+  transition: border-color 120ms, background-color 120ms, box-shadow 120ms;
+
+  @include reduced-motion {
+    transition: none;
+  }
+
+  & + .point-card {
+    margin-top: 4px;
+  }
+
+  // 2px without moving the content
+  &:hover, &.linked {
+    border-color: $BC-Blue;
+    background: $Blue10;
+    box-shadow: inset 0 0 0 1px $BC-Blue;
+  }
+
+  &.active, &:focus-within {
+    border-color: $Focus;
+    box-shadow: inset 0 0 0 1px $Focus;
+  }
+
+  .point-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    // square here, as tall as the start icon; the callout keeps 12x16
+    .point-marker.end {
+      width: 14px;
+      height: 14px;
+    }
+
+    h4 {
+      flex: 1;
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.43;
+      color: inherit;
+    }
+  }
+
+  // the heading, as a button that pans to the pin
+  .point-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+  }
+
+  .remove {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: $Grey10;
+    color: $ViewDetailsText;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: $Grey30;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 0;
+    }
+
+    &:disabled {
+      background: none;
+      color: $Type-Disabled;
+      cursor: not-allowed;
+    }
+
+    svg {
+      width: 10px;
+      height: 12px;
+    }
+  }
+}

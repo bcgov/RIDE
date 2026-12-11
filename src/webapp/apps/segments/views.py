@@ -5,7 +5,7 @@ from django.contrib.gis.measure import D
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
-from rest_framework import permissions
+from rest_framework import permissions, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -14,8 +14,15 @@ from rest_framework.viewsets import ModelViewSet
 from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.organizations.models import ServiceArea
-from apps.segments.models import Segment, Route, ChainUp
-from apps.segments.serializers import SegmentSerializer, RouteSerializer, ChainUpSerializer
+from apps.segments.models import AvalancheArea, Segment, Route, ChainUp, nearby_routes, nearest_segment
+from apps.segments.serializers import (
+    NOT_MINISTRY_MESSAGE,
+    AvalancheAreaSerializer,
+    ChainUpSerializer,
+    RouteSerializer,
+    SegmentSerializer,
+    has_active_events,
+)
 from apps.users.permissions import IsApprover
 
 
@@ -72,15 +79,7 @@ class ChainUpAPIView(ModelViewSet):
             raise ValidationError({'detail': 'A chain-up already exists at this location'})
 
     def nearest_segment(self, point, route=None):
-        ''' Nearest segment within 150m, as event saving matches segments; route's own first. '''
-        local = point.transform(3005, clone=True)
-        buffered = local.buffer(150)
-        buffered.transform(point.srid or 4326)
-        segments = list(Segment.current.filter(geometry__intersects=buffered).select_related('route'))
-        # overlapping highways: keep the chain-up's route when it's nearby
-        segments = [s for s in segments if s.route_id == getattr(route, 'id', None)] or segments
-
-        nearest = min(segments, key=lambda s: s.geometry.transform(3005, clone=True).distance(local), default=None)
+        nearest = nearest_segment(point, route)
         if not nearest:
             raise ValidationError({'detail': 'Current location is not a valid Ministry road for chain-ups'})
 
@@ -175,6 +174,70 @@ class ChainUpAPIView(ModelViewSet):
 
         events.update(chainup=chainup)
         return Response(self.get_serializer(chainup).data)
+
+
+class AvalancheAreaAPIView(ModelViewSet):
+    '''
+    DBC22-7831: avalanche areas, managed by approvers in Map Setup, as chain-ups
+    are.  An area can't be changed or deleted while it has active avalanche
+    events on it.
+    '''
+
+    serializer_class = AvalancheAreaSerializer
+    permission_classes = [IsApprover]
+    lookup_field = 'id'
+
+    def get_queryset(self):
+        return AvalancheArea.current.select_related('area', 'user').order_by('name')
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    @action(detail=False, methods=['get'])
+    def routes(self, request):
+        ''' Ministry routes near lat/lng, nearest first, so the editor can match start and end. '''
+        try:
+            lng, lat = float(request.query_params['lng']), float(request.query_params['lat'])
+            if not (-180 <= lng <= 180 and -90 <= lat <= 90):  # also refuses nan
+                raise ValueError
+            point = Point(lng, lat, srid=4326)
+
+        except (KeyError, ValueError):
+            raise ValidationError({'detail': 'lat and lng are required'})
+
+        routes = nearby_routes(point)
+        if not routes:
+            raise ValidationError({'detail': NOT_MINISTRY_MESSAGE})
+
+        return Response(RouteSerializer(routes, many=True).data)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        # one avalanche write at a time, as create, so overlap checks see each other
+        AvalancheArea.lock_ids()
+
+        if has_active_events(self.get_object()):
+            return Response({'error': 'has_active_events'}, status=status.HTTP_400_BAD_REQUEST)
+
+        return super().update(request, *args, **kwargs)
+
+    def perform_update(self, serializer):
+        serializer.save(user=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+
+        if has_active_events(instance):
+            return Response({'error': 'has_active_events'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # VersionedModel.delete() saves a new, deleted version
+        instance.user = request.user
+        self.perform_destroy(instance)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def route_sort_key(route):

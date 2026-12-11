@@ -1,10 +1,18 @@
+import json
+import random
 from io import StringIO
 
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
+from django.contrib.gis.geos import LineString
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
-from apps.events.management.commands.seed_data import Command
+from apps.events.management.commands.seed_data import SAMPLE_ID_START, SAMPLE_USER_PREFIX, Command, sample_segments
+from apps.organizations.models import ServiceArea
+from apps.segments.models import AvalancheArea, Route, Segment, nearby_routes, nearby_segments
+from apps.segments.serializers import AvalancheAreaSerializer, has_active_events
 
 
 class TestGrantAdmins(TestCase):
@@ -103,3 +111,210 @@ class TestGrantAdmins(TestCase):
         # --user isn't added twice when it's also an admin
         for entry in organizations:
             self.assertLessEqual(entry['approvers'].count(user), 1)
+
+
+@override_settings(DISABLE_OPEN511_SYNC=True, DISABLE_EVENT_NOTIFICATIONS=True)
+class TestAvalancheAreas(TestCase):
+    def setUp(self):
+        random.seed(1)
+        self.user = get_user_model().objects.create_superuser(username='admin')
+        self.command = Command(stdout=StringIO(), stderr=StringIO())
+
+    def create(self, count, organizations=(), outsider=None):
+        self.command.create_avalanche_areas(list(organizations), outsider, self.user,
+                                            self.command.get_segments(), [], count)
+        return list(AvalancheArea.current.select_related('area', 'user'))
+
+    def assert_valid(self, areas, creator):
+        for area in areas:
+            data = {'name': area.name, 'points': area.points, 'geometry': json.loads(area.geometry.json)}
+            # as an edit, so it isn't refused for overlapping itself
+            serializer = AvalancheAreaSerializer(area, data=data)
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+            self.assertEqual(area.user, creator)
+            self.assertTrue(area.user.is_approver)
+            self.assertTrue(area.road_name.startswith('Highway '))
+
+    def test_areas_anywhere_by_user_without_organizations(self):
+        areas = self.create(3)
+
+        self.assertEqual(len(areas), 3)
+        self.assert_valid(areas, self.user)
+        self.assertEqual(sum(has_active_events(area) for area in areas), 1)
+
+    def test_areas_in_organizations_by_outsider(self):
+        organizations, outsider = self.command.create_organizations(2, self.user, 1)
+
+        areas = self.create(2, organizations, outsider)
+
+        self.assertEqual(len(areas), 2)
+        self.assert_valid(areas, outsider)
+        held = {area.id for entry in organizations for area in entry['areas']}
+        self.assertTrue(all(area.area_id in held for area in areas))
+        self.assertEqual(sum(has_active_events(area) for area in areas), 1)
+
+    def test_one_area_is_not_locked(self):
+        areas = self.create(1)
+
+        self.assertEqual(len(areas), 1)
+        self.assertFalse(has_active_events(areas[0]))
+
+    def test_none_when_zero(self):
+        call_command('seed_data', '--count', '1', '--pending', '0', '--road-conditions', '0', '--chain-ups', '0',
+                     '--avalanche-areas', '0', '--organizations', '0', '--user', 'admin', stdout=StringIO())
+
+        self.assertFalse(AvalancheArea.objects.exists())
+
+    def test_clear_deletes_areas_made_by_sample_users(self):
+        organizations, outsider = self.command.create_organizations(2, self.user, 1)
+        self.create(2, organizations, outsider)
+        AvalancheArea.current.first().delete()  # a second, deleted version
+
+        command = Command(stdout=StringIO(), stderr=StringIO())
+        command.clear()
+
+        self.assertFalse(AvalancheArea.objects.exists())
+        self.assertFalse(get_user_model().objects.filter(username__startswith=SAMPLE_USER_PREFIX).exists())
+        self.assertIn('), 2 avalanche areas, ', command.stdout.getvalue())
+
+    def test_user_who_is_not_approver_without_organizations(self):
+        get_user_model().objects.create_user(username='submitter')
+
+        with self.assertRaisesMessage(CommandError, "submitter is not an approver, so can't set up avalanche areas"):
+            call_command('seed_data', '--organizations', '0', '--chain-ups', '0', '--user', 'submitter',
+                         stdout=StringIO())
+
+
+class TestSegments(TestCase):
+    def setUp(self):
+        random.seed(1)
+        self.command = Command(stdout=StringIO(), stderr=StringIO())
+
+    def create(self, count):
+        self.command.create_segments(count)
+        return list(sample_segments().filter(latest=True, deleted=False).select_related('route'))
+
+    def area_of(self, segment):
+        areas = [area for area in ServiceArea.objects.filter(parent__isnull=False) if int(segment.id) in area.segments]
+        self.assertEqual(len(areas), 1)
+        return areas[0]
+
+    def assert_shared(self, segments):
+        '''
+        The last segment's first km is on another highway's segment too, but
+        its end isn't.  Returns that segment.
+        '''
+
+        segment = max(segments, key=lambda s: int(s.id))
+        point = segment.geometry.transform(3005, clone=True).interpolate(1000)
+        point.transform(4326)
+        others = [other for other in nearby_segments(point) if other.route_id != segment.route_id]
+        self.assertTrue(others)
+        self.assertEqual(nearby_routes(segment.secondary_point), [segment.route])
+        self.assertIn(f'{segment.name} (segment {segment.id}) follows ', self.command.stdout.getvalue())
+        return others[0]
+
+    def test_segments_lie_in_their_service_area(self):
+        segments = self.create(8)
+
+        self.assertEqual(len(segments), 8)
+        for segment in segments:
+            self.assertTrue(segment.geometry.valid)
+            self.assertGreater(len(segment.geometry.coords), 10)
+            self.assertGreater(segment.geometry.transform(3005, clone=True).length, 2000)
+            self.assertEqual(segment.primary_point.coords, segment.geometry.coords[0])
+            self.assertEqual(segment.secondary_point.coords, segment.geometry.coords[-1])
+            self.assertLess(segment.primary_mp, segment.secondary_mp)
+            self.assertTrue(segment.name.startswith(segment.route.name.replace('Highway ', 'Hwy ') + ' - '))
+            self.assertTrue(segment.route.name.startswith('Highway '))
+
+            area = self.area_of(segment)
+            self.assertTrue(area.geometry.contains(segment.geometry))
+            self.assertIn(segment.route_id, area.routes)
+            self.assertIn(int(segment.id), area.parent.segments)
+            self.assertIn(segment.route_id, area.parent.routes)
+
+    def test_mileposts_and_order_follow_each_highway(self):
+        segments = self.create(12)
+
+        for route_id in {segment.route_id for segment in segments}:
+            on_route = Segment.current.filter(route_id=route_id)
+            ministry = [s for s in on_route if int(s.id) < SAMPLE_ID_START]
+            generated = sorted((s for s in segments if s.route_id == route_id), key=lambda s: s.sorting_order)
+            for earlier, later in zip(generated, generated[1:]):
+                self.assertLess(earlier.sorting_order, later.sorting_order)
+                self.assertLessEqual(earlier.secondary_mp, later.primary_mp)
+            if ministry:
+                self.assertGreater(generated[0].sorting_order, max(s.sorting_order for s in ministry))
+
+    def test_one_follows_a_ministry_segment_then_turns_off(self):
+        segments = self.create(4)
+
+        other = self.assert_shared(segments)
+        self.assertLess(int(other.id), SAMPLE_ID_START)
+
+    def test_one_follows_a_generated_segment_without_ministry_ones(self):
+        Segment.objects.all().delete()
+
+        segments = self.create(4)
+
+        self.assertEqual(len(segments), 4)
+        other = self.assert_shared(segments)
+        self.assertGreaterEqual(int(other.id), SAMPLE_ID_START)
+
+    def test_one_follows_a_generated_segment_when_ministry_ones_are_too_short(self):
+        for segment in Segment.objects.all():
+            x, y = segment.geometry.coords[0]
+            Segment.objects.filter(pk=segment.pk).update(geometry=LineString((x, y), (x + 0.001, y), srid=4326))
+
+        other = self.assert_shared(self.create(4))
+        self.assertGreaterEqual(int(other.id), SAMPLE_ID_START)
+
+    def test_new_routes_get_sample_ids(self):
+        Segment.objects.all().delete()
+        Route.objects.all().delete()
+
+        segments = self.create(6)
+
+        self.assertTrue(all(segment.route_id >= SAMPLE_ID_START for segment in segments))
+
+    def test_seed_repeats_and_clear_keeps_ministry_segments(self):
+        get_user_model().objects.create_superuser(username='admin')
+        ministry = Segment.current.first()
+        real = Segment.objects.create(id='777', route=ministry.route, name='Hwy 1 - Real Rd to Other Rd',
+                                      description='Highway 1', sorting_order=1, primary_mp=0,
+                                      primary_point=ministry.primary_point, secondary_mp=1,
+                                      secondary_point=ministry.secondary_point, geometry=ministry.geometry)
+        before = {area.id: (list(area.segments), list(area.routes)) for area in ServiceArea.objects.all()}
+        segments_before = Segment.objects.count()
+        routes_before = Route.objects.count()
+        args = ['seed_data', '--segments', '6', '--seed', '3', '--count', '1', '--pending', '0',
+                '--organizations', '0', '--road-conditions', '0', '--chain-ups', '0',
+                '--avalanche-areas', '0', '--user', 'admin']
+
+        def made():
+            return [(s.id, s.route.name, s.name, s.description, s.geometry.wkt)
+                    for s in sample_segments().select_related('route').order_by('number')]
+
+        call_command(*args, stdout=StringIO())
+        first = made()
+        call_command(*args, '--clear', stdout=StringIO())
+
+        self.assertEqual(len(first), 6)
+        self.assertEqual(made(), first)
+
+        output = StringIO()
+        Command(stdout=output, stderr=StringIO()).clear()
+
+        self.assertIn('and 6 sample segments', output.getvalue())
+        self.assertFalse(sample_segments().exists())
+        self.assertFalse(Route.objects.filter(id__gte=SAMPLE_ID_START).exists())
+        self.assertEqual(Segment.objects.count(), segments_before)
+        self.assertEqual(Route.objects.count(), routes_before)
+        self.assertTrue(Segment.objects.filter(pk=real.pk).exists())
+        self.assertEqual({area.id: (list(area.segments), list(area.routes)) for area in ServiceArea.objects.all()},
+                         before)
+
+    def test_count_must_not_be_negative(self):
+        with self.assertRaisesMessage(CommandError, '--segments, --road-conditions'):
+            call_command('seed_data', '--segments', '-1', stdout=StringIO())

@@ -1,6 +1,6 @@
 from django.contrib import admin, messages
 
-from .models import Segment, Route, ChainUp
+from .models import AvalancheArea, Segment, Route, ChainUp
 
 
 @admin.register(Segment)
@@ -24,10 +24,16 @@ class RouteAdmin(admin.ModelAdmin):
 
         ChainUp.objects.filter(route__name=name).update(route=first)
         Segment.objects.filter(route__name=name).update(route=first)
+        AvalancheArea.objects.filter(route__name=name).update(route=first)
 
-        self.message_user(request, f'Segments and ChainUps repointed to route {first.pk}')
+        self.message_user(request, f'Segments, ChainUps and AvalancheAreas repointed to route {first.pk}')
 
 
 @admin.register(ChainUp)
 class ChainUpAdmin(admin.ModelAdmin):
     pass
+
+
+@admin.register(AvalancheArea)
+class AvalancheAreaAdmin(admin.ModelAdmin):
+    search_fields = ['name']
