@@ -20,41 +20,22 @@ import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
 import { getInitialEvent } from '../../../events/forms/index.jsx';
 
-import {
-  API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH, GBA_URL, GBA_CLIENT_ID,
-} from '../../../env.js';
+import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
 import { getIconAndStroke } from '../../../events/icons/index.js';
 import { getPendingNextUpdate } from '../../../shared/helpers.js';
 import { applyPinLocationUpdate } from './Pins';
-import { patch } from '../../../shared/helpers.js';
+import { get, patch } from '../../../shared/helpers.js';
 
 import { refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
 
 
+// GBA is called through the webapp, which holds the API key server-side
 async function getITN() {
-  const params = new URLSearchParams({
-    service: 'WFS',
-    version: '2.0.0',
-    request: 'GetFeature',
-    typeNames: 'gba:TRANSPORT_LINE',
-    outputFormat: 'application/json',
+  return get(`${API_HOST}/api/itn`, {
+    geometry: 'POLYGON((1363993.743559985 583988.9433947466, 1364292.6457295404 583889.948206027, 1364433.7618294405 583609.0724174073, 1364334.4268002845 583310.8492393605, 1364052.8286017296 583169.9736149553, 1363753.9248018845 583268.9685916798, 1363612.8103458255 583549.8444045102, 1363712.1470052744 583848.0677945605, 1363993.743559985 583988.9433947466))',
     count: 100,
-    srsName: 'EPSG:4326',
-    cql_filter: `INTERSECTS(GEOMETRY, POLYGON((1363993.743559985 583988.9433947466, 1364292.6457295404 583889.948206027, 1364433.7618294405 583609.0724174073, 1364334.4268002845 583310.8492393605, 1364052.8286017296 583169.9736149553, 1363753.9248018845 583268.9685916798, 1363612.8103458255 583549.8444045102, 1363712.1470052744 583848.0677945605, 1363993.743559985 583988.9433947466)))`,
   });
-  return fetch(`${GBA_URL}?${params}`, {
-    method: 'get',
-    mode: 'no-cors',
-    credentials: 'include',
-    headers: {
-      'with-credentials': true,
-      'x-api-key': `'${GBA_CLIENT_ID}'`,
-      'Accept': 'application/json',
-      'User-Agent' : 'My-App',
-    }
-  }).then((response) => response.json())
-    .then((data) => data);
 }
 
 
@@ -318,7 +299,9 @@ export default function EventsLayer({ event, dispatch }) {
             debugging: true,
             action: () => {
               setContextMenu([]);
-              getITN();
+              getITN()
+                .then((data) => console.log('ITN data', data))
+                .catch((error) => setAlertContext?.({ message: error.message || 'ITN lookup failed' }));
             }
           });
         }

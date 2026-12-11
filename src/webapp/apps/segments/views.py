@@ -1,14 +1,21 @@
+import json
+import logging
 import re
+import time
 
-from django.contrib.gis.geos import LineString, Point
+import requests
+from django.conf import settings
+from django.contrib.gis.gdal import GDALException
+from django.contrib.gis.geos import GEOSException, GEOSGeometry, LineString, Point, WKTWriter
 from django.contrib.gis.measure import D
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 
 from apps.events.enums import EventType
@@ -17,6 +24,8 @@ from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, Route, ChainUp
 from apps.segments.serializers import SegmentSerializer, RouteSerializer, ChainUpSerializer
 from apps.users.permissions import IsApprover
+
+logger = logging.getLogger(__name__)
 
 
 def get_user_segments(user):
@@ -201,3 +210,97 @@ class RouteAPIView(ModelViewSet):
             qs = Route.objects.filter(id__in=route_ids).distinct()
 
         return sorted(qs, key=route_sort_key)
+
+
+class ITNAPIView(APIView):
+    """
+    Road lines from the GBA transport line layer that intersect a polygon.
+
+    The polygon is WKT (or EWKT) in BC Albers (EPSG:3005), the layer's native
+    CRS; a polygon given with another SRID is transformed to it. GeoJSON input
+    is read as EPSG:4326, per the GeoJSON spec. Results come back as GeoJSON in
+    EPSG:4326.
+
+    GBA needs its API key in a header and sends no CORS headers, so the browser
+    can't call it directly; this view makes the call server-side instead.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    DEFAULT_COUNT = 100
+    MAX_COUNT = 1000
+    GBA_SRID = 3005
+    # Production runs one sync gunicorn worker with a 30s timeout. The read
+    # timeout only limits gaps between bytes, so DEADLINE caps the whole
+    # download: worst case is about connect + DEADLINE + read = 25s.
+    TIMEOUT = (3, 10)  # (connect, read) seconds
+    DEADLINE = 12
+
+    def get_geometry(self, value):
+        # Parse and re-serialize so only valid WKT reaches the CQL filter
+        try:
+            geometry = GEOSGeometry(value)
+        except (ValueError, TypeError, GEOSException, GDALException):
+            raise ParseError('geometry must be a WKT polygon')
+
+        if geometry.geom_type not in ('Polygon', 'MultiPolygon') \
+                or geometry.empty or not geometry.valid:
+            raise ParseError('geometry must be a valid, non-empty WKT polygon')
+
+        if geometry.srid and geometry.srid != self.GBA_SRID:
+            try:
+                geometry.transform(self.GBA_SRID)
+            except (GEOSException, GDALException):
+                raise ParseError(f'geometry SRID {geometry.srid} cannot be transformed')
+
+        # 2D only; CQL doesn't take 'POLYGON Z'
+        return WKTWriter(dim=2, trim=True).write(geometry).decode()
+
+    def fetch(self, params):
+        started = time.monotonic()
+        with requests.get(
+            settings.GBA_URL, params=params, timeout=self.TIMEOUT, stream=True,
+            headers={'X-API-KEY': settings.GBA_API_KEY, 'Accept': 'application/json'},
+        ) as response:
+            response.raise_for_status()
+            chunks = []
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if time.monotonic() - started > self.DEADLINE:
+                    raise requests.Timeout(f'response took longer than {self.DEADLINE}s')
+                chunks.append(chunk)
+        return b''.join(chunks)
+
+    def get(self, request):
+        if not settings.GBA_URL or not settings.GBA_API_KEY:
+            logger.warning('missing GBA_URL or GBA_API_KEY')
+            return Response({'detail': 'ITN lookup is not configured'}, status=503)
+
+        wkt = self.get_geometry(request.query_params.get('geometry', ''))
+
+        try:
+            count = int(request.query_params.get('count', self.DEFAULT_COUNT))
+        except ValueError:
+            raise ParseError('count must be a whole number')
+        count = max(1, min(count, self.MAX_COUNT))
+
+        params = {
+            'service': 'WFS',
+            'version': '2.0.0',
+            'request': 'GetFeature',
+            'typeNames': 'gba:TRANSPORT_LINE',
+            'outputFormat': 'application/json',
+            'count': count,
+            'srsName': 'EPSG:4326',
+            'cql_filter': f'INTERSECTS(GEOMETRY, {wkt})',
+        }
+
+        try:
+            body = self.fetch(params)
+        except requests.RequestException as e:
+            logger.warning(f'GBA transport line request failed: {e}')
+            return Response({'detail': 'ITN lookup failed'}, status=502)
+
+        try:
+            return Response(json.loads(body))
+        except ValueError:
+            logger.warning('GBA transport line response was not JSON')
+            return Response({'detail': 'ITN lookup failed'}, status=502)
