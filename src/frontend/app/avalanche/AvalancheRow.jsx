@@ -86,7 +86,11 @@ export default function AvalancheRow(props) {
       </div>
 
       {/* the buttons act on the row without opening it, even when disabled */}
-      <div className="avalanche-cell avalanche-actions" role="cell" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="avalanche-cell avalanche-actions"
+        role="cell"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}>
         {onReconfirm &&
           <IconButton
             icon={faArrowsRotate}

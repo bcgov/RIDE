@@ -412,7 +412,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed,
         </div>
 
         {displayed.id &&
-          <div className="event-preview-ref" onClick={() => console.log(displayed)}>
+          <div className="event-preview-ref" role="presentation" onClick={() => console.log(displayed)}>
             Reference ID: {displayed.id} v{displayed.version}
           </div>
         }
