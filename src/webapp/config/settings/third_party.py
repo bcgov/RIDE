@@ -89,6 +89,9 @@ DISABLE_OPEN511_SYNC = env.bool('DISABLE_OPEN511_SYNC', default=False)
 # are built from it, so they are the same however a request reached RIDE.
 OPEN511_PUBLIC_URL = env('OPEN511_PUBLIC_URL', default='')
 
+# DBC22-7326: kill switch for event notification emails
+DISABLE_EVENT_NOTIFICATIONS = env.bool('DISABLE_EVENT_NOTIFICATIONS', default=False)
+
 HUEY = {
     "connection": {
         "host": env("REDIS_HOST"),

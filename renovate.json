@@ -3,6 +3,7 @@
   "extends": [
     "github>bcgov/renovate-config#2026.10.29"
   ],
+  "labels": ["No Preview"],
   "constraints": {
     "npm": "<12"
   },

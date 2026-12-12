@@ -405,7 +405,8 @@ start script runs.
 | `DJANGO_ALLOWED_HOSTS` | yes | Comma-separated hosts. The pod IP is added automatically |
 | `DJANGO_CORS_ORIGIN_WHITELIST` | yes | Comma-separated origins, also used as `CSRF_TRUSTED_ORIGINS` |
 | `DJANGO_CSRF_COOKIE_SECURE`, `DJANGO_SESSION_COOKIE_SECURE`, `DJANGO_SECURE_SSL_REDIRECT` | yes | Cookie and TLS flags. `False` locally |
-| `DJANGO_EMAIL_BACKEND`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT` | yes | Outgoing email, for access requests |
+| `DJANGO_EMAIL_BACKEND`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT` | yes | Outgoing email, for access requests and event notifications |
+| `DJANGO_EMAIL_TIMEOUT` | no | Seconds to wait on the SMTP server, so an outage can't stall the tasks worker. Default `30`. A blank value fails at startup, so set a number or leave it out |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | yes | PostGIS connection |
 | `REDIS_HOST`, `REDIS_PORT` | yes | Huey broker |
 | `KEYCLOAK_URL`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_SECRET` | yes | OpenID Connect provider for IDIR and BCeID |
@@ -418,8 +419,13 @@ start script runs.
 | `DISABLE_OPEN511_SYNC` | no | Skip publishing altogether. Default `False`, and always skipped under test |
 | `OPEN511_PUBLIC_URL` | no | Where consumers reach RIDE's own Open511 API: an http or https URL with a host, e.g. `https://gateway.example` for a gateway's root. Links in its responses are built from it. Unset, they use each request's host and `/api/open511`. RIDE won't start with a malformed value, such as one without a scheme, with a bad port, or with a query string. See [Behind a gateway](#behind-a-gateway) |
 | `ROUTE_PLANNER_API_URL`, `ROUTE_PLANNER_API_KEY` | no | BC Route Planner, for TLIDs and route geometries. The URL needs a trailing slash |
-| `RIDE_FROM_EMAIL_DEFAULT` | no | Sender for access request emails. Default `DoNotReply@gov.bc.ca` |
 | `ACCESS_REQUEST_RECEIVERS` | no | Semicolon-separated recipients for access requests. Default `ride.support@gov.bc.ca` |
+| `RIDE_NOTIFICATION_FROM_EMAIL_DEFAULT` | no | Sender address for event notification and access request emails, shown as `DriveBC RIDE`. Default `DoNotReply_RIDE@gov.bc.ca` |
+| `RIDE_NOTIFICATION_ADDRESS_BOOK_EMAIL` | no | Address subscribers are asked to add to their address book. Defaults to `RIDE_NOTIFICATION_FROM_EMAIL_DEFAULT` |
+| `RIDE_NOTIFICATION_SUBJECT_PREFIX` | no | Text put in front of notification subjects, such as `[DEV] `. Default empty |
+| `RIDE_SUPPORT_EMAIL` | no | Support address shown in notification emails. Default `ride.support@gov.bc.ca` |
+| `DRIVEBC_BASE_URL` | no | Public DriveBC site, for the "View on DriveBC" link in notification emails. The link is left out when it's empty |
+| `DISABLE_EVENT_NOTIFICATIONS` | no | Stop queuing and sending event notification emails. Default `False`. Nothing is queued or sent under test either way |
 | `RIDE_USERS_STRING`, `RIDE_ORGS_STRING` | no | Pipe-delimited input for `import_dit_users` |
 | `RIDE_ADMIN_IDIRS` | no | Comma-separated IDIRs that `seed_data` makes superusers (see [Sample data](#sample-data)). PR previews and local stacks only |
 | `TASKS_BACKEND` | no | Django tasks backend. Default is the Huey backend |
