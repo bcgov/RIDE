@@ -659,23 +659,74 @@ def generate_open511_payload(event, previous_approved=None):
     return {"events": [build_event_payload(event)]}
 
 
-# Sync approved minor, major, and road conditions to Open511
-def sync_open511_data(event):
-    from apps.events.models import Event
-
+def _open511_config():
     api_url = getattr(settings, "OPEN511_API_URL", "")
     api_key = getattr(settings, "OPEN511_API_KEY", "")
     if not api_url or not api_key:
         logger.warning("missing OPEN511_API_URL or OPEN511_API_KEY")
+        return None, None
+
+    return api_url, api_key
+
+
+def queue_open511_data_sync(event):
+    from apps.events.models import Event, Open511SyncQueue
+
+    api_url, _ = _open511_config()
+    if not api_url:
         return None
 
     # Do not sync unapproved events
     if not event.approved:
         return None
 
-    # Use last approved version to decide create vs update.
-    previous_approved = Event.objects.filter(id=event.id, approved=True)\
-        .exclude(uuid=event.uuid).order_by("-version").first()
+    # Existing queued row found for event ID, update and return
+    item = Open511SyncQueue.objects.select_for_update().filter(event_key=event.id).first()
+    if item:
+        item.event = event
+        item.attempts = 0
+        item.save(update_fields=['event', 'attempts'])
+        return
+
+    # Create new row otherwise
+    previous = Event.objects.filter(id=event.id, approved=True, version__lt=event.version)\
+        .order_by("-version").first()  # POST if previous is None, PATCH otherwise
+    Open511SyncQueue.objects.create(event_key=event.id, event=event, previous=previous)
+
+
+def process_open511_queue():
+    '''
+    Send the latest queued version of each event to Open511, oldest row first.
+    '''
+    from apps.events.models import Open511SyncQueue
+
+    for item in Open511SyncQueue.objects.select_related('event', 'previous').order_by('created', 'pk'):
+        try:
+            send_open511_data(item.event, item.previous)
+
+        # Failed row, increase attempt and stay in queue for next task
+        except Exception as e:
+            item.attempts += 1
+            item.save(update_fields=['attempts'])
+            logger.warning(f'Open511 sync failed for {item.event} (attempt {item.attempts}): {e}')
+            continue
+
+        # Remove successfully synced row
+        Open511SyncQueue.objects.filter(event=item.event).delete()
+
+        # A newer version may have been queued while this was running
+        # update previous to prevent running wrong post/patch in next sync
+        Open511SyncQueue.objects.filter(pk=item.pk).update(previous=item.event)
+
+
+def send_open511_data(event, previous_approved=None):
+    '''
+    POST/PATCH to Open511 endpoint
+    '''
+
+    api_url, api_key = _open511_config()
+    if not api_url:
+        return None
 
     payload = generate_open511_payload(event, previous_approved)
     if payload is None:
@@ -689,7 +740,7 @@ def sync_open511_data(event):
     request_method = requests.patch if previous_approved else requests.post
 
     try:
-        response = request_method(api_url, json=payload, headers=headers)
+        response = request_method(api_url, json=payload, headers=headers, timeout=30)
 
         if response.status_code == 200:
             data = response.json()
@@ -697,7 +748,7 @@ def sync_open511_data(event):
                 OPEN511_SYNC_SUCCESSES.inc()
                 return
 
-            # Roll back the Event.save() transaction and surface error to the frontend
+            # Raise so process_open511_queue counts a failed attempt and retries the row next run
             try:
                 if 'event_validation_errors' in data:
                     errors = list(data['event_validation_errors'].values())[0]

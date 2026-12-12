@@ -17,9 +17,11 @@ from apps.events.open511 import (
     OPEN511_SYNC_SUCCESSES,
     build_event_payload,
     build_open511_schedule,
-    sync_open511_data,
+    process_open511_queue,
+    send_open511_data,
+    queue_open511_data_sync,
 )
-from apps.events.models import Event, TrafficImpact
+from apps.events.models import Event, Open511SyncQueue, TrafficImpact
 from apps.organizations.models import ServiceArea
 
 class TestOpen511Sync(TestCase):
@@ -207,7 +209,7 @@ class TestOpen511Sync(TestCase):
         with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
             with patch("apps.events.open511.requests.post", return_value=Mock(status_code=400, text="Bad Request")):
                 with self.assertRaises(ValidationError):
-                    sync_open511_data(event)
+                    send_open511_data(event)
 
         self.assertEqual(self._failure_count(), failure_count + 1)
 
@@ -218,7 +220,7 @@ class TestOpen511Sync(TestCase):
         with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
             with patch("apps.events.open511.requests.post", side_effect=ConnectionError):
                 with self.assertRaises(ConnectionError):
-                    sync_open511_data(event)
+                    send_open511_data(event)
 
         self.assertEqual(self._failure_count(), failure_count + 1)
 
@@ -231,7 +233,7 @@ class TestOpen511Sync(TestCase):
 
         with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
             with patch("apps.events.open511.requests.post", return_value=response):
-                sync_open511_data(event)
+                send_open511_data(event)
 
         self.assertEqual(self._failure_count(), failure_count)
         self.assertEqual(self._success_count(), success_count + 1)
@@ -242,10 +244,136 @@ class TestOpen511Sync(TestCase):
 
         with override_settings(OPEN511_API_URL="", OPEN511_API_KEY=""):
             with patch("apps.events.open511.requests.post") as mock_post:
-                self.assertIsNone(sync_open511_data(event))
+                self.assertIsNone(send_open511_data(event))
 
         mock_post.assert_not_called()
         self.assertEqual(self._failure_count(), failure_count)
+
+    def _ok_response(self):
+        response = Mock(status_code=200)
+        response.json.return_value = {"success": True}
+        return response
+
+    def _new_version(self, event):
+        version = Event.objects.get(pk=event.pk)
+        version.severity = "Major" if event.severity != "Major" else "Minor"
+        version.save()
+        return version
+
+    def test_sync_queues_without_sending(self):
+        event = self._approved_event()
+
+        with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
+            with patch("apps.events.open511.requests.post") as mock_post:
+                queue_open511_data_sync(event)
+
+        mock_post.assert_not_called()
+        item = Open511SyncQueue.objects.get()
+        assert item.event == event
+        assert item.event_key == event.id
+        assert item.previous is None
+
+    def test_sync_skips_unapproved_and_unconfigured(self):
+        event = self._approved_event()
+
+        with override_settings(OPEN511_API_URL="", OPEN511_API_KEY=""):
+            queue_open511_data_sync(event)
+
+        event.approved = False
+        with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
+            queue_open511_data_sync(event)
+
+        assert not Open511SyncQueue.objects.exists()
+
+    def test_sync_replaces_queued_row_with_latest_version(self):
+        event = self._approved_event()
+
+        with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
+            queue_open511_data_sync(event)
+            Open511SyncQueue.objects.update(attempts=2)
+            latest = self._new_version(event)
+            queue_open511_data_sync(latest)
+
+        item = Open511SyncQueue.objects.get()
+        assert item.event == latest
+        assert item.previous is None  # Open511 never received the replaced version
+        assert item.attempts == 0
+
+    def test_sync_bases_new_row_on_last_approved_version(self):
+        event = self._approved_event()
+        latest = self._new_version(event)
+
+        with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
+            queue_open511_data_sync(latest)
+
+        item = Open511SyncQueue.objects.get()
+        assert item.event == latest
+        assert item.previous == event
+
+    def test_process_queue_removes_sent_rows(self):
+        event = self._approved_event()
+
+        with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
+            queue_open511_data_sync(event)
+            with patch("apps.events.open511.requests.post", return_value=self._ok_response()) as mock_post:
+                process_open511_queue()
+
+        mock_post.assert_called_once()
+        assert not Open511SyncQueue.objects.exists()
+
+    def test_process_queue_patches_against_previous(self):
+        event = self._approved_event()
+        latest = self._new_version(event)
+
+        with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
+            queue_open511_data_sync(latest)
+            with patch("apps.events.open511.requests.post") as mock_post, \
+                    patch("apps.events.open511.requests.patch", return_value=self._ok_response()) as mock_patch:
+                process_open511_queue()
+
+        mock_post.assert_not_called()
+        assert "severity" in mock_patch.call_args.kwargs["json"]["events"][0]
+        assert not Open511SyncQueue.objects.exists()
+
+    def test_process_queue_failure_keeps_row_and_continues(self):
+        sa = ServiceArea.objects.create(id=1, name="Lower Mainland", sortingOrder=1, parent=None)
+        failing = self._make_event(self.post_payload["events"][0], sa)
+        passing = self._make_event(self.post_payload["events"][1], sa)
+
+        def post(url, json, **kwargs):
+            if json["events"][0]["id"] == failing.id:
+                raise ConnectionError("refused")
+            return self._ok_response()
+
+        with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
+            queue_open511_data_sync(failing)
+            queue_open511_data_sync(passing)
+            with patch("apps.events.open511.requests.post", side_effect=post):
+                with self.assertLogs("apps.events.open511", level="WARNING") as logs:
+                    process_open511_queue()
+
+        item = Open511SyncQueue.objects.get()
+        assert item.event == failing
+        assert item.attempts == 1
+        assert any("refused" in line for line in logs.output)
+
+    def test_process_queue_keeps_row_replaced_during_send(self):
+        event = self._approved_event()
+        replaced = {}
+
+        def post(url, json, **kwargs):
+            replaced["latest"] = self._new_version(event)
+            queue_open511_data_sync(replaced["latest"])
+            return self._ok_response()
+
+        with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
+            queue_open511_data_sync(event)
+            with patch("apps.events.open511.requests.post", side_effect=post):
+                process_open511_queue()
+
+        item = Open511SyncQueue.objects.get()
+        assert item.event == replaced["latest"]
+        assert item.previous == event
 
     def test_patch_payload(self):
         sa = ServiceArea.objects.create(id=1, name="Lower Mainland District", sortingOrder=1, parent=None)
