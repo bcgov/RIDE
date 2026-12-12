@@ -274,14 +274,18 @@ class TestNotificationQueue(NotificationTestCase):
     ''' DBC22-7326: queueing versions on save and sending individual emails '''
 
     def test_new_versions_are_queued(self):
-        event = self.make_event(approved=False, severity='Major')
-        self.assertTrue(QueuedEventNotification.objects.filter(event_uuid=event.uuid).exists())
+        # One fixed time for these saves: the stored IVR text carries the
+        # minute of the save, so a re-save in a later minute is a new version
+        saved_at = datetime(2025, 7, 15, 19, 0, 30, tzinfo=timezone.utc)
+        with patch('django.utils.timezone.now', return_value=saved_at):
+            event = self.make_event(approved=False, severity='Major')
+            self.assertTrue(QueuedEventNotification.objects.filter(event_uuid=event.uuid).exists())
 
-        # unchanged (pending) saves and forced updates insert no version
-        unchanged = Event.objects.get(uuid=event.uuid)
-        unchanged.save()
-        unchanged.save(force_update=True)
-        self.assertEqual(QueuedEventNotification.objects.count(), 1)
+            # unchanged (pending) saves and forced updates insert no version
+            unchanged = Event.objects.get(uuid=event.uuid)
+            unchanged.save()
+            unchanged.save(force_update=True)
+            self.assertEqual(QueuedEventNotification.objects.count(), 1)
 
         # deleting saves a deleted version, which is not queued
         unchanged.delete()

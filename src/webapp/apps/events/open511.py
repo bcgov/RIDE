@@ -281,7 +281,11 @@ def build_event_description(event, ivr=False):
         if ivr:
             # Bulk rcs
             if event.segment:
-                loc_description = event.segment.description.split(',')[1]
+                # "Highway 16, Prince George to McBride": the part after the
+                # road name, or all of it when there is no comma
+                segment_parts = (event.segment.description or '').split(',', 1)
+                place = (segment_parts[1] if len(segment_parts) > 1 else segment_parts[0]).strip()
+                loc_description = f' {place}' if place else ''
 
             # Non-segment rcs
             elif event.chainup:
@@ -393,133 +397,184 @@ def build_open511_schedule(target_event):
     return {"intervals": [interval]}
 
 
-def build_event_payload(target_event):
-    def normalize_direction(direction):
-        mapping = {
-            "Eastbound": "E",
-            "Westbound": "W",
-            "Northbound": "N",
-            "Southbound": "S",
-            "Both directions": "BOTH",
-            "Both": "BOTH",
-            "E": "E",
-            "W": "W",
-            "N": "N",
-            "S": "S",
-            "BOTH": "BOTH",
-        }
-        return mapping.get(direction, "BOTH")
+def normalize_direction(direction):
+    mapping = {
+        "Eastbound": "E",
+        "Westbound": "W",
+        "Northbound": "N",
+        "Southbound": "S",
+        "Both directions": "BOTH",
+        "Both": "BOTH",
+        "E": "E",
+        "W": "W",
+        "N": "N",
+        "S": "S",
+        "BOTH": "BOTH",
+    }
+    return mapping.get(direction, "BOTH")
 
-    def normalize_status(status):
-        if status == "Inactive" or status == Status.INACTIVE:
-            return Status.OPEN511_ARCHIVED
-        return Status.ACTIVE
 
-    def get_severity(severity_label):
-        severity_map = {severity.label: severity.value for severity in Severity}
-        return severity_map.get(severity_label, Severity.MINOR.value)
+def normalize_status(status):
+    if status == "Inactive" or status == Status.INACTIVE:
+        return Status.OPEN511_ARCHIVED
+    return Status.ACTIVE
 
-    def get_event_type(event_type):
-        event_type_map = {
-            'Planned event': EventType.CONSTRUCTION.value,
-            'Incident': EventType.INCIDENT.value,
-            'ROAD_CONDITION': EventType.ROAD_CONDITION.value,
-        }
 
-        if event_type in event_type_map:
-            return event_type_map[event_type]
+SEVERITY_MAP = {severity.label: severity.value for severity in Severity}
+DEFAULT_SEVERITY = Severity.MINOR.value
 
-        return EventType.INCIDENT.value
 
-    def get_primary_geometry():
-        if target_event.geometry is None:
+def get_severity(severity_label):
+    return SEVERITY_MAP.get(severity_label, DEFAULT_SEVERITY)
+
+
+EVENT_TYPE_MAP = {
+    'Planned event': EventType.CONSTRUCTION.value,
+    'Incident': EventType.INCIDENT.value,
+    'ROAD_CONDITION': EventType.ROAD_CONDITION.value,
+}
+DEFAULT_EVENT_TYPE = EventType.INCIDENT.value
+
+
+def get_event_type(event_type):
+    return EVENT_TYPE_MAP.get(event_type, DEFAULT_EVENT_TYPE)
+
+
+def get_event_subtypes(event):
+    event_sitr = event.situation or ""
+    matched_subtypes = []
+    for subtype, subtype_sitrs in EVENT_SUBTYPE_GROUPS.items():
+        if event_sitr in subtype_sitrs:
+            matched_subtypes.append(subtype)
+            break
+
+    # Append planned event subtype for all planned events
+    if event.event_type == "Planned event" and EventSubtype.PLANNED_EVENT not in matched_subtypes:
+        matched_subtypes.append(EventSubtype.PLANNED_EVENT)
+
+    # Default to HAZARD if nothing matched, must use .value for capitalized text
+    return [s.value for s in matched_subtypes] or [EventSubtype.HAZARD.value]
+
+
+def get_primary_geometry(event):
+    if event.geometry is None:
+        return None
+
+    if event.geometry.geom_type == "GeometryCollection":
+        # An empty collection has no shape: fall back to the start coordinates
+        if event.geometry.empty:
             return None
 
-        if target_event.geometry.geom_type == "GeometryCollection":
-            # Start point(0), end point(1), linestring(2) - return linestring
-            if len(target_event.geometry) > 1:
-                return target_event.geometry[2]
+        # Start point(0), end point(1), linestring(2) - return linestring
+        if len(event.geometry) > 2:
+            return event.geometry[2]
 
-            return target_event.geometry[0]
+        return event.geometry[0]
 
-        return target_event.geometry
+    return event.geometry
 
-    def get_coordinates(geometry):
-        if geometry is None:
-            start_coords = (target_event.start or {}).get("coords")
-            return start_coords or []
-        if geometry.geom_type == "Point":
-            return list(geometry.coords)
-        return [list(pair) for pair in geometry.coords]
 
-    def get_state():
+def get_coordinates(event, geometry):
+    if geometry is None:
+        start_coords = (event.start or {}).get("coords")
+        return start_coords or []
+    if geometry.geom_type == "Point":
+        return list(geometry.coords)
+    return [list(pair) for pair in geometry.coords]
+
+
+def impact_id_text(impact_id):
+    '''
+    An impact id as text, so ids stored as "5", 5 or 5.0 compare equal, as
+    they do in the database query in get_road_state
+    '''
+    if isinstance(impact_id, float) and impact_id.is_integer():
+        impact_id = int(impact_id)
+    return str(impact_id)
+
+
+def get_road_state(event, closed_impact_ids=None):
+    '''
+    "CLOSED" if any of the event's impacts closes the road.
+
+    Pass `closed_impact_ids` (ids of every closing TrafficImpact, as strings)
+    to avoid a query per event when building many events.
+    '''
+    impact_ids = [impact.get("id") for impact in (event.impacts or []) if impact.get("id")]
+    if not impact_ids:
+        return "ALL_LANES_OPEN"
+
+    if closed_impact_ids is None:
         from apps.events.models import TrafficImpact
-
-        impact_ids = [impact.get("id") for impact in (target_event.impacts or []) if impact.get("id")]
-        if not impact_ids:
-            return "ALL_LANES_OPEN"
-
         is_closed = TrafficImpact.objects.filter(id__in=impact_ids, closed=True).exists()
-        return "CLOSED" if is_closed else "ALL_LANES_OPEN"
 
-    def get_headline():
-        return target_event.event_type
+    else:
+        is_closed = any(impact_id_text(impact_id) in closed_impact_ids for impact_id in impact_ids)
 
-    def get_event_subtypes():
-        event_sitr = target_event.situation or ""
-        matched_subtypes = []
-        for subtype, subtype_sitrs in EVENT_SUBTYPE_GROUPS.items():
-            if event_sitr in subtype_sitrs:
-                matched_subtypes.append(subtype)
-                break
+    return "CLOSED" if is_closed else "ALL_LANES_OPEN"
 
-        # Append planned event subtype for all planned events
-        if target_event.event_type == "Planned event" and EventSubtype.PLANNED_EVENT not in matched_subtypes:
-            matched_subtypes.append(EventSubtype.PLANNED_EVENT)
 
-        # Default to HAZARD if nothing matched, must use .value for capitalized text
-        return [s.value for s in matched_subtypes] or [EventSubtype.HAZARD.value]
+def get_default_road_name(event):
+    road_name = "Other Roads"
 
-    def get_default_road_name():
-        road_name = "Other Roads"
+    # DBC22-6236: Use segment name for bulk road conditions
+    if event.event_type == EventType.ROAD_CONDITION and event.segment:
+        road_name = event.segment.route.name
 
-        # DBC22-6236: Use segment name for bulk road conditions
-        if target_event.event_type == EventType.ROAD_CONDITION and target_event.segment:
-            road_name = target_event.segment.route.name
+    return road_name
 
-        return road_name
 
+ROAD_NAME_KEYS = (
+    "name",
+    "ROAD_NAME_FULL",
+    "ROAD_NAME_ALIAS1",
+    "ROAD_NAME_ALIAS2",
+    "ROAD_NAME_ALIAS3",
+    "ROAD_NAME_ALIAS4",
+)
+
+
+def get_road_name(event):
+    for key in ROAD_NAME_KEYS:
+        name = (event.start or {}).get(key)
+        candidate = name.replace("Hwy", "Highway") if name else ""
+        if candidate in accepted_roads:
+            return candidate
+
+    return get_default_road_name(event)
+
+
+def get_road_from(event):
+    return (event.start or {}).get("ROAD_NAME_FULL") or get_default_road_name(event)
+
+
+def get_road_delay(event):
+    if event.delay_amount:
+        return f"{event.delay_amount} {event.delay_unit}"
+
+    return None
+
+
+def get_area_name(event):
+    if event.service_area:
+        sa = event.service_area
+        return (sa.parent.name if sa.parent else sa.name) + ' ' + 'District'
+
+    return None
+
+
+def build_event_payload(target_event):
     def build_road():
-        road_name_keys = (
-            "name",
-            "ROAD_NAME_FULL",
-            "ROAD_NAME_ALIAS1",
-            "ROAD_NAME_ALIAS2",
-            "ROAD_NAME_ALIAS3",
-            "ROAD_NAME_ALIAS4",
-        )
-        corrected_name = get_default_road_name()
-        for key in road_name_keys:
-            name = (target_event.start or {}).get(key)
-            candidate = name.replace("Hwy", "Highway") if name else ""
-            if candidate in accepted_roads:
-                corrected_name = candidate
-                break
-
         road = {
-            "name": corrected_name,
+            "name": get_road_name(target_event),
             "direction": normalize_direction(target_event.direction),
-            "state": get_state(),
+            "state": get_road_state(target_event),
+            "from": get_road_from(target_event),
         }
 
-        if (target_event.start or {}).get("ROAD_NAME_FULL"):
-            road["from"] = target_event.start.get("ROAD_NAME_FULL")
-
-        else:
-            road["from"] = get_default_road_name()
-
-        if target_event.delay_amount:
-            road["+delay"] = f"{target_event.delay_amount} {target_event.delay_unit}"
+        delay = get_road_delay(target_event)
+        if delay:
+            road["+delay"] = delay
 
         if target_event.additional:
             road["+detour"] = target_event.additional
@@ -537,18 +592,14 @@ def build_event_payload(target_event):
         return get_username(first_approved or target_event)
 
     def get_areas():
-        areas = []
-        if target_event.service_area:
-            sa = target_event.service_area
-            areas.append({"name": (sa.parent.name if sa.parent else sa.name) + ' ' + 'District'})
+        area_name = get_area_name(target_event)
+        return [{"name": area_name}] if area_name else []
 
-        return areas
-
-    geometry = get_primary_geometry()
+    geometry = get_primary_geometry(target_event)
     payload_event = {
         "jurisdiction": "drivebc.ca",
         "id": target_event.id,
-        "headline": get_headline(),
+        "headline": target_event.event_type,
         "status": normalize_status(target_event.status).value,
         "created": format_open511_datetime(target_event.created),
         "updated": format_open511_datetime(target_event.last_updated),
@@ -558,13 +609,13 @@ def build_event_payload(target_event):
         "+linear_reference_km": 0,
         "schedule": build_open511_schedule(target_event),
         "event_type": get_event_type(target_event.event_type),
-        "event_subtypes": get_event_subtypes(),
+        "event_subtypes": get_event_subtypes(target_event),
         "severity": get_severity(target_event.severity),
         "last_update_userid": get_username(target_event),
         "last_publish_userid": get_last_publish_userid(),
         "geography": {
             "type": geometry.geom_type if geometry else "Point",
-            "coordinates": get_coordinates(geometry),
+            "coordinates": get_coordinates(target_event, geometry),
         },
         "roads": [build_road()],
         "areas": get_areas(),

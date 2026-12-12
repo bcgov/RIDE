@@ -12,6 +12,7 @@ from django.db import models, transaction
 from django.db.models import ForeignKey, Q
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
+from django.utils import timezone as django_timezone
 
 import requests
 
@@ -183,6 +184,11 @@ def schedule_diff(a, b):
     return diff
 
 
+# The note on placeholder events the admin creates to advance the id sequence
+# (see admin.create_dummy_inactive_event). They were never published.
+ID_PLACEHOLDER_NOTE = 'Dummy placeholder for event ID sequence'
+
+
 class Event(VersionedModel):
     '''
     An event is an occurrence with 1) a time, and 2) a place.
@@ -249,6 +255,20 @@ class Event(VersionedModel):
 
     ignored_fields = ['meta', 'latest_approved', 'segment', 'description', 'ivr', 'polygon']
 
+    class Meta(VersionedModel.Meta):
+        indexes = [
+            # The latest approved version of each event (Event.current), in
+            # the order the Open511 API lists them, so its list doesn't scan
+            # every version of every event
+            models.Index(
+                fields=['status', 'created', 'id'],
+                condition=Q(latest_approved=True, deleted=False),
+                name='event_current_status_idx',
+            ),
+            # Looking up an event's versions by its id
+            models.Index(fields=['id', 'version'], name='event_id_version_idx'),
+        ]
+
     def save(self, *args, **kwargs):
         '''
         Overriding save for maintaining the `latest_approved` field.
@@ -309,12 +329,22 @@ class Event(VersionedModel):
             # Update route projection for sorting
             self.route_projection = get_route_projection(self)
 
-            # Precompute derived values
+            # Precompute derived values. The IVR text ends with this save's
+            # time, which auto_now only sets inside super().save(): without
+            # this, an edit's text showed the previous edit's time
+            self.last_updated = django_timezone.now()
             self.description = build_event_description(self)
             self.ivr = build_event_description(self, ivr=True)
             self.polygon = self._build_polygon()
 
             super().save(*args, **kwargs)
+
+            # auto_now set last_updated again, a moment later: rebuild in the
+            # rare case that moved the minute the text shows
+            ivr = build_event_description(self, ivr=True)
+            if ivr != self.ivr:
+                self.ivr = ivr
+                Event.objects.filter(pk=self.pk).update(ivr=ivr)
 
             # DBC22-7326: queue notification emails for each new version.  Same
             # transaction as the save, so a rolled back save never notifies.

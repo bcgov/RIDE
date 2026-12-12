@@ -6,7 +6,8 @@ Transportation and Transit staff and highway maintenance contractors use it to
 record incidents, construction, road conditions and chain-up requirements on
 BC highways. Once an event is approved it shows up on the public DriveBC map,
 which reads events straight from RIDE's API. RIDE also publishes approved
-events to the province's Open511 API.
+events to the province's Open511 API, and serves the same Open511 API itself
+under `/api/open511/` for when that one is decommissioned.
 
 RIDE replaces the old DIT application. Some management commands and the login
 adapter still say DIT when they mean data or user accounts imported from it.
@@ -40,6 +41,8 @@ adapter still say DIT when they mean data or user accounts imported from it.
 - Saving an approved event creates or updates it in the Open511 API in the
   same transaction. If the sync fails, the save is rolled back and the user
   sees the validation error.
+- RIDE serves a copy of the Open511 API, in JSON and XML (and KML for
+  events), with the same resources, fields and filters.
 - Users belong to organizations, and organizations cover maintenance service
   areas. A user can only create or edit events that start inside one of their
   service areas.
@@ -123,6 +126,7 @@ DriveBC goes the other way. Its backend fetches events from RIDE's
 │       │   ├── events/      Events, notes, traffic impacts, conditions,
 │       │   │                Open511 sync, background tasks
 │       │   ├── lki/         Landmark Kilometre Inventory and crossroads
+│       │   ├── open511/     The public Open511 API (events, areas, jurisdiction)
 │       │   ├── organizations/ Organizations, districts, service areas
 │       │   ├── segments/    Routes, road condition segments, chain-up segments
 │       │   ├── shared/      Versioned model base classes and custom fields
@@ -413,6 +417,7 @@ start script runs.
 | `EVENT_PREFIX` | no | Prefix for generated event IDs. Default `RIDE` |
 | `OPEN511_API_URL`, `OPEN511_API_KEY` | no | Open511 events endpoint that approved events are published to. The sync is skipped, with a warning, when they're unset |
 | `DISABLE_OPEN511_SYNC` | no | Skip publishing altogether. Default `False`, and always skipped under test |
+| `OPEN511_PUBLIC_URL` | no | Where consumers reach RIDE's own Open511 API: an http or https URL with a host, e.g. `https://gateway.example` for a gateway's root. Links in its responses are built from it. Unset, they use each request's host and `/api/open511`. RIDE won't start with a malformed value, such as one without a scheme, with a bad port, or with a query string. See [Behind a gateway](#behind-a-gateway) |
 | `ROUTE_PLANNER_API_URL`, `ROUTE_PLANNER_API_KEY` | no | BC Route Planner, for TLIDs and route geometries. The URL needs a trailing slash |
 | `ACCESS_REQUEST_RECEIVERS` | no | Semicolon-separated recipients for access requests. Default `ride.support@gov.bc.ca` |
 | `RIDE_NOTIFICATION_FROM_EMAIL_DEFAULT` | no | Sender address for event notification and access request emails, shown as `DriveBC RIDE`. Default `DoNotReply_RIDE@gov.bc.ca` |
@@ -498,6 +503,135 @@ DriveBC doesn't read Open511 anymore. Since DBC22-7577 it takes every event,
 chain-ups included, from `/api/events/relevant`. A failed Open511 sync still
 rolls the save back, though, so the sync has to keep working.
 
+### Open511 API
+
+RIDE also serves the Open511 API itself, under `/api/open511/`, so consumers of
+the provincial Open511 API (`api.open511.gov.bc.ca`) can switch to RIDE before
+Open511 is decommissioned. It's in `apps/open511/`, and it mirrors what the
+original API served:
+
+- the same resources: the discovery document, `events`, single events at
+  `events/drivebc.ca/<id>`, `areas`, `jurisdiction` and
+  `jurisdictiongeography`.
+- the same fields, ids (`drivebc.ca/RIDE-100481`), timestamps and value
+  mappings. Events are built by `Open511EventSerializer`, which reuses the
+  mapping helpers in `apps/events/open511.py`, so they match what the sync
+  publishes.
+- JSON by default, and XML with `?format=xml` or an `Accept` header that
+  prefers `application/xml` or `text/xml`. `format` wins over `Accept`.
+- KML with `?format=kml` on `events` and single events, laid out byte for
+  byte as the original wrote it (`apps/open511/kml.py`). `format=csv` fails as
+  it always did on the original (error 1008), and the other resources offer
+  only JSON and XML.
+- every documented `/events` filter, with the same defaults: `limit` (50, up
+  to 500), `offset`, `status` (`ACTIVE` by default; `ARCHIVED` or `ALL`),
+  `severity`, `jurisdiction`, `event_type`, `event_subtype`, `created` and
+  `updated` (with a `>`, `>=`, `<` or `<=` prefix; without one the time must
+  match exactly), `road_name`, `area_id`, `bbox`, `geography` with
+  `tolerance`, and `in_effect_on`.
+- comma separated lists for `severity`, `event_type`, `event_subtype`,
+  `area_id` and `road_name`, matching any of the values
+  (`area_id=drivebc.ca/10,drivebc.ca/11`).
+- the original's leniencies: a `bbox` with its corners in either order,
+  `tolerance` without `geography` (ignored), and unknown parameters such as
+  `cb` or `roads` (ignored).
+- errors as `{"error": "...", "error_code": 1005}`, with the original's codes
+  and messages for the cases checked against it.
+- the original's order: active events before archived ones, then in the
+  order they were recorded. Sort parameters (`sort`, `order`, `order_by`)
+  are ignored, as they were.
+- `created` and `updated` compared to the second, the precision they're
+  served with.
+- the original's JSON and XML details: non-ASCII text escaped, errors indented
+  by four spaces, `rel="prev"` page links in XML, and road delays in the
+  `http://drivebc.ca/api/open511-extensions` namespace.
+- CORS for any origin, preflight requests included. `CORS_URLS_REGEX` leaves
+  these paths to the view.
+
+It serves the latest approved version of each event, so the same events the
+sync publishes: not chain-ups, nor the placeholders the admin's "Create dummy
+inactive event" action makes to advance the id sequence. It differs from the original in a few ways:
+
+- Bad parameters get HTTP 400 and unknown events 404 with error 1008. The
+  original returned 500 for both, except that an unknown event in XML was an
+  empty `<events/>` document with status 200.
+- Pages link to the next page (`next_url`) as well as the previous one.
+- Links include the `/api/open511` prefix, unless `OPEN511_PUBLIC_URL` says
+  the API is published elsewhere (see below).
+- A filter that matches nothing returns an empty list. The original returned
+  error 1008, "Error processing OP5 event data".
+- `road_name` ignores case, and empty filter parameters (`status=`, `bbox=`) are
+  treated as absent. The original rejected both.
+- KML is served as `application/vnd.google-earth.kml+xml`. The original sent
+  it as `text/html`, which would let a browser render event text as a page on
+  RIDE's origin. KML descriptions also escape `<`, `>` and `&` in event text,
+  which the original inserted as markup.
+- `bbox` and `geography` match an event's stored shape. An event without one
+  (no geometry, or an empty collection) is served at its start point but isn't
+  matched by them.
+- Unknown paths under `/api/open511/` get an Open511 404 error with CORS
+  headers. The original returned an HTML page. The discovery document is also
+  served at `/api/open511` without the trailing slash.
+- The discovery document links to `jurisdiction`; the original's JSON linked
+  to `/help`, which RIDE doesn't serve.
+- Only v1 is mirrored. `/v2/events`, a separate and differently shaped API on
+  the original host, isn't needed by consumers moving to RIDE.
+- The order is the same on every page. The original listed events in storage
+  order when there was no `offset` parameter, and with one (even `offset=0`)
+  listed `status=ALL` results by age, archived and active mixed; a `created`
+  or `updated` filter also sorted by that field. Mixing those made its pages
+  repeat and skip events.
+- `event_subtypes` holds the first subtype RIDE's push sends. For most planned
+  events the push sends the situation's subtype followed by `PLANNED_EVENT`,
+  and the original served either one: in a capture of 158 such events it
+  served the first for 107, `PLANNED_EVENT` for 48 and something else for 3,
+  with the same situation going both ways. So `event_subtypes` and the
+  `event_subtype` filter differ from the original for some planned events.
+- Archived events from before RIDE aren't available.
+- There's no `/help` page yet, and no rate limit.
+- Responses say how long caches may keep them (`Cache-Control`): 30 seconds
+  for events, an hour for the other resources, 30 seconds for errors, and
+  never for preflight requests. The values are in `apps/open511/constants.py`.
+
+The 11 areas and the jurisdiction details are constants in
+`apps/open511/constants.py`, and the province boundary is
+`apps/open511/data/jurisdiction_geography.json`, copied from the original API.
+
+#### Behind a gateway
+
+The API is meant to be published through an API gateway, with nginx caching
+in front of it. For that:
+
+- Set `OPEN511_PUBLIC_URL` to the address consumers use, e.g.
+  `https://gateway.example` when the gateway serves `/events` at its root as
+  the original did, or `https://gateway.example/open511` for a path. Every
+  link (`url`, `jurisdiction_url`, `next_url`, `meta`, the XML base) is then
+  built from it, so they point at the gateway and are the same however a
+  request reached RIDE. Without it, links use the host and scheme of each
+  request (`X-Forwarded-Proto` must be a lowercase `https`), and a cache must
+  key on the host too.
+- The host the gateway forwards must be in `DJANGO_ALLOWED_HOSTS`, or every
+  request is an HTML 400.
+- Caches must keep JSON and XML apart: the same URL returns either, chosen by
+  the `Accept` header (`Vary: Accept`). nginx honours `Vary`; Kong's
+  proxy-cache doesn't, so give it `vary_headers: ["Accept"]`. Kong also
+  ignores `Cache-Control` unless `cache_control: true` (its default keeps
+  responses for 5 minutes), and caches only `application/json` and
+  `text/plain` unless `content_type` lists the XML and KML types too.
+- Key on the full query string as sent (`$request_uri`): page links repeat a
+  request's parameters, unknown ones included.
+- Responses carry `Cache-Control`, which nginx follows. Don't cache preflight
+  (`OPTIONS`) requests or 5xx responses.
+- The API answers CORS itself; a second `Access-Control-Allow-Origin` from the
+  gateway would make browsers reject responses.
+- If the gateway takes API keys in the query string, it should remove them
+  before forwarding, or they appear in `next_url`.
+- Responses don't vary on cookies, so a cache needn't keep a copy per
+  cookie. `apps/open511/middleware.py` drops the request's cookies, and
+  `apps/shared/middleware.py` checks a view's login exemption before loading
+  the session. A response that sets a cookie anyway is marked
+  `Cache-Control: private, no-store`.
+
 ### Background tasks
 
 There's one periodic Huey task, in `apps/events/tasks.py`:
@@ -556,6 +690,7 @@ approver or an admin.
 | `/api/events` | Events CRUD, plus `GET /api/events/relevant`, `GET /api/events/<id>/history`, `GET /api/events/<id>/diffs` and `POST /api/events/description` (previews the generated description). `relevant` leaves out cleared bulk road conditions and chain-ups, and it's what DriveBC reads. Creating or editing needs a signed-in user whose service areas include the start point |
 | `/api/events/pending` | Pending versions awaiting approval. Needs a signed-in user |
 | `GET /api/events/closures` | Closed network segments in On Route API format, for incidents and for planned events that have started. Public |
+| `GET /api/open511/` | The Open511 API: `events`, `events/drivebc.ca/<id>`, `areas`, `jurisdiction` and `jurisdictiongeography`, in JSON or XML, and KML for events. See [Open511 API](#open511-api). Public |
 | `/api/rcs` | Road conditions, plus `POST /api/rcs/clear`, `/api/rcs/confirm` and `/api/rcs/bulk_update` |
 | `/api/chainup-events` | Chain-up events, plus `POST /api/chainup-events/toggle` and `/api/chainup-events/reconfirm` |
 | `/api/notes` | Notes on events |
