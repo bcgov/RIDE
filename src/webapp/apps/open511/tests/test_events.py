@@ -496,7 +496,7 @@ class TestStoredIvr(TestCase):
         self.assertEqual(served['description'], build_event_description(saved, ivr=True))
 
     def test_stale_text_rebuilt(self):
-        ''' Migration 0026 rebuilds the text of the versions that are read, and no others '''
+        ''' Migration 0026_rebuild_ivr rebuilds the text of the versions that are read, and no others '''
         from importlib import import_module
 
         from django.apps import apps
