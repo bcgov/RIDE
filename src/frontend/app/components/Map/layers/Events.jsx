@@ -22,12 +22,19 @@ import { getInitialEvent } from '../../../events/forms/index.jsx';
 
 import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
 import { getIconAndStroke } from '../../../events/icons/index.js';
-import { getPendingNextUpdate } from '../../../shared/helpers.js';
+import { get, getPendingNextUpdate, patch } from '../../../shared/helpers.js';
 import { applyPinLocationUpdate } from './Pins';
-import { patch } from '../../../shared/helpers.js';
 
 import { refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
+
+
+// Road lines near a map coordinate. GBA is called through the webapp, which
+// holds the API key server-side and searches a radius around the point.
+async function getITN(coordinate) {
+  const [lon, lat] = g2ll(coordinate);
+  return get(`${API_HOST}/api/itn`, { lon, lat, count: 100 });
+}
 
 
 export function addEvent(event, map, dispatch, visibleLayers) {
@@ -284,6 +291,15 @@ export default function EventsLayer({ event, dispatch }) {
               map.pins.getSource().addFeature(map.start);
               map.getView().animate({ center: coordinate, duration: 250, easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
+            }
+          }, {
+            label: 'Get ITN data',
+            debugging: true,
+            action: () => {
+              setContextMenu([]);
+              getITN(coordinate)
+                .then((data) => console.log('ITN data', data))
+                .catch((error) => setAlertContext?.({ message: error.message || 'ITN lookup failed' }));
             }
           });
         }
