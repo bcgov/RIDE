@@ -132,7 +132,7 @@ export default function Layout() {
   const has_organization = authContext.loginStateKnown && !authContext.request_organization;
   const showUsersLink = has_organization && authContext.is_superuser && has_organization;
   const showRoadConditionsLink = has_organization;
-  const showChainUpsLink = has_organization && authContext.is_approver;
+  const showChainUpsLink = has_organization && authContext.is_superuser;
 
   /* Rendering */
   // Main component
