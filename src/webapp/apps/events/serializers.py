@@ -9,6 +9,7 @@ from rest_framework import fields, serializers
 from rest_framework.serializers import ModelSerializer
 
 from config.settings import EVENT_PREFIX
+from .enums import Situation
 from .models import Event, Note, TrafficImpact, Condition
 from .permissions import get_user_service_areas
 from apps.organizations.models import ServiceArea
@@ -208,6 +209,11 @@ class EventSerializer(KeyMoveSerializer):
         # way in through key movement and to_internal_value()
         if 'meta' in obj:
             del obj['meta']
+
+        # Consumers like DriveBC show the situation as worded in RIDE's preview
+        if 'details' in obj:
+            situation = obj['details'].get('situation')
+            obj['details']['situation_name'] = Situation(situation).label if situation in Situation.values else ''
 
         if obj.get('type') == 'ROAD_CONDITION':
             if instance.segment:
