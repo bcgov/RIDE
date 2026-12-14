@@ -11,7 +11,7 @@ from rest_framework.serializers import ModelSerializer
 from rest_framework_gis.fields import GeometryField
 
 from config.settings import EVENT_PREFIX
-from .enums import EventSeverity, EventType
+from .enums import EventSeverity, EventType, Situation
 from .helpers import get_linestring_from_collection, parse_direction_from_text, parse_ride_iso_datetime
 from .models import Event, Note, TrafficImpact, Condition
 from .permissions import get_user_service_areas
@@ -214,6 +214,11 @@ class EventSerializer(KeyMoveSerializer):
         # way in through key movement and to_internal_value()
         if 'meta' in obj:
             del obj['meta']
+
+        # Consumers like DriveBC show the situation as worded in RIDE's preview
+        if 'details' in obj:
+            situation = obj['details'].get('situation')
+            obj['details']['situation_name'] = Situation(situation).label if situation in Situation.values else ''
 
         if obj.get('type') == 'ROAD_CONDITION':
             if instance.segment:
