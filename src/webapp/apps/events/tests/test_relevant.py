@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import GeometryCollection, LineString, Point
 from django.test import TestCase
 
-from apps.events.enums import EventType
+from apps.events.enums import EventType, Situation
 from apps.events.models import Event
 
 
@@ -32,6 +32,12 @@ class TestRelevantExcludesClearedBulkEvents(TestCase):
         assert response.status_code == 200
         ids = {event['id'] for event in response.json()}
         assert ids == {'RIDE-2', 'RIDE-3', 'RIDE-4', 'RIDE-6'}
+
+    def test_situation_name(self):
+        Event.objects.filter(id='RIDE-4').update(situation=Situation.MUDSLIDE)
+        events = {event['id']: event for event in self.client.get('/api/events/relevant').json()}
+        assert events['RIDE-4']['details']['situation_name'] == 'Mudslide'
+        assert events['RIDE-2']['details']['situation_name'] == ''  # 0, no situation
 
 
 class TestSimplifyCoords(TestCase):
