@@ -22,7 +22,7 @@ from apps.events.serializers import EventSerializer, EventHistorySerializer, Eve
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
 from apps.shared import tz_finder
-from apps.users.permissions import IsApprover
+from apps.users.permissions import IsSuperuser
 from .enums import EventType
 from .helpers import get_default_next_update, get_chainup_next_update
 from .models import Note, TrafficImpact
@@ -65,12 +65,13 @@ class Events(viewsets.ModelViewSet):
     serializer_class = EventSerializer
     lookup_field = 'id'
     http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+    permission_classes = [AllowAny]
 
     def get_permissions(self):
         if self.action in ('create', 'update', 'partial_update'):
-            return [EventServiceAreaPermission()]
+            return [EventServiceAreaPermission(), *super().get_permissions()]
 
-        return [AllowAny()]
+        return super().get_permissions()
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -329,7 +330,7 @@ class ChainUps(Events):
         'chainup__geometry',
     )
     serializer_class = ChainUpEventSerializer
-    permission_classes = [IsApprover]
+    permission_classes = [IsSuperuser]
 
     @action(detail=False, methods=['post'], url_path='toggle')
     def toggle_chainups(self, request):

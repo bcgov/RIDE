@@ -16,7 +16,7 @@ from apps.events.models import Event
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, Route, ChainUp
 from apps.segments.serializers import SegmentSerializer, RouteSerializer, ChainUpSerializer
-from apps.users.permissions import IsApprover
+from apps.users.permissions import IsSuperuser
 
 
 def get_user_segments(user):
@@ -46,17 +46,10 @@ class SegmentAPIView(ModelViewSet):
 class ChainUpAPIView(ModelViewSet):
     queryset = ChainUp.current.all()
     serializer_class = ChainUpSerializer
-    permission_classes = [IsApprover]
+    permission_classes = [IsSuperuser]
 
     def get_queryset(self):
-        if self.request.user.is_approver:
-            qs = ChainUp.current.all()
-        else:
-            user_orgs = self.request.user.organizations.all()
-            user_areas = ServiceArea.objects.filter(organizations__in=user_orgs)
-            qs = ChainUp.current.filter(area__in=user_areas)
-
-        return qs.extra(select={'id_int': 'CAST(id AS INTEGER)'}).order_by('id_int')
+        return ChainUp.current.extra(select={'id_int': 'CAST(id AS INTEGER)'}).order_by('id_int')
 
     def editable_events(self, chainup):
         events = Event.objects.filter(chainup__id=chainup.id, event_type=EventType.CHAIN_UP)
