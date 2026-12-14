@@ -213,22 +213,6 @@ EVENT_SUBTYPE_GROUPS = {
         Situation.UNPLANNED_PROTEST_OR_SPECIAL_EVENT,
         Situation.ADDITIONAL_SERVICE,
         Situation.REST_AREA_CLOSED,
-
-        # Ferry situations set to 'NULL' in references.js
-        Situation.DEBRIS_IN_WATER,
-        Situation.EXPECT_DELAY_OF_20_MINUTES,
-        Situation.EXPECT_DELAY_OF_30_MINUTES,
-        Situation.EXPECT_DELAY_OF_40_MINUTES,
-        Situation.EXPECT_DELAY_OF_50_MINUTES,
-        Situation.EXPECT_DELAY_OF_60_90_MINUTES,
-        Situation.FERRY_OPERATING_24_HOURS_A_DAY,
-        Situation.HIGH_RIVER_CURRENT,
-        Situation.HIGH_TRAFFIC_VOLUME,
-        Situation.MARINE_TRAFFIC,
-        Situation.REPLACEMENT_VESSEL,
-        Situation.REQUIRED_MAINTENANCE_156,
-        Situation.SAFETY_DRILLS_161,
-        Situation.SAFETY_INSPECTION_160,
     ],
     EventSubtype.FIRE: [
         Situation.FOREST_FIRE,
@@ -333,6 +317,24 @@ EVENT_SUBTYPE_GROUPS = {
         Situation.SPECIAL_EVENT,
     ],
 }
+
+# Ferry situations with subtype 'NULL' in references.js; Open511 rejects 'NULL', sent as no subtypes
+NULL_SUBTYPE_SITUATIONS = [
+    Situation.DEBRIS_IN_WATER,
+    Situation.EXPECT_DELAY_OF_20_MINUTES,
+    Situation.EXPECT_DELAY_OF_30_MINUTES,
+    Situation.EXPECT_DELAY_OF_40_MINUTES,
+    Situation.EXPECT_DELAY_OF_50_MINUTES,
+    Situation.EXPECT_DELAY_OF_60_90_MINUTES,
+    Situation.FERRY_OPERATING_24_HOURS_A_DAY,
+    Situation.HIGH_RIVER_CURRENT,
+    Situation.HIGH_TRAFFIC_VOLUME,
+    Situation.MARINE_TRAFFIC,
+    Situation.REPLACEMENT_VESSEL,
+    Situation.REQUIRED_MAINTENANCE_156,
+    Situation.SAFETY_DRILLS_161,
+    Situation.SAFETY_INSPECTION_160,
+]
 
 
 # DBC22-7326: email notifications.  Ported from DBC apps/event/enums.py

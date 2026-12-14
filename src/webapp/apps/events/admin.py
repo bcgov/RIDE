@@ -314,9 +314,30 @@ def purge_open511_queue(modeladmin, request, queryset):
     )
 
 
+@admin.action(description='Sync all queued Open511 rows')
+def sync_open511_queue_now(modeladmin, request, queryset):
+    from huey.exceptions import TaskLockedException
+    from .tasks import sync_open511_queue
+
+    # Ignore selection; same lock as the periodic task so rows aren't sent twice
+    try:
+        sync_open511_queue.call_local()
+
+    except TaskLockedException:
+        modeladmin.message_user(request, 'Open511 sync already running, try again shortly.', level=messages.WARNING)
+        return
+
+    remaining = Open511SyncQueue.objects.count()
+    modeladmin.message_user(
+        request,
+        f'Synced queued Open511 rows; {remaining} left in queue.',
+        level=messages.SUCCESS if not remaining else messages.WARNING,
+    )
+
+
 @admin.register(Open511SyncQueue)
 class Open511SyncQueueAdmin(admin.ModelAdmin):
-    actions = [purge_open511_queue]
+    actions = [sync_open511_queue_now, purge_open511_queue]
     list_filter = (FailedAttemptsFilter, 'event__event_type', 'created')
     list_display = ('event_key', 'event', 'previous', 'attempts', 'created')
     list_select_related = ('event', 'previous')
