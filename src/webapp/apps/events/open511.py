@@ -10,7 +10,7 @@ from config.adapter import get_oidc_claims
 from prometheus_client import Counter
 from rest_framework.exceptions import ValidationError
 
-from apps.events.enums import EVENT_SUBTYPE_GROUPS, Severity, Status, EventType, SITUATION_LOOKUP, EventSubtype
+from apps.events.enums import EVENT_SUBTYPE_GROUPS, NULL_SUBTYPE_SITUATIONS, Severity, Status, EventType, SITUATION_LOOKUP, EventSubtype
 from apps.events.roads import roads
 from apps.shared import tz_finder
 
@@ -467,6 +467,9 @@ def build_event_payload(target_event):
 
     def get_event_subtypes():
         event_sitr = target_event.situation or ""
+        if event_sitr in NULL_SUBTYPE_SITUATIONS:
+            return []
+
         matched_subtypes = []
         for subtype, subtype_sitrs in EVENT_SUBTYPE_GROUPS.items():
             if event_sitr in subtype_sitrs:

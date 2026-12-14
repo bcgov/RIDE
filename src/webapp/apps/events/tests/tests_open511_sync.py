@@ -171,6 +171,9 @@ class TestOpen511Sync(TestCase):
         assert payload["events"][0]["event_subtypes"] == ["HAZARD"]
         assert payload["events"][1]["event_subtypes"] == ["ROAD_MAINTENANCE", "PLANNED_EVENT"]
         assert payload["events"][0]["headline"] == "Incident"
+
+        e1.situation = Situation.DEBRIS_IN_WATER
+        assert build_event_payload(e1)["event_subtypes"] == []
         assert payload["events"][1]["headline"] == "Planned event"
 
         # DBC22-7081: Open511 description must use the IVR message (includes locations)
