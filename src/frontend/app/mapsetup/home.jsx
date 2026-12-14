@@ -67,7 +67,7 @@ export default function Home() {
     if (!authContext.username) {
       navigate('/');
 
-    } else if (!authContext.is_approver || !authContext.enable_map_setup) {
+    } else if (!authContext.is_superuser || !authContext.enable_map_setup) {
       navigate('/events/');
     }
   }, [authContext]);
