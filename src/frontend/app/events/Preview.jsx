@@ -258,36 +258,8 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
           </div>
         }
 
-        {!isChainup &&
-          <div className="preview__group">
-            <p className="preview__group__title">Description</p>
-            <ul className="preview__group__shadow-box">
-              <li>
-                {description == null ?
-                  <Skeleton width="100%" height={16} count={2} /> :
-                  description
-                }
-              </li>
-            </ul>
-          </div>
-        }
-
-        {!isChainup &&
-          <div className="preview__group">
-            <p className="preview__group__title">IVR</p>
-            <ul className="preview__group__shadow-box">
-              <li>
-                {ivr == null ?
-                  <Skeleton width="100%" height={16} count={4} /> :
-                  ivr
-                }
-              </li>
-            </ul>
-          </div>
-        }
-
         { displayed.impacts.length > 0 &&
-          <>
+          <div className="preview__group">
             <p className="preview__group__title">Traffic Impacts</p>
             <ul className="preview__group__shadow-box">
               { displayed.impacts.map((impact, ii) => {
@@ -300,11 +272,11 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
                 })
               }
             </ul>
-          </>
+          </div>
         }
 
         { displayed.type === 'Planned event' &&
-          <>
+          <div className="preview__group">
             <p className="preview__group__title">In effect</p>
             <div className="preview__group__shadow-box">
               { displayed.timing.startTime && <p>From {inEffectUntilFormat(displayed.timing.startTime)}</p>}
@@ -322,11 +294,11 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
               }
             </div>
 
-          </>
+          </div>
         }
 
         { displayed.restrictions.length > 0 &&
-          <>
+          <div className="preview__group">
             <p className="preview__group__title">Restrictions</p>
             <ul className="preview__group__shadow-box">
               { displayed.restrictions.map((restriction, ii) => {
@@ -339,11 +311,11 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
                 })
               }
             </ul>
-          </>
+          </div>
         }
 
         { displayed.delays.amount > 0 &&
-          <>
+          <div className="preview__group">
             <p className="preview__group__title">Estimated Delay</p>
             <ul className="preview__group__shadow-box">
               <li>
@@ -351,11 +323,11 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
                 Estimated {displayed.delays.amount} {displayed.delays.unit} delay
               </li>
             </ul>
-          </>
+          </div>
         }
 
         {conditions.length > 0 &&
-          <div className={'conditions'}>
+          <div className={'preview__group conditions'}>
             <p className='preview__group__title'>Conditions</p>
             <ul className="preview__group__shadow-box">
               {conditions.map((condition, ii) => {
@@ -371,7 +343,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
         }
 
         { (displayed.additional || displayed?.external?.url) &&
-          <>
+          <div className="preview__group">
             <p className='preview__group__title'>{displayed.type === 'ROAD_CONDITION' ? 'Notes' : 'Additional Information'}</p>
             { displayed.additional &&
               <div className="additional preview__group__shadow-box">{displayed.additional}</div>
@@ -384,34 +356,54 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
                 </a>
               </div>
             }
-          </>
+          </div>
         }
 
         { displayed.type === 'Incident' && displayed.timing.endTime &&
-          <>
+          <div className="preview__group">
             <p className='preview__group__title'>In effect until</p>
             <ul className="preview__group__shadow-box">
               <li>{inEffectUntilFormat(displayed.timing.endTime)}</li>
             </ul>
-          </>
+          </div>
+        }
+
+        { !isChainup && ivr &&
+          <div className="preview__group">
+            <p className="preview__group__title">IVR</p>
+            <ul className="preview__group__shadow-box">
+              <li>
+                {ivr == null ?
+                  <Skeleton width="100%" height={16} count={4} /> :
+                  ivr
+                }
+              </li>
+            </ul>
+
+            {ivr?.length > 480 &&
+              <div className="word-count error word-count-error--ivr">
+                IVR message exceeds 480 characters (currently {ivr.length}).
+              </div>
+            }
+          </div>
         }
 
         { !Number.isNaN(lastUpdated.getTime()) && displayed?.status !== 'Inactive' &&
-          <>
+          <div className="preview__group">
             <p className="preview__group__title">Last update</p>
             <div className="preview__group__shadow-box">
               {formatTimestamp(lastUpdated)}
             </div>
-          </>
+          </div>
         }
 
         { ['Incident', 'ROAD_CONDITION', 'CHAIN_UP'].includes(event.type) && displayed?.status !== 'Inactive' &&
-          <>
+          <div className="preview__group">
             <p className="preview__group__title">Next update</p>
             <div className="preview__group__shadow-box">
               {nextUpdate && !Number.isNaN(nextUpdate.getTime()) && formatTimestamp(nextUpdate)}
             </div>
-          </>
+          </div>
         }
       </div>
 
