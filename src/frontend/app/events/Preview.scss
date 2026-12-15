@@ -9,6 +9,22 @@
   border-top-left-radius: 8px;
   box-shadow: 0 3.2px 7.2px 0 #00000021;
 
+  .word-count {
+    &.word-count-error--ivr {
+      margin-top: -10px;
+    }
+
+    font-size: 0.75rem;
+    color: $Type-Secondary;
+    display: flex;
+    justify-content: flex-end;
+
+    &.error {
+      color: $Error;
+      font-weight: bolder;
+    }
+  }
+
   &__header {
     .banner {
       color: $Grey10;
