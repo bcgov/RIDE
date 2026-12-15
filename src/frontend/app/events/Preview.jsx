@@ -368,7 +368,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
           </div>
         }
 
-        { !isChainup && ivr &&
+        { !isChainup && ivr !== '' &&
           <div className="preview__group">
             <p className="preview__group__title">IVR</p>
             <ul className="preview__group__shadow-box">
