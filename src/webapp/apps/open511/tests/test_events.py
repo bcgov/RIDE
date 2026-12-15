@@ -118,6 +118,17 @@ class TestEventShape(TestCase):
         served = self.client.get(EVENTS_URL).json()['events'][0]
         self.assertEqual(served['event_subtypes'], ['ROAD_MAINTENANCE'])
 
+    def test_ferry_situations_sent_without_a_subtype_are_served_without_one(self):
+        from apps.open511.filters import NO_SUBTYPE_SITUATIONS
+        for event_type in (INCIDENT, PLANNED_EVENT):
+            make_event(event_type=event_type, situation=NO_SUBTYPE_SITUATIONS[0])
+
+        for served in self.client.get(EVENTS_URL).json()['events']:
+            self.assertEqual(served['event_subtypes'], [])
+
+        xml = self.client.get(EVENTS_URL, {'format': 'xml'}).content.decode()
+        self.assertEqual(xml.count('<event_subtypes></event_subtypes>'), 2)
+
     def maintenance_situation(self):
         from apps.open511.filters import SITUATION_SUBTYPES
         return next(s for s, subtype in SITUATION_SUBTYPES.items() if subtype == 'ROAD_MAINTENANCE')
