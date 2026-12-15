@@ -136,7 +136,7 @@ export default function Home() {
     }
 
     const canReview = authContext.is_approver || authContext.is_superuser;
-    if (linked.type === 'CHAIN_UP' && canReview) {
+    if (linked.type === 'CHAIN_UP' && authContext.is_superuser) {
       navigate('/chainups/');
       return;
     }
