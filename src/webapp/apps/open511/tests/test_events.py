@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from django.db import connection
@@ -505,6 +505,49 @@ class TestStoredIvr(TestCase):
 
         served = self.client.get(f'{EVENTS_URL}/drivebc.ca/{event.id}').json()['events'][0]
         self.assertEqual(served['description'], build_event_description(saved, ivr=True))
+
+    def test_unchanged_save_adds_no_version(self):
+        ''' The time in the text is not a change: saving again later, with nothing changed, adds no version '''
+        from apps.events.open511 import build_event_description
+
+        first_save = datetime(2026, 7, 14, 21, 44, 12, tzinfo=timezone.utc)
+        with patch('django.utils.timezone.now', return_value=first_save):
+            event = make_event(approved=False)
+
+        self.assertIn('Last update: July 14th, 2026 at 2:44pm', event.ivr)
+
+        later = first_save + timedelta(minutes=5)
+        with patch('django.utils.timezone.now', return_value=later):
+            again = Event.objects.get(pk=event.pk)
+            again.save()
+
+            # nothing saved, and the instance is as it was loaded
+            stored = Event.objects.get(id=event.id)
+            self.assertEqual((stored.pk, stored.version, stored.last_updated, stored.ivr),
+                             (event.pk, 0, first_save, event.ivr))
+            self.assertEqual((again.pk, again.last_updated, again.ivr), (event.pk, first_save, event.ivr))
+
+            # a change is still a new version, with its own time in the text
+            again.severity = 'Major'
+            again.save()
+
+        self.assertEqual(Event.objects.filter(id=event.id).count(), 2)
+        changed = Event.objects.get(id=event.id, latest=True)
+        self.assertEqual((changed.version, changed.last_updated), (1, later))
+        self.assertIn('Last update: July 14th, 2026 at 2:49pm', changed.ivr)
+        self.assertEqual(changed.ivr, build_event_description(changed, ivr=True))
+        self.assertEqual(Event.objects.get(pk=event.pk).ivr, event.ivr)
+
+    def test_unchanged_save_with_stale_text_is_a_new_version(self):
+        ''' Text that no longer matches the event is rebuilt by the next save, as before '''
+        event = make_event(approved=False)
+        Event.objects.filter(pk=event.pk).update(ivr='Stale.')
+
+        Event.objects.get(pk=event.pk).save()
+
+        latest = Event.objects.get(id=event.id, latest=True)
+        self.assertEqual(latest.version, 1)
+        self.assertNotEqual(latest.ivr, 'Stale.')
 
     def test_stale_text_rebuilt(self):
         ''' Migration 0026_rebuild_ivr rebuilds the text of the versions that are read, and no others '''
