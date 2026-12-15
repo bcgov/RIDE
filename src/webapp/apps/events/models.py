@@ -283,6 +283,7 @@ class Event(VersionedModel):
         # VersionedModel.save() inserts a new row (new uuid) for each version,
         # and returns early without saving when nothing changed
         previous_uuid = self.uuid
+        previous_last_updated = self.last_updated
 
         with transaction.atomic():
             self.latest_approved = self.approved
@@ -340,16 +341,23 @@ class Event(VersionedModel):
 
             super().save(*args, **kwargs)
 
-            # auto_now set last_updated again, a moment later: rebuild in the
-            # rare case that moved the minute the text shows
-            ivr = build_event_description(self, ivr=True)
-            if ivr != self.ivr:
-                self.ivr = ivr
-                Event.objects.filter(pk=self.pk).update(ivr=ivr)
+            inserted = self.uuid != previous_uuid  # force_update keeps the uuid
+            if inserted or kwargs.get('force_update'):
+                # auto_now set last_updated again, a moment later: rebuild in
+                # the rare case that moved the minute the text shows
+                ivr = build_event_description(self, ivr=True)
+                if ivr != self.ivr:
+                    self.ivr = ivr
+                    Event.objects.filter(pk=self.pk).update(ivr=ivr)
+
+            else:
+                # Nothing changed, so nothing was saved: the instance keeps
+                # the time it had, and the text that goes with it
+                self.last_updated = previous_last_updated
+                self.ivr = build_event_description(self, ivr=True)
 
             # DBC22-7326: queue notification emails for each new version.  Same
             # transaction as the save, so a rolled back save never notifies.
-            inserted = self.uuid != previous_uuid  # force_update keeps the uuid
             if inserted and not self.deleted and not _is_notification_disabled():
                 QueuedEventNotification.objects.create(event_uuid=self.uuid)
 
@@ -397,6 +405,33 @@ class Event(VersionedModel):
         ignored = super().get_ignored_fields().copy()
         ignored.extend(self.ignored_fields)
         return ignored
+
+    def unchanged_since(self, instance):
+        '''
+        The IVR text ends with the time of the save, so the text alone differs
+        from the last version's once the minute has moved on.  That is not a
+        change: the text is compared as it reads at the last version's time,
+        so saving an event with nothing changed adds no version.
+        '''
+
+        if instance is None:
+            return False
+
+        # Everything but the IVR text first, so an edit needs no rebuild
+        ivr = self.ivr
+        self.ivr = instance.ivr
+        try:
+            if not super().unchanged_since(instance):
+                return False
+        finally:
+            self.ivr = ivr
+
+        last_updated = self.last_updated
+        self.last_updated = instance.last_updated
+        try:
+            return build_event_description(self, ivr=True) == instance.ivr
+        finally:
+            self.last_updated = last_updated
 
     def __str__(self):
         return f'{self.id} v{self.version}'
