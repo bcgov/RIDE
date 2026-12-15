@@ -105,6 +105,7 @@ function matchRoad(event, road) {
 function Event({ event, goToFunc, dispatch, map, selected }) {
 
   const navigate = useNavigate();
+  const { authContext } = useContext(AuthContext);
 
   const isOverdue = event.delta < 0;
   const isClose = event.delta > 0 && event.delta < (ONE_MINUTE_MS * 10);
@@ -169,22 +170,24 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
             </div>
           </div>
 
-          <div className='edit'>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isChainUp) {
-                  navigate('/chainups/');
-                } else {
-                  dispatch({ type: 'reset form', value: event, showPreview: true, showForm: true });
-                  goToFunc(event.location.start.coords)
-                }
-              }}
-            >
-              <FontAwesomeIcon icon={faPencil} />edit
-            </button>
-          </div>
+          { (!isChainUp || authContext.is_superuser) &&
+            <div className='edit'>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isChainUp) {
+                    navigate('/chainups/');
+                  } else {
+                    dispatch({ type: 'reset form', value: event, showPreview: true, showForm: true });
+                    goToFunc(event.location.start.coords)
+                  }
+                }}
+              >
+                <FontAwesomeIcon icon={faPencil} />edit
+              </button>
+            </div>
+          }
         </div>
 
         <EventCardLocation event={event} />
