@@ -11,7 +11,7 @@ from apps.events.models import Event
 from apps.events.open511 import get_road_name
 from apps.segments.models import Route, Segment
 from apps.open511.constants import AREAS, EVENT_SUBTYPES, EVENT_TYPES, SEVERITIES
-from apps.open511.filters import SITUATION_SUBTYPES, served_road_name
+from apps.open511.filters import NO_SUBTYPE_SITUATIONS, SITUATION_SUBTYPES, served_road_name
 from apps.open511.views import published_events
 
 from .helpers import (
@@ -35,6 +35,11 @@ def utc(*args):
     return datetime(*args, tzinfo=timezone.utc)
 
 
+def first_subtype(event):
+    ''' The one subtype an event is served with, or None for the ferry situations served with none '''
+    return event['event_subtypes'][0] if event['event_subtypes'] else None
+
+
 @patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
 class TestFiltersMatchServedValues(TestCase):
     '''
@@ -46,8 +51,9 @@ class TestFiltersMatchServedValues(TestCase):
     def setUpTestData(cls):
         situations = sorted(set(SITUATION_SUBTYPES))
         # one of each situation per event type, plus situations in no group
+        # and the ferry situations served with no subtype
         for event_type in (PLANNED_EVENT, INCIDENT, EventType.ROAD_CONDITION):
-            for situation in situations + [0, 1]:
+            for situation in situations + [0, 1] + NO_SUBTYPE_SITUATIONS:
                 make_event(event_type=event_type, situation=situation)
 
         for severity in ('Minor', 'Major', 'Closure', None):
@@ -81,7 +87,15 @@ class TestFiltersMatchServedValues(TestCase):
 
     def test_event_subtype(self):
         for subtype in EVENT_SUBTYPES:
-            self.assert_filter('event_subtype', subtype, lambda e: e['event_subtypes'][0])
+            self.assert_filter('event_subtype', subtype, first_subtype)
+
+    def test_events_without_a_subtype_match_no_subtype(self):
+        without = {e['id'].split('/', 1)[1] for e in self.served() if not e['event_subtypes']}
+        self.assertEqual(len(without), 3 * len(NO_SUBTYPE_SITUATIONS))
+
+        response = self.client.get(EVENTS_URL, {'event_subtype': ','.join(EVENT_SUBTYPES), 'limit': 500})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(without & ids(response))
 
     def test_event_type(self):
         for event_type in EVENT_TYPES:
@@ -110,7 +124,7 @@ class TestFiltersMatchServedValues(TestCase):
             ('area_id', 'drivebc.ca/12, drivebc.ca/3', lambda e: e['areas'][0]['id']),
             ('severity', 'MINOR,MAJOR', lambda e: e['severity']),
             ('event_type', 'INCIDENT,CONSTRUCTION', lambda e: e['event_type']),
-            ('event_subtype', 'HAZARD,ROAD_MAINTENANCE', lambda e: e['event_subtypes'][0]),
+            ('event_subtype', 'HAZARD,ROAD_MAINTENANCE', first_subtype),
             ('road_name', 'Highway 1,Highway 97', lambda e: e['roads'][0]['name']),
         ]
         for param, value, served_value in cases:

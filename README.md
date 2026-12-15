@@ -588,6 +588,9 @@ inactive event" action makes to advance the id sequence. It differs from the ori
   served the first for 107, `PLANNED_EVENT` for 48 and something else for 3,
   with the same situation going both ways. So `event_subtypes` and the
   `event_subtype` filter differ from the original for some planned events.
+  The push sends no subtype for 14 ferry situations (delays, marine traffic,
+  safety drills and so on), so those events are served with an empty
+  `event_subtypes` and match no `event_subtype` value.
 - Archived events from before RIDE aren't available.
 - There's no `/help` page yet, and no rate limit.
 - Responses say how long caches may keep them (`Cache-Control`): 30 seconds

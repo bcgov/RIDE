@@ -20,7 +20,7 @@ from django.db.models.fields.json import KT
 from django.db.models.functions import Coalesce, Replace
 from django.db.models.lookups import In
 
-from apps.events.enums import EVENT_SUBTYPE_GROUPS, EventSubtype, EventType
+from apps.events.enums import EVENT_SUBTYPE_GROUPS, NULL_SUBTYPE_SITUATIONS, EventSubtype, EventType
 from apps.events.open511 import (
     DEFAULT_EVENT_TYPE,
     DEFAULT_SEVERITY,
@@ -63,6 +63,9 @@ SITUATION_SUBTYPES = {}
 for _subtype, _situations in EVENT_SUBTYPE_GROUPS.items():
     for _situation in _situations:
         SITUATION_SUBTYPES.setdefault(int(_situation), _subtype.value)
+
+# Ferry situations the push sends, and so the API serves, with no subtype
+NO_SUBTYPE_SITUATIONS = [int(_situation) for _situation in NULL_SUBTYPE_SITUATIONS]
 
 MAX_UTC_OFFSET = datetime.timedelta(hours=16)
 AREA_ID_PATTERN = re.compile(r'^[^/\s]+/\d+$', re.ASCII)
@@ -233,12 +236,17 @@ def status_q(value):
 def event_subtype_q(value):
     '''
     Events whose served subtype is `value`: the first one
-    apps.events.open511.get_event_subtypes returns
+    apps.events.open511.get_event_subtypes returns. Events it gives no
+    subtype match no value
     '''
-    q = Q(situation__in=[situation for situation, subtype in SITUATION_SUBTYPES.items() if subtype == value])
+    q = Q(situation__in=[
+        situation for situation, subtype in SITUATION_SUBTYPES.items()
+        if subtype == value and situation not in NO_SUBTYPE_SITUATIONS
+    ])
 
     # Situations in no subtype group: PLANNED_EVENT for planned events, otherwise HAZARD
-    unmatched = ~Q(situation__in=list(SITUATION_SUBTYPES)) | Q(situation__isnull=True)
+    grouped = list(SITUATION_SUBTYPES) + NO_SUBTYPE_SITUATIONS
+    unmatched = ~Q(situation__in=grouped) | Q(situation__isnull=True)
     if value == EventSubtype.PLANNED_EVENT.value:
         q |= unmatched & Q(event_type=PLANNED_EVENT)
 
