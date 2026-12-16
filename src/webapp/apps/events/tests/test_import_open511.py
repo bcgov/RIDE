@@ -1,9 +1,14 @@
 from datetime import datetime, timezone
+import re
+from unittest.mock import patch
 
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from apps.events.management.commands.import_open511 import (
+    SOURCES,
     build_versions,
+    enabled_sources,
     number_versions,
     resolve_lookups,
 )
@@ -24,6 +29,7 @@ def history_row(number, **kwargs):
         'created_time': datetime(2024, 3, 1, 12),
         'updated_time': datetime(2024, 3, number, 12),
         'previous_updated_time': None,
+        'loaded_in_bulk': False,
         'type': 3,
         'severity': 1,
         'status': 1,
@@ -119,3 +125,60 @@ class ImportOpen511Test(TestCase):
             event, = self.versions(history_row(1, type=open511))
             self.assertEqual(event.event_type, ride)
             self.assertEqual(event.start_time is not None, ride == 'Planned event')
+
+    def test_automated_road_conditions_are_not_approvals(self):
+        event, = self.versions(history_row(
+            1, source_id='DBCRCON-1', type=5, last_update_userid='SituationAggregator', last_publish_userid='BCeID__B'))
+
+        self.assertEqual((event.user, event.approved), ('BCeID__B', True))
+        self.assertEqual(event.last_updated, datetime(2024, 3, 1, 20, tzinfo=timezone.utc))
+        self.assertEqual(event.meta['last_update_userid'], 'SituationAggregator')
+
+    def test_legacy_publisher_is_the_user(self):
+        event, = self.versions(history_row(2, source_id='123', last_publish_userid='IDIR__B'))
+
+        self.assertEqual((event.user, event.approved), ('IDIR__B', True))
+
+    def test_ride_updater_is_the_user(self):
+        event, = self.versions(history_row(2, source_id='RIDE-1', last_publish_userid='IDIR__B'))
+
+        self.assertEqual((event.user, event.approved), ('IDIR__A', True))
+
+    def test_rows_loaded_in_bulk_use_updated_time(self):
+        event, = self.versions(history_row(
+            2, source_id='123', loaded_in_bulk=True, effective_date=datetime(2018, 10, 31, 3),
+            updated_time=datetime(2012, 1, 10, 10), previous_updated_time=datetime(2012, 1, 10, 10)))
+
+        self.assertEqual(event.last_updated, datetime(2012, 1, 10, 18, tzinfo=timezone.utc))
+
+    def test_planned_event_without_a_start(self):
+        event, = self.versions(history_row(1, type=1, start_datetime=None))
+
+        self.assertIsNone(event.start_time)
+
+    def test_missing_values_can_be_saved(self):
+        ExportedEvent.objects.bulk_create(number_versions(self.versions(
+            history_row(1, description=None, service_area_number=None))))
+
+        event = ExportedEvent.objects.get()
+        self.assertEqual((event.description, event.service_area), ('', 0))
+
+
+class SourcesTest(TestCase):
+
+    def test_each_source_id_belongs_to_one_source(self):
+        for source_id, expected in {
+            'DBC-123': ['DIT'], 'DBCRCON-123': ['DBCRCON'], 'RTMC_123': ['RTMC'],
+            '123': ['LEGACY'], '-123': ['LEGACY'], '-100002': [], 'RIDE-123': ['RIDE'],
+        }.items():
+            matches = [name for name, source in SOURCES.items() if re.search(source['pattern'], source_id)]
+            self.assertEqual(matches, expected)
+
+    def test_only_enabled_sources_are_imported(self):
+        with patch.dict(SOURCES['DIT'], enabled=False), patch.dict(SOURCES['LEGACY'], enabled=True):
+            self.assertNotIn('DIT', enabled_sources())
+            self.assertIn('LEGACY', enabled_sources())
+
+    def test_nothing_enabled_is_an_error(self):
+        with patch.dict(SOURCES, clear=True), self.assertRaises(CommandError):
+            call_command('import_open511')
