@@ -10,7 +10,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0024_alter_event_tlids'),
+        ('events', '0027_event_note_id_version_index'),
     ]
 
     operations = [
@@ -57,6 +57,7 @@ class Migration(migrations.Migration):
                 'ordering': ['id', 'version'],
                 'get_latest_by': ['id', 'version'],
                 'abstract': False,
+                'indexes': [models.Index(fields=['id', 'version'], name='exported_event_id_version_idx')],
             },
         ),
     ]
