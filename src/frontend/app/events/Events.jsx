@@ -127,13 +127,23 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
 
   const time = formatDistanceToNowStrict(new Date() - event.delta);
 
+  const openEvent = () => {
+    goToFunc(event.location.start.coords);
+    dispatch({ type: 'reset form', value: event, showPreview: true, showForm: false });
+    selectFeature(map, map.get('events').getSource().get(event.id));
+  };
+
   return (
     <div
       className={`event ${selected ? 'selected' : ''}`}
-      onClick={() => {
-        goToFunc(event.location.start.coords)
-        dispatch({ type: 'reset form', value: event, showPreview: true, showForm: false });
-        selectFeature(map, map.get('events').getSource().get(event.id));
+      tabIndex={0} /* eslint-disable-line jsx-a11y/no-noninteractive-tabindex */
+      onClick={openEvent}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) { return; }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          openEvent();
+        }
       }}
     >
       <div
