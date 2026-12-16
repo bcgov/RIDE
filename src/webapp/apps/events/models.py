@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import logging
 import os
-from pprint import pprint
 import sys
 from time import strftime, strptime
 
@@ -556,6 +555,10 @@ class ExportedEvent(VersionedModel):
     description = models.TextField(blank=True, default='')
     ivr = models.TextField(blank=True, default='')
 
+    class Meta(VersionedModel.Meta):
+        # every save looks up the event's history
+        indexes = [models.Index(fields=['id', 'version'], name='exported_event_id_version_idx')]
+
     def save(self, *args, **kwargs):
         '''
         Overriding save for maintaining the `latest_approved` field.
@@ -573,45 +576,8 @@ class ExportedEvent(VersionedModel):
                     .filter(id=self.id, latest_approved=True)\
                     .update(latest_approved=False)
 
-            # Update non-rc/chain-ups segments reference
-            if self.event_type not in [EventType.ROAD_CONDITION, EventType.CHAIN_UP] and self.geometry:
-                event_start = self.start if self.start else {}
-                event_start_location = event_start.get('name', '').replace('Hwy ', 'Highway ')
-
-                # Filter event_route by start location name first to avoid overlapping segments
-                event_route = Route.objects.filter(name=event_start_location).first()
-                if event_route:
-                    event_srid = self.geometry.srid or 4326
-                    buffered_geometry = self.geometry.transform(3005, clone=True).buffer(150)
-                    buffered_geometry.transform(event_srid)
-                    segment = Segment.objects.filter(geometry__intersects=buffered_geometry, route=event_route).first()
-                    # self.segment = segment
-
-            # Bulk RCs always derive geometry from the segment. Event-form saves
-            # can otherwise replace the LineString with a start Point (bulk ends
-            # have coords but no name), which clears the map polygon.
-            if (
-                self.event_type == EventType.ROAD_CONDITION
-                and self.from_bulk
-                and segment
-                and segment.geometry
-            ):
-                self.geometry = GeometryCollection(self.segment.geometry.clone())
-                if segment.primary_point:
-                    start = dict(self.start or {})
-                    start['coords'] = list(segment.primary_point.coords)
-                    self.start = start
-                if segment.secondary_point:
-                    end = dict(self.end or {})
-                    end['coords'] = list(segment.secondary_point.coords)
-                    self.end = end
-
             self._simplify_coords()
-            # if self.id == '-1316':
-            # pprint(self.id)
-            # pprint(kwargs)
             super().save(*args, **kwargs)
-
 
     def _simplify_coords(self):
         # lines ~10m, all coords to 5 places (~1m)
