@@ -10,13 +10,14 @@ function ensurePendingSet(point) {
   }
 }
 
-function convertToTimezone(time, timezone) {
-  // times may be ISO strings rather than Dates, e.g., when editing an event
-  // using the saved copy returned by the API after an update
-  time = new Date(time);
+// Keeps the wall-clock time: 10:00 in `from` becomes 10:00 in `to`
+function convertToTimezone(time, from, to) {
+  // times may be ISO strings or plain Dates, so read them in the timezone the
+  // form shows them in: the old location's, or the browser's if none is saved
+  time = from ? new TZDate(time, from) : new Date(time);
   return new TZDate(
     time.getFullYear(), time.getMonth(), time.getDate(), time.getHours(), time.getMinutes(),
-    timezone
+    to
   );
 }
 
@@ -71,24 +72,27 @@ export default function eventReducer(event, action) {
 
     case 'set start': {
       const timing = { ...event.timing };
+      const oldTimezone = event.location.start.timezone;
       const timezone = action.value.timezone;
       // Only shift times when the timezone actually changes.  Updates that
       // don't carry a timezone (e.g., refreshing nearby suggestions) would
       // otherwise produce invalid dates.
-      if (timezone && timezone !== event.location.start.timezone) {
+      if (timezone && timezone !== oldTimezone) {
         if (timing.nextUpdate && !timing.nextUpdateIsDefault) {
           // only shift times when the user has entered a time explicitly
-          timing.nextUpdate = convertToTimezone(timing.nextUpdate, timezone)
+          timing.nextUpdate = convertToTimezone(timing.nextUpdate, oldTimezone, timezone)
         }
         if (timing.startTime) {
-          timing.startTime = convertToTimezone(timing.startTime, timezone)
+          timing.startTime = convertToTimezone(timing.startTime, oldTimezone, timezone)
         }
         if (timing.endTime) {
-          timing.endTime = convertToTimezone(timing.endTime, timezone)
+          timing.endTime = convertToTimezone(timing.endTime, oldTimezone, timezone)
         }
       }
-      event.location.start = { ...event.location.start, ...action.value };
-      return {...event, timing };
+      // don't mutate the old state: StrictMode runs reducers twice, and the
+      // second run would see the new timezone and skip the conversion
+      const start = { ...event.location.start, ...action.value };
+      return {...event, timing, location: { ...event.location, start } };
     }
 
     case 'set end': {
