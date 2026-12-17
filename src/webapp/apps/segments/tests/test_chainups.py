@@ -6,6 +6,7 @@ from django.test import TestCase
 
 from apps.events.enums import EventType
 from apps.events.models import Event
+from apps.events.tests.notification_utils import approver_permission
 from apps.segments.models import ChainUp, Segment
 
 
@@ -200,3 +201,21 @@ class TestChainUpUpdate(TestCase):
         assert found.status_code == 200, found.content
         assert found.json()['id'] == segment.route_id
         assert missing.status_code == 400
+
+
+@patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
+class TestChainUpPermissions(TestCase):
+    def test_non_superuser_approver_forbidden(self):
+        user = get_user_model().objects.create_user(username='approver', password='pw')
+        user.user_permissions.add(approver_permission())
+        assert user.is_approver
+        self.client.force_login(user)
+
+        assert self.client.get('/api/chainups').status_code == 403
+        assert self.client.get('/api/chainup-events').status_code == 403
+
+    def test_superuser_allowed(self):
+        self.client.force_login(get_user_model().objects.create_superuser(username='admin', password='pw'))
+
+        assert self.client.get('/api/chainups').status_code == 200
+        assert self.client.get('/api/chainup-events').status_code == 200

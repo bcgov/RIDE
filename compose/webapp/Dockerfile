@@ -3,7 +3,7 @@
 # TEMPORARY STAGE: This is to support the PCT timezone code for America/Vancouver and MDT for America/Edmonton. 
 # This is hopefully a temporary patch until the IANA timezone database is updated to include this timezone code.
 # ==========================================
-FROM alpine:3.24 AS tzbuild
+FROM alpine:3.25 AS tzbuild
 RUN apk add --no-cache build-base curl
 WORKDIR /tz
 

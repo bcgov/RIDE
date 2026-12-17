@@ -67,7 +67,7 @@ export default function Home() {
       navigate('/');
 
     // Redirect to first page if not superuser
-    } else if (!authContext.is_approver) {
+    } else if (!authContext.is_superuser) {
       navigate('/events/');
     }
   }, [authContext]);

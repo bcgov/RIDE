@@ -22,5 +22,6 @@ export default [
       index("./avalanche/home.jsx"),
     ]),
     route("mapsetup", "./mapsetup/home.jsx"),
+    route("notifications", "./notifications/home.jsx"),
   ]),
 ];

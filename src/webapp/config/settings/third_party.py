@@ -84,6 +84,9 @@ OPEN511_API_URL = env('OPEN511_API_URL', default='')
 OPEN511_API_KEY = env('OPEN511_API_KEY', default='')
 DISABLE_OPEN511_SYNC = env.bool('DISABLE_OPEN511_SYNC', default=False)
 
+# DBC22-7326: kill switch for event notification emails
+DISABLE_EVENT_NOTIFICATIONS = env.bool('DISABLE_EVENT_NOTIFICATIONS', default=False)
+
 HUEY = {
     "connection": {
         "host": env("REDIS_HOST"),

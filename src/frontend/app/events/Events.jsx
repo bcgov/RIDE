@@ -80,12 +80,7 @@ function matchRoad(event, road) {
   const end = event?.location?.end;
   const roadLabel = road?.label || '';
 
-  // DBC22-6323 filter bulk rcs with segment name
-  if (event.segment?.name && roadLabel) {
-    const escapedRoadLabel = roadLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const roadNamePattern = new RegExp(`(^|[^A-Za-z0-9])${escapedRoadLabel}($|[^A-Za-z0-9])`);
-    if (roadNamePattern.test(event.segment.name)) { return true; }
-  }
+  if (event.segment?.route) { return event.segment.route === road?.value; }
 
   if (roadLabel.startsWith('Highway ')) {
     const route = roadLabel.split(' ').pop();
@@ -176,25 +171,27 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
             </div>
           </div>
 
-          <div className='edit'>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isChainUp) {
-                  navigate('/chainups/');
-                } else if (editsOnAvalanchePage(event, authContext)) {
-                  // DBC22-7472: approvers edit an avalanche area's events on the Avalanche page
-                  navigate('/avalanche/', { state: { openId: event.id } });
-                } else {
-                  dispatch({ type: 'reset form', value: event, showPreview: true, showForm: true });
-                  goToFunc(event.location.start.coords)
-                }
-              }}
-            >
-              <FontAwesomeIcon icon={faPencil} />edit
-            </button>
-          </div>
+          { (!isChainUp || authContext.is_superuser) &&
+            <div className='edit'>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isChainUp) {
+                    navigate('/chainups/');
+                  } else if (editsOnAvalanchePage(event, authContext)) {
+                    // DBC22-7472: approvers edit an avalanche area's events on the Avalanche page
+                    navigate('/avalanche/', { state: { openId: event.id } });
+                  } else {
+                    dispatch({ type: 'reset form', value: event, showPreview: true, showForm: true });
+                    goToFunc(event.location.start.coords)
+                  }
+                }}
+              >
+                <FontAwesomeIcon icon={faPencil} />edit
+              </button>
+            </div>
+          }
         </div>
 
         <EventCardLocation event={event} />

@@ -16,7 +16,7 @@ from django.dispatch import receiver
 from apps.events.avalanche import route_tlids
 from apps.events.enums import EventType
 from apps.events.helpers import get_route_projection
-from apps.events.open511 import build_event_description, sync_open511_data
+from apps.events.open511 import build_event_description, queue_open511_data_sync
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp, Route
 from apps.shared.models import BaseModel, LocationField, OrderedListField, VersionedModel
@@ -87,6 +87,10 @@ def _is_running_tests():
 
 def _is_sync_disabled():
     return _is_running_tests() or settings.DISABLE_OPEN511_SYNC
+
+def _is_notification_disabled():
+    ''' DBC22-7326: kill switch for event notification emails; off in tests '''
+    return _is_running_tests() or settings.DISABLE_EVENT_NOTIFICATIONS
 
 def parse_time(time):
     '''
@@ -263,6 +267,10 @@ class Event(VersionedModel):
         to `False` for all the other approved instances in the history.
         '''
 
+        # VersionedModel.save() inserts a new row (new uuid) for each version,
+        # and returns early without saving when nothing changed
+        previous_uuid = self.uuid
+
         with transaction.atomic():
             self.latest_approved = self.approved
             if self.approved:
@@ -316,13 +324,19 @@ class Event(VersionedModel):
 
             super().save(*args, **kwargs)
 
+            # DBC22-7326: queue notification emails for each new version.  Same
+            # transaction as the save, so a rolled back save never notifies.
+            inserted = self.uuid != previous_uuid  # force_update keeps the uuid
+            if inserted and not self.deleted and not _is_notification_disabled():
+                QueuedEventNotification.objects.create(event_uuid=self.uuid)
+
             # Do not sync if chain-up or sync disabled or forced update
             skip_sync = (_is_sync_disabled()
                          or self.event_type == EventType.CHAIN_UP
                          or kwargs.get('force_update'))
 
             if not skip_sync:
-                sync_open511_data(self)
+                queue_open511_data_sync(self)
 
     def _simplify_coords(self):
         # lines ~10m, all coords to 5 places (~1m)
@@ -364,11 +378,62 @@ class Event(VersionedModel):
     def __str__(self):
         return f'{self.id} v{self.version}'
 
+    def get_creator_id(self):
+        ''' The user who created the event, i.e., saved its first version '''
+
+        return Event.objects.filter(id=self.id, version=0).values_list('user_id', flat=True).first()
+
     def _update_tlids(self):
         # if the model has no TLIDs, populate the tlids field with the start
         # TLID, and if there's an end location, the end TLID and the route TLIDs
         self.tlids = route_tlids(self.start, self.end)
         self.save(force_update=True)
+
+
+class Open511SyncQueue(models.Model):
+    '''
+    Events queued for syncing to Open511 with huey task.
+    '''
+
+    event_key = models.CharField(max_length=20, unique=True)
+    event = ForeignKey(Event, on_delete=models.CASCADE, related_name='+')
+    previous = ForeignKey(Event, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created = models.DateTimeField(auto_now_add=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+
+class QueuedEventNotification(BaseModel):
+    '''
+    DBC22-7326: an event version waiting for notification emails.
+
+    Mirrors DBC's QueuedEventNotification, drained by a periodic task, but
+    holds one row per event version and is never batched: each row becomes
+    individual emails to each matching subscriber.
+    '''
+
+    event_uuid = models.UUIDField(unique=True)
+
+
+class EventReminderNotification(BaseModel):
+    '''
+    DBC22-7326: due-soon and overdue reminders sent for an event.
+
+    One row per event ID, kind and next update time, so a new next update
+    starts a new series.  Rows are created before sending to avoid duplicates.
+    '''
+
+    event_id = models.CharField(max_length=20)
+    kind = models.CharField(max_length=20)
+    next_update = models.DateTimeField()
+    end_time = models.DateTimeField(null=True, blank=True)  # at first send; a change stops overdue reminders
+    last_sent = models.DateTimeField()
+    count = models.PositiveIntegerField(default=1)
+    stopped = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['event_id', 'kind', 'next_update'], name='event_reminder_unique'),
+        ]
 
 
 class Note(VersionedModel):

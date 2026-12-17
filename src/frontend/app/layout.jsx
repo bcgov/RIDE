@@ -63,10 +63,15 @@ export default function Layout() {
   }, [alertContext]);
 
   useEffect(() => {
-    searchParams.get('inactive') && setAlertContext({
-      message: 'Your account has been disabled. Please contact a RIDE administrator for access.'
-    });
-    setSearchParams({}, { replace: true });
+    if (searchParams.get('inactive')) {
+      setAlertContext({
+        message: 'Your account has been disabled. Please contact a RIDE administrator for access.'
+      });
+
+      // DBC22-7322: keep other params, e.g. ?event= links from notification emails
+      searchParams.delete('inactive');
+      setSearchParams(searchParams, { replace: true });
+    }
   }, []);
 
   /* Helpers */
@@ -116,7 +121,9 @@ export default function Layout() {
   const has_organization = authContext.loginStateKnown && !authContext.request_organization;
   const showUsersLink = has_organization && authContext.is_superuser && has_organization;
   const showRoadConditionsLink = has_organization;
-  const showChainUpsLink = has_organization && authContext.is_approver;
+  const showChainUpsLink = has_organization && authContext.is_superuser;
+  // DBC22-7472: the Avalanche page is for approvers, unlike the superuser-only chain-ups
+  const showAvalancheLink = has_organization && authContext.is_approver;
 
   /* Rendering */
   // Main component
@@ -140,7 +147,7 @@ export default function Layout() {
               <NavLink to="/chainups/" data-label="Chain-ups">Chain-ups</NavLink>
             }
 
-            { showChainUpsLink &&
+            { showAvalancheLink &&
               <NavLink to="/avalanche/" data-label="Avalanche">Avalanche</NavLink>
             }
           </nav>

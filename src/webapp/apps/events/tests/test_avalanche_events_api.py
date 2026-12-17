@@ -261,7 +261,7 @@ class TestReconfirm(AvalancheEventsAPITestCase):
         event = self.create(user=self.superuser)
 
         with patch('apps.events.models._is_sync_disabled', return_value=False), \
-                patch('apps.events.models.sync_open511_data',
+                patch('apps.events.models.queue_open511_data_sync',
                       side_effect=ValidationError({'open511': ['Road not found']})) as sync:
             response = self.reconfirm(event['id'])
 

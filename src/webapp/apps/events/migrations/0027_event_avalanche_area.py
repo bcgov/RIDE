@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0024_alter_event_tlids'),
+        ('events', '0026_open511syncqueue'),
     ]
 
     operations = [

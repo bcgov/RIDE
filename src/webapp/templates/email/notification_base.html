@@ -1,0 +1,55 @@
+{% extends 'email/base.html' %}
+{# DBC22-7322: ported from DBC apps/shared/templates/email/notification_base.html (DBC22-6954 @ dd9770a3), RIDE copy per Figma #}
+{# No hidden preview line: DBC's is for public travellers and keeps its logo out of the preview; the intro line leads here #}
+
+{% block content %}
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <!-- Intro -->
+                  <tr>
+                    <td style="padding-bottom:30px">
+                      {% include 'email/event_intro.html' %}
+                    </td>
+                  </tr>
+                  <!-- Cards -->
+                  <tr>
+                    <td>
+                      {% block cards %}{% endblock %}
+                    </td>
+                  </tr>
+                  {% if has_changes %}
+                  <tr>
+                    <td style="padding-top:30px">
+                      Items with a <span style="color:#B73433; text-decoration:line-through">strikethrough</span> have been removed and items displayed with a
+                      <span style="color:#3B7142; background-color:#F5FAF6">green highlight</span> show what has been updated.
+                    </td>
+                  </tr>
+                  {% endif %}
+                  <!-- Outro -->
+                  <tr>
+                    <td style="padding-top:30px; padding-bottom:20px">
+                      You are receiving this email because you are setup in RIDE as receiving notifications for the {{ area_label }} service area.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      Notifications are managed on the
+                      <a href="{{ fe_base_url }}{{ settings_path }}" target="_blank" rel="noopener noreferrer" style="color:#255A90">Notification Settings</a>
+                      page found in your RIDE account. If you have questions or concerns please contact
+                      <a href="mailto:{{ support_email }}" style="color:#255A90">{{ support_email }}</a>.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding-top:20px">
+                      Your RIDE team
+                    </td>
+                  </tr>
+                </table>
+{% endblock %}
+
+{% block footer_note %}
+                  <tr>
+                    <td style="font-size:12px; line-height:18px; color:#605E5C; padding-bottom:32px">
+                      Add {{ from_email }} to your address book to ensure that you receive these notifications to your inbox.
+                    </td>
+                  </tr>
+{% endblock %}

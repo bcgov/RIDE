@@ -44,7 +44,7 @@ objects:
       storageClassName: netapp-block-standard
       resources:
         requests:
-          storage: 1Gi
+          storage: 500Mi
   - apiVersion: apps/v1
     kind: Deployment
     metadata:
@@ -73,10 +73,10 @@ objects:
               resources:
                 requests:
                   cpu: 50m
-                  memory: 350Mi
+                  memory: 50Mi
                 limits:
                   cpu: 1
-                  memory: 1Gi
+                  memory: 250Mi
               env:
                 - name: POSTGRES_DB
                   valueFrom:

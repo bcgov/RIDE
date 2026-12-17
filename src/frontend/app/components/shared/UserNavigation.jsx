@@ -4,6 +4,7 @@ import { getCookie } from "../../shared/helpers";
 import { handleFormSubmit } from "../../shared/handlers";
 
 // External imports
+import { NavLink } from 'react-router';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCircleUser, faUserShield } from '@fortawesome/pro-solid-svg-icons';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
@@ -33,6 +34,13 @@ export default function UserNavigation(props) {
         <div className="user-nav-head">
           <FontAwesomeIcon icon={faCircleUser} aria-hidden="true" className="user-nav-avatar" />
           <p className="user-nav-email">{authContext.email}</p>
+
+          {/* DBC22-7324: link to the user's notification settings */}
+          { authContext.service_areas?.length > 0 &&
+            <MenuItem>
+              <NavLink className="user-nav-notifications" to="/notifications/">Notification settings</NavLink>
+            </MenuItem>
+          }
 
           <form method='post' action={`${API_HOST}/accounts/logout/`} onSubmit={handleFormSubmit}>
             <input type='hidden' name='csrfmiddlewaretoken' value={getCookie('csrftoken')} />

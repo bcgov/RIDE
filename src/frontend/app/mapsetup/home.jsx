@@ -185,7 +185,7 @@ export default function Home() {
     if (!authContext.username) {
       navigate('/');
 
-    } else if (!authContext.is_approver || !authContext.enable_map_setup) {
+    } else if (!authContext.is_superuser || !authContext.enable_map_setup) {
       navigate('/events/');
     }
   }, [authContext]);
@@ -199,7 +199,7 @@ export default function Home() {
   }, []);
 
   // only once the page is the user's, so no toast for someone being sent away
-  const allowed = !!(authContext?.username && authContext.is_approver && authContext.enable_map_setup);
+  const allowed = !!(authContext?.username && authContext.is_superuser && authContext.enable_map_setup);
   useEffect(() => {
     if (!allowed) { return; }
 

@@ -132,6 +132,31 @@
     }
   }
 
+  // DBC22-7324: styled as the sign out link
+  &-notifications {
+    margin: 8px 0 0;
+    padding: 2px 4px;
+    border-radius: 4px;
+    color: $Type-Link;
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.25rem;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    &[data-focus]:not(:hover) {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+  }
+
+  &-notifications + form &-signout {
+    margin-top: 8px;
+  }
+
   &-release {
     margin: 8px 12px;
     color: $Grey60;

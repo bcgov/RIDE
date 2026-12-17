@@ -29,6 +29,8 @@ import './Preview.scss';
 const formatWhen = (date) => date ? format(new Date(date), "EEE, MMM d, yyyy 'at' h:mm aaa") : '';
 const inEffectUntilFormat = (date) => date ? format(new Date(date), "h:mm a 'on' EEE, MMM d, yyyy") : '';
 
+const IVR_MAX_LENGTH = 480;
+
 // Length in km of a saved route; the form writes "Linestring", the server "LineString"
 function savedLength(geometry) {
   const line = (geometry?.geometries || []).find((geo) => geo.type?.toLowerCase() === 'linestring');
@@ -318,29 +320,24 @@ function AdditionalCard({ displayed, isRoadCondition }) {
   );
 }
 
-// Description and IVR, with the IVR's length out of 480; skeletons until they're known
-function TextCards({ description, ivr }) {
-  return <>
-    <PreviewCard title="Description">
-      {description == null ?
-        <Skeleton width="100%" height={16} count={2} /> :
-        description
-      }
-    </PreviewCard>
+// The IVR, a skeleton until it's known, and an error when it's over 480 characters.
+// Left out when there's none.
+function IvrCard({ ivr }) {
+  if (ivr === '') { return null; }
 
+  return (
     <div>
       <PreviewCard title="IVR">
-        {ivr == null ?
-          <Skeleton width="100%" height={16} count={4} /> :
-          ivr
-        }
+        {ivr ?? <Skeleton width="100%" height={16} count={4} />}
       </PreviewCard>
 
-      {ivr &&
-        <div className={'event-preview-count' + (ivr.length > 480 ? ' event-preview-count--error' : '')}>{ivr.length}/480</div>
+      {ivr?.length > IVR_MAX_LENGTH &&
+        <div className="event-preview-ivr-error">
+          IVR message exceeds {IVR_MAX_LENGTH} characters (currently {ivr.length}).
+        </div>
       }
     </div>
-  </>;
+  );
 }
 
 // Last update or Cleared, Next update and End time, when they apply
@@ -394,7 +391,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed,
   const [selectedSeg, setSelectedSeg] = useState(segments ? segments[0] : null);
 
   const liveMetres = useLiveMetres(event, mapRef);
-  const { description, ivr } = useComputedText(event, displayed, onComputed);
+  const { ivr } = useComputedText(event, displayed, onComputed);
 
   const conditions = displayed.conditions || [];
 
@@ -493,7 +490,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed,
             <AdditionalCard displayed={displayed} isRoadCondition={isRoadCondition} />
           }
 
-          {!isChainup && <TextCards description={description} ivr={ivr} />}
+          {!isChainup && <IvrCard ivr={ivr} />}
 
           <TimingCards event={event} displayed={displayed} lastUpdated={lastUpdated} nextUpdate={nextUpdate} />
         </div>

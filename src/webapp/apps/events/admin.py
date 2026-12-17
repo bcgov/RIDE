@@ -1,13 +1,17 @@
+import logging
 from datetime import timedelta
 
 from django.contrib import admin, messages
 from django.db import transaction
 from django.utils import timezone
 
-from .enums import EventType
-from .models import Condition, Event, TrafficImpact
+from .enums import NotificationKind, EventType
+from .models import (Condition, Event, EventReminderNotification, Open511SyncQueue, QueuedEventNotification,
+                     TrafficImpact, _is_notification_disabled)
 from .serializers import EventSerializer
 from ..users.models import get_task_user
+
+logger = logging.getLogger(__name__)
 
 
 class YesNoFilter(admin.SimpleListFilter):
@@ -87,6 +91,19 @@ class LatestApprovedFilter(YesNoFilter):
         return queryset.filter(latest_approved=False)
 
 
+class FailedAttemptsFilter(YesNoFilter):
+    title = 'failed attempts'
+    parameter_name = 'failed'
+    yes_label = 'Failed at least once'
+    no_label = 'Not attempted yet'
+
+    def apply_yes(self, queryset):
+        return queryset.filter(attempts__gt=0)
+
+    def apply_no(self, queryset):
+        return queryset.filter(attempts=0)
+
+
 @admin.action(description='Create dummy inactive event (advance ID sequence)')
 @transaction.atomic
 def create_dummy_inactive_event(modeladmin, request, queryset):
@@ -153,6 +170,87 @@ def simplify_event_coords(modeladmin, request, queryset):
     )
 
 
+# DBC22-7322: admin actions to email yourself notifications, as in DBC22-6954
+def _send_test_notification(event, kind, user):
+    ''' Email user one version's notification; returns emails sent, None if it sends none '''
+    from .tasks import get_notification_status, get_published_baseline, send_event_notification
+
+    phrase = 'updated'
+    if kind is None:  # whatever this version would send
+        result = get_notification_status(event)
+        if not result:
+            return None
+        kind, baseline, phrase = result
+    else:
+        # Cleared shows the selected version, not the one before it
+        baseline = event if kind == NotificationKind.CLEARED else get_published_baseline(event)
+
+    sent = send_event_notification(event, kind, baseline, phrase, recipients=[user])
+    if not sent:
+        raise ValueError('no email was sent: it could not be built (e.g. invalid event data) or the send failed')
+    return sent
+
+
+def _report_test_notifications(modeladmin, request, sent, failed):
+    if failed:
+        modeladmin.message_user(request, f'Sent {sent} notification email(s) to {request.user.email}; '
+                                         f'could not send for {", ".join(failed)} (see the logs).',
+                                level=messages.ERROR)
+    elif sent:
+        modeladmin.message_user(request, f'Sent {sent} notification email(s) to {request.user.email}')
+    else:
+        modeladmin.message_user(request, 'No notification emails were sent: no selected version sends one.',
+                                level=messages.WARNING)
+
+
+def _send_test_notifications(modeladmin, request, queryset, kind=None):
+    if not request.user.email:
+        modeladmin.message_user(request, 'Add an email address to your user to receive notifications.',
+                                level=messages.ERROR)
+        return
+
+    if _is_notification_disabled():
+        modeladmin.message_user(request, 'Event notifications are turned off (DISABLE_EVENT_NOTIFICATIONS).',
+                                level=messages.ERROR)
+        return
+
+    sent = 0
+    failed = []
+    for event in queryset.select_related('user', 'service_area', 'segment', 'chainup'):
+        try:
+            sent += _send_test_notification(event, kind, request.user) or 0
+        except Exception:
+            logger.exception(f'Failed to email a test notification for {event}')
+            failed.append(f'{event.id} v{event.version}')
+
+    _report_test_notifications(modeladmin, request, sent, failed)
+
+
+@admin.action(description="Email me this version's notification")
+def send_me_version_notification(modeladmin, request, queryset):
+    _send_test_notifications(modeladmin, request, queryset)
+
+
+@admin.action(description="Email me a 'New' notification")
+def send_me_new_notification(modeladmin, request, queryset):
+    _send_test_notifications(modeladmin, request, queryset, NotificationKind.NEW)
+
+
+@admin.action(description="Email me an 'Updated' notification (vs last published version)")
+def send_me_updated_notification(modeladmin, request, queryset):
+    _send_test_notifications(modeladmin, request, queryset, NotificationKind.UPDATED)
+
+
+@admin.action(description="Email me a 'Cleared' notification")
+def send_me_cleared_notification(modeladmin, request, queryset):
+    _send_test_notifications(modeladmin, request, queryset, NotificationKind.CLEARED)
+
+
+@admin.action(description="Email me an 'Overdue' notification")
+def send_me_overdue_notification(modeladmin, request, queryset):
+    _send_test_notifications(modeladmin, request, queryset, NotificationKind.OVERDUE)
+
+
 @admin.register(Event)
 class EventAdmin(admin.ModelAdmin):
     list_filter = (
@@ -163,7 +261,11 @@ class EventAdmin(admin.ModelAdmin):
     )
     list_display = ('id', 'event_type', 'status', 'user', 'latest', 'approved', 'latest_approved')
     search_fields = ['id']
-    actions = [create_dummy_inactive_event, rebuild_rc_polygons, simplify_event_coords]
+    actions = [
+        create_dummy_inactive_event, rebuild_rc_polygons, simplify_event_coords,
+        send_me_version_notification, send_me_new_notification, send_me_updated_notification,
+        send_me_cleared_notification, send_me_overdue_notification,
+    ]
 
 
 @admin.register(TrafficImpact)
@@ -177,3 +279,68 @@ class TrafficImpactAdmin(admin.ModelAdmin):
 class ConditionAdmin(admin.ModelAdmin):
     list_display = ('id', 'label', 'order')
     search_fields = ['id', 'label']
+
+
+# DBC22-7326: mirrors DBC's QueuedEventNotificationAdmin
+@admin.action(description="Send all queued event notifications")
+def send_all_queued_event_notifications(modeladmin, request, queryset):
+    from .tasks import send_queued_event_notifications
+    send_queued_event_notifications()
+
+
+@admin.register(QueuedEventNotification)
+class QueuedEventNotificationAdmin(admin.ModelAdmin):
+    readonly_fields = ('id', 'created', 'last_updated')
+    list_display = ('id', 'event_uuid', 'created')
+    actions = [send_all_queued_event_notifications]
+
+
+@admin.register(EventReminderNotification)
+class EventReminderNotificationAdmin(admin.ModelAdmin):
+    readonly_fields = ('id', 'created', 'last_updated')
+    list_display = ('id', 'event_id', 'kind', 'next_update', 'last_sent', 'count', 'stopped')
+    list_filter = ['kind', 'stopped']
+    search_fields = ['event_id']
+
+
+@admin.action(description='Purge all queued Open511 syncs')
+def purge_open511_queue(modeladmin, request, queryset):
+    # Ignore selection; Django still requires at least one row checked.
+    count, _ = Open511SyncQueue.objects.all().delete()
+    modeladmin.message_user(
+        request,
+        f'Purged {count} queued Open511 syncs.',
+        level=messages.SUCCESS,
+    )
+
+
+@admin.action(description='Sync all queued Open511 rows')
+def sync_open511_queue_now(modeladmin, request, queryset):
+    from huey.exceptions import TaskLockedException
+    from .tasks import sync_open511_queue
+
+    # Ignore selection; same lock as the periodic task so rows aren't sent twice
+    try:
+        sync_open511_queue.call_local()
+
+    except TaskLockedException:
+        modeladmin.message_user(request, 'Open511 sync already running, try again shortly.', level=messages.WARNING)
+        return
+
+    remaining = Open511SyncQueue.objects.count()
+    modeladmin.message_user(
+        request,
+        f'Synced queued Open511 rows; {remaining} left in queue.',
+        level=messages.SUCCESS if not remaining else messages.WARNING,
+    )
+
+
+@admin.register(Open511SyncQueue)
+class Open511SyncQueueAdmin(admin.ModelAdmin):
+    actions = [sync_open511_queue_now, purge_open511_queue]
+    list_filter = (FailedAttemptsFilter, 'event__event_type', 'created')
+    list_display = ('event_key', 'event', 'previous', 'attempts', 'created')
+    list_select_related = ('event', 'previous')
+    search_fields = ['event_key']
+    raw_id_fields = ('event', 'previous')
+    ordering = ('created',)

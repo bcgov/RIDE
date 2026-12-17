@@ -327,19 +327,15 @@
   }
 }
 
-// IVR length, under its card
-.event-preview-count {
+// Over-length IVR error, under its card
+.event-preview-ivr-error {
   display: flex;
   justify-content: flex-end;
   margin-top: 4px;
   font-size: 12px;
+  font-weight: 700;
   line-height: 18px;
-  color: $Type-Secondary;
-
-  &--error {
-    color: $Error;
-    font-weight: 700;
-  }
+  color: $Error;
 }
 
 .event-preview-ref {
