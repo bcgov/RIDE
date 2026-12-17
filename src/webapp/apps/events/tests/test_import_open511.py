@@ -56,6 +56,7 @@ class ImportOpen511Test(TestCase):
     def versions(self, *rows):
         return [version for row in rows for version in build_versions(resolve_lookups(row))]
 
+    @patch.dict(SOURCES['DIT'], approvals=True, user='last_update_userid')
     def test_numbering_matches_saving_one_at_a_time(self):
         rows = [
             {'number': 1, 'last_publish_userid': 'IDIR__B'},
@@ -75,6 +76,7 @@ class ImportOpen511Test(TestCase):
         self.assertEqual(len(saved), 4)
         self.assertEqual(numbered, saved)
 
+    @patch.dict(SOURCES['DIT'], approvals=True, user='last_update_userid')
     def test_approval_by_another_user_adds_a_version(self):
         author, approver = number_versions(self.versions(history_row(1, last_publish_userid='IDIR__B')))
 
@@ -82,6 +84,13 @@ class ImportOpen511Test(TestCase):
         self.assertEqual((approver.user, approver.approved), ('IDIR__B', True))
         self.assertFalse(author.latest_approved)
         self.assertTrue(approver.latest_approved)
+
+    def test_dit_publisher_is_the_user(self):
+        event, = self.versions(history_row(2, last_publish_userid='IDIR__B'))
+
+        self.assertEqual((event.user, event.approved), ('IDIR__B', True))
+        self.assertEqual(event.last_updated, datetime(2024, 3, 2, 20, tzinfo=timezone.utc))
+        self.assertEqual(event.meta['last_update_userid'], 'IDIR__A')
 
     def test_road_state_can_be_saved(self):
         ExportedEvent.objects.bulk_create(number_versions(self.versions(history_row(1))))
