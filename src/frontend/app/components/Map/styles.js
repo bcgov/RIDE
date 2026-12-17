@@ -60,7 +60,7 @@ export const lineStyle2 = new Style({
   })
 });
 
-// where the user clicked for "Get DRA data"
+// where the user clicked for "Get road data"
 export const clickedPointStyle = new Style({
   image: new Circle({
     radius: 6,
