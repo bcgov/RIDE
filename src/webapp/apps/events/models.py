@@ -533,8 +533,6 @@ class ExportedEvent(VersionedModel):
     conditions = OrderedListField(default=list)
     schedules = OrderedListField(default=list, diff=schedule_diff)
 
-    # segment = ForeignKey(Segment, on_delete=models.CASCADE, blank=True, null=True)
-    # chainup = ForeignKey(ChainUp, on_delete=models.CASCADE, blank=True, null=True)
     service_area = models.PositiveIntegerField(default=0)
 
     delay_amount = models.PositiveIntegerField(default=0)
