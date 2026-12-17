@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import os
 import re
 from unittest.mock import patch
 
@@ -189,5 +190,10 @@ class SourcesTest(TestCase):
             self.assertIn('LEGACY', enabled_sources())
 
     def test_nothing_enabled_is_an_error(self):
-        with patch.dict(SOURCES, clear=True), self.assertRaises(CommandError):
+        with patch.dict(SOURCES, clear=True), self.assertRaisesMessage(CommandError, 'No sources are enabled'):
+            call_command('import_open511')
+
+    def test_no_database_is_an_error(self):
+        with patch.dict(os.environ), self.assertRaisesMessage(CommandError, 'No Open511 database given'):
+            os.environ.pop('OPEN511_IMPORT_DSN', None)
             call_command('import_open511')

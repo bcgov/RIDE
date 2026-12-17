@@ -17,8 +17,6 @@ from apps.events.models import ExportedEvent
 from apps.shared import tz_finder
 
 
-DEFAULT_DSN = 'postgresql://postgres@localhost:5432/open511_prd'
-
 # What to import.  Turn a source on or off with 'enabled'; 'pattern' is a regular
 # expression for the source_ids of its events.  Turning one off doesn't remove
 # what was already imported from it; use --reset for that.
@@ -340,8 +338,8 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('template', nargs='?', default='%',
                             help='only import source_ids LIKE this, from the enabled sources (e.g., DBC-1234%%)')
-        parser.add_argument('--dsn', default=os.environ.get('OPEN511_IMPORT_DSN', DEFAULT_DSN),
-                            help='Open511 database; defaults to $OPEN511_IMPORT_DSN, then %(default)s')
+        parser.add_argument('--dsn', default=os.environ.get('OPEN511_IMPORT_DSN'),
+                            help='connection string of the Open511 database; defaults to $OPEN511_IMPORT_DSN')
         parser.add_argument('-b', '--batch-size', type=int, default=2000,
                             help='minimum history rows per transaction')
         parser.add_argument('-l', '--limit', type=int, help='stop after at least this many history rows')
@@ -357,6 +355,8 @@ class Command(BaseCommand):
         sources = enabled_sources()
         if not sources:
             raise CommandError('No sources are enabled, see SOURCES in import_open511.py')
+        if not options['dsn']:
+            raise CommandError('No Open511 database given, use --dsn or set OPEN511_IMPORT_DSN')
         self.stdout.write(f'Importing {", ".join(sources)}')
 
         # the rows are streamed in one long transaction, so statuses need their
@@ -383,7 +383,7 @@ class Command(BaseCommand):
 
                 events, statuses = [], []
                 for source_id, rows in groupby(cursor, key=lambda row: row['source_id']):
-                    versions, results = self.import_event(rows)
+                    versions, results = self.import_event(list(rows))
                     events.append((source_id, versions))
                     statuses.extend(results)
 
