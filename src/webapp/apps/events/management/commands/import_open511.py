@@ -24,12 +24,15 @@ DEFAULT_DSN = 'postgresql://postgres@localhost:5432/open511_prd'
 # what was already imported from it; use --reset for that.
 #
 # 'user' is the field with the person who made the change, as sources use them
-# differently.  In LEGACY last_update_userid is the event's creator, and in DBCRCON
-# a system.  In RIDE last_publish_userid is from its first approved version.  In
-# RTMC the two are always the same.
+# differently.  In DIT last_update_userid is nearly always the event's creator until
+# March 12, 2020, and the same as last_publish_userid after that.  In LEGACY it often
+# stays the same while the publisher changes, and in DBCRCON it's a system.  In RIDE
+# last_publish_userid is from its first approved version.  In RTMC the two are always
+# the same.
 #
 # With 'approvals', a row where the two fields differ is taken as needing approval,
-# and gets a second version for it.
+# and gets a second version for it.  No source uses this now.  It was considered for
+# DIT, but the rows where its fields differ are most likely ordinary edits.
 #
 # What op5_event_hist has in the final PROD dump, up to October 2026:
 #
@@ -50,7 +53,7 @@ DEFAULT_DSN = 'postgresql://postgres@localhost:5432/open511_prd'
 #   Total                    3,516,179   632,444
 SOURCES = {
     'DIT': {
-        'enabled': True, 'pattern': '^DBC-', 'user': 'last_update_userid', 'approvals': True,
+        'enabled': True, 'pattern': '^DBC-', 'user': 'last_publish_userid', 'approvals': False,
     },
     'DBCRCON': {
         'enabled': True, 'pattern': '^DBCRCON-', 'user': 'last_publish_userid', 'approvals': False,
@@ -215,9 +218,10 @@ def build_versions(row):
     '''
     Return the unsaved ExportedEvent versions for a single op5_event_hist row.
 
-    This is one version, or two where the row was approved by someone other than
-    its author, to match how RIDE records approvals.  Versioning fields are left
-    for number_versions() to fill in, as they depend on the rest of the event.
+    This is one version, or two where the source has approvals and the row was
+    approved by someone other than its author, as RIDE records them.  Versioning
+    fields are left for number_versions() to fill in, as they depend on the rest of
+    the event.
     '''
 
     event = {}
