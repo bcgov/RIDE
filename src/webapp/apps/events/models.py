@@ -326,10 +326,9 @@ class Event(VersionedModel):
             self.route_projection = get_route_projection(self)
 
             # Precompute derived values
-            if not kwargs.get('skip_precompute'):
-                self.description = build_event_description(self)
-                self.ivr = build_event_description(self, ivr=True)
-                self.polygon = self._build_polygon()
+            self.description = build_event_description(self)
+            self.ivr = build_event_description(self, ivr=True)
+            self.polygon = self._build_polygon()
 
             super().save(*args, **kwargs)
 
@@ -342,8 +341,7 @@ class Event(VersionedModel):
             # Do not sync if chain-up or sync disabled or forced update
             skip_sync = (_is_sync_disabled()
                          or self.event_type == EventType.CHAIN_UP
-                         or kwargs.get('force_update')
-                         or kwargs.get('skip_sync'))
+                         or kwargs.get('force_update'))
 
             if not skip_sync:
                 queue_open511_data_sync(self)
