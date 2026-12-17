@@ -3,8 +3,7 @@ import { useSelector, useDispatch, useStore } from 'react-redux';
 
 import * as turf from '@turf/turf';
 
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTrashCan, faXmark } from '@fortawesome/pro-regular-svg-icons';
+import { faTrashCan } from '@fortawesome/pro-regular-svg-icons';
 
 import GeoJSON from 'ol/format/GeoJSON.js';
 import VectorLayer from 'ol/layer/Vector';
@@ -18,6 +17,7 @@ import { AlertContext, AuthContext, MapContext } from '../../../contexts.js';
 import { g2ll, ll2g, selectFeature } from '../helpers.js';
 import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
+import ConfirmDialog from '../../shared/ConfirmDialog.jsx';
 import { getInitialEvent } from '../../../events/forms/index.jsx';
 
 import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
@@ -179,8 +179,8 @@ export default function EventsLayer({ event, dispatch }) {
   const menuRef = useRef();
   const eventRef = useRef(); // necessary for early-bound handler to read current prop
   eventRef.current = event;
-  const modalRef = useRef();
-  const [ clearing, setClearing ] = useState();
+  const [ clearing, setClearing ] = useState(); // kept after closing, so the dialog text holds
+  const [ clearOpen, setClearOpen ] = useState(false);
 
   const status = useSelector(state => state.events.status);
   const storeDispatch = useDispatch()
@@ -373,7 +373,7 @@ export default function EventsLayer({ event, dispatch }) {
               action: () => {
                 setContextMenu([]);
                 setClearing(raw);
-                modalRef.current.showModal();
+                setClearOpen(true);
               }
             });
           }
@@ -483,7 +483,7 @@ export default function EventsLayer({ event, dispatch }) {
   const needsApproval = (clearing?.is_closure || clearing?.details.severity === 'Major') && !authContext.is_approver;
 
   function clearEvent(id) {
-    modalRef.current?.close();
+    setClearOpen(false);
     patch(
       `${API_HOST}/api/events/${id}`,
       { status: 'Inactive' },
@@ -510,29 +510,16 @@ export default function EventsLayer({ event, dispatch }) {
   return (
     <>
       <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} myevent={event} />
-      <dialog className="clear-modal" ref={modalRef}>
-        <div className="header">Clear {clearing?.id}</div>
-        <div className="body">
-          <p>Are you sure you want to { needsApproval ? 'submit this event to be cleared' : 'clear this event'}?</p>
-        </div>
-        <div className="buttons">
-          <button
-            type="button"
-            className='primary'
-            onClick={() => clearEvent(clearing?.id)}
-          >
-            <FontAwesomeIcon icon={faTrashCan} />
-            { needsApproval ? 'Submit' : 'Clear event'}
-          </button>
-          <button
-            type="button"
-            onClick={() => modalRef.current?.close()}
-          >
-            <FontAwesomeIcon icon={faXmark} />
-            Cancel
-          </button>
-        </div>
-      </dialog>
+      <ConfirmDialog
+        open={clearOpen}
+        title={`Clear ${clearing?.id}`}
+        confirmLabel={needsApproval ? 'Submit' : 'Clear event'}
+        confirmIcon={faTrashCan}
+        onConfirm={() => clearEvent(clearing?.id)}
+        onCancel={() => setClearOpen(false)}
+      >
+        Are you sure you want to { needsApproval ? 'submit this event to be cleared' : 'clear this event'}?
+      </ConfirmDialog>
     </>
   );
 }
