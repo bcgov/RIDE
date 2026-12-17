@@ -39,9 +39,9 @@ export function explainRoadName(properties) {
  * first, each as { properties, dist } with dist in metres.  ITN coordinates
  * carry a third (elevation) value, which is dropped.
  */
-export function nearestLines(features = [], coords, count = 8) {
+export function nearestLines(features, coords, count = 8) {
   const point = turf.point(coords);
-  return features
+  return (features ?? [])
     .map((feature) => {
       const geometry = feature.geometry || {};
       const lines = geometry.type === 'MultiLineString' ? geometry.coordinates : [geometry.coordinates || []];
@@ -143,7 +143,7 @@ export default function RoadDataPanel({ data, onClose }) {
         <h4>ITN lines nearby</h4>
         {!itn && !itnError && <p>Loading ITN…</p>}
         {itnError && <p className="road-data-error">ITN lookup failed: {itnError}</p>}
-        {itn && itn.length === 0 && <p>No ITN lines near this point.</p>}
+        {itn?.length === 0 && <p>No ITN lines near this point.</p>}
         {itn?.length > 0 && (
           <table>
             <thead>
