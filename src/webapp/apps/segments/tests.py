@@ -16,7 +16,8 @@ class TestChainUpUpdate(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_superuser(username='admin', password='pw')
         self.client.force_login(self.user)
-        self.chainup = ChainUp.current.first()  # loaded by segments migration fixture
+        # loaded by segments migration fixture; pinned as uuids, and so .first(), change with every database
+        self.chainup = ChainUp.current.get(id='427')  # Highway 20, Heckman Pass
 
     def add_event(self, status):
         return Event.objects.create(
@@ -117,7 +118,8 @@ class TestChainUpUpdate(TestCase):
         return self.client.post('/api/chainups', data, content_type='application/json')
 
     def road_point(self):
-        segment = Segment.current.filter(route=self.chainup.route).exclude(geometry=None).first()
+        ''' A segment on the chain-up's route and its middle vertex, over 100km from any other route. '''
+        segment = Segment.current.get(id='149')  # Highway 20, Anahim Lake to Tatla Lake
         return segment, list(segment.geometry.coords[len(segment.geometry.coords) // 2])
 
     def assert_line_on(self, chainup, segment):
@@ -173,9 +175,7 @@ class TestChainUpUpdate(TestCase):
         assert b'already exists' in response.content
 
     def test_create_ignores_client_route(self):
-        segment = Segment.current.exclude(geometry=None).first()
-        coords = segment.geometry.coords
-        point = list(coords[len(coords) // 2])
+        segment, point = self.road_point()
         other = Segment.current.exclude(route=segment.route).first()
 
         response = self.create(point, route=other.route_id)
@@ -190,8 +190,7 @@ class TestChainUpUpdate(TestCase):
         assert b'not a valid Ministry road' in response.content
 
     def test_route_lookup(self):
-        segment = Segment.current.exclude(geometry=None).first()
-        lng, lat = segment.geometry.coords[len(segment.geometry.coords) // 2]
+        segment, (lng, lat) = self.road_point()
 
         found = self.client.get('/api/chainups/route', {'lat': lat, 'lng': lng})
         missing = self.client.get('/api/chainups/route', {'lat': 51.0, 'lng': -131.0})
