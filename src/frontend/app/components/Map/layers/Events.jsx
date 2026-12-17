@@ -207,7 +207,7 @@ export default function EventsLayer({ event, dispatch }) {
 
   globalThis.event = event;
 
-  // "Get DRA data": DRA segment RIDE picks at a point, with ITN for comparison
+  // "Get road data": DRA segment RIDE picks at a point, with ITN for comparison
   const showRoadData = (coordinate, pixel, targetMap) => {
     const coords = g2ll(coordinate);
     // open the panel on the side away from the clicked point
@@ -358,7 +358,7 @@ export default function EventsLayer({ event, dispatch }) {
                 .catch((error) => setAlertContext?.({ message: error.message || 'ITN lookup failed' }));
             }
           }, {
-            label: 'Get DRA data',
+            label: 'Get road data',
             debugging: true,
             action: () => {
               setContextMenu([]);
