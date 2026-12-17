@@ -13,7 +13,7 @@ import { API_HOST } from '../../../env';
 import { getRoute, getRouteWithoutClosures, getRouteWithoutClosuresOrFSRs } from '../../../shared';
 import { get } from '../../../shared/helpers';
 import { getNearby } from '../../../events/forms/Location/helpers';
-import { Drag, g2ll, getDRA, getSnapped, ll2g, selectFeature } from '../helpers';
+import { Drag, g2ll, getDRA, getRoadName, getSnapped, ll2g, selectFeature } from '../helpers';
 import { PinFeature } from '../feature';
 import { transform_road_abbreviations } from "../../shared/helper";
 import ContextMenu from '../../../events/ContextMenu';
@@ -119,9 +119,7 @@ export async function applyPinLocationUpdate(e, point, dispatch, snapped, search
   ].filter(Boolean);
 
   // Prioritize Highway name with number
-  const routeNumber = properties?.HIGHWAY_ROUTE_NUMBER?.split('+')[0];
-  let name = (routeNumber && properties?.ROAD_CLASS !== 'ramp') ? `Highway ${routeNumber}` : properties?.ROAD_NAME_FULL;
-  if (!name) { name = 'error'; }
+  const name = getRoadName(properties) || 'error';
 
   aliases = aliases.filter((alias) => alias !== name);
 

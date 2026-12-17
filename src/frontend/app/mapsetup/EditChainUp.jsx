@@ -10,7 +10,7 @@ import { faCircleCheck, faXmark } from '@fortawesome/pro-regular-svg-icons';
 
 // Internal imports
 import { AlertContext } from '../contexts';
-import { g2ll, getDRA, ll2g } from '../components/Map/helpers.js';
+import { g2ll, getDRA, getRoadName, ll2g } from '../components/Map/helpers.js';
 import { getNearby } from '../events/forms/Location/helpers';
 import { createChainUp, getChainUpRoute, updateChainUp } from '../shared/data/chainups';
 import RIDEDropdown from '../components/shared/dropdown';
@@ -33,12 +33,6 @@ const DIRECTION_ITEMS = Object.entries(DIRECTIONS).map(([value, name]) => ({ val
 const SNAP_SOURCES = new Set(['landmarks', 'crossroads', 'intersections']);
 
 export const areaLabel = (area) => area ? `${area.sortingOrder} - ${area.name}` : '';
-
-// highways by number, except ramps; other roads by full name
-function roadNameOf(properties) {
-  const routeNumber = properties.HIGHWAY_ROUTE_NUMBER?.split('+')[0];
-  return routeNumber && properties.ROAD_CLASS !== 'ramp' ? `Highway ${routeNumber}` : properties.ROAD_NAME_FULL;
-}
 
 function roadLabel(road) {
   if (!road) { return 'Custom location'; }
@@ -110,7 +104,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
     }
     if (!properties) { setRoad(null); return; }
 
-    const roadName = roadNameOf(properties);
+    const roadName = getRoadName(properties);
     const alias = [properties.ROAD_NAME_FULL, properties.ROAD_NAME_ALIAS1].find((n) => n && n !== roadName);
     setRoad({ name: roadName, alias });
 

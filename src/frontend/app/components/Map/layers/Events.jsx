@@ -15,7 +15,9 @@ import { Icon, Style } from 'ol/style';
 
 import { AlertContext, AuthContext, MapContext } from '../../../contexts.js';
 
-import { g2ll, ll2g, selectFeature } from '../helpers.js';
+import { g2ll, getDRA, ll2g, selectFeature } from '../helpers.js';
+import { lineStyle2 } from '../styles.js';
+import RoadDataPanel, { nearestLines } from '../RoadDataPanel.jsx';
 import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
 import { getInitialEvent } from '../../../events/forms/index.jsx';
@@ -188,6 +190,8 @@ export default function EventsLayer({ event, dispatch }) {
   eventRef.current = event;
   const modalRef = useRef();
   const [ clearing, setClearing ] = useState();
+  const [ roadData, setRoadData ] = useState(null);
+  const roadDataRequestRef = useRef(); // ignores responses to an earlier lookup
 
   const status = useSelector(state => state.events.status);
   const storeDispatch = useDispatch()
@@ -201,6 +205,40 @@ export default function EventsLayer({ event, dispatch }) {
   authRef.current = authContext;
 
   globalThis.event = event;
+
+  // "Get DRA data": DRA segment RIDE picks at a point, with ITN for comparison
+  const showRoadData = (coordinate, pixel, targetMap) => {
+    const coords = g2ll(coordinate);
+    // open the panel on the side away from the clicked point
+    const side = pixel[0] > targetMap.getSize()[0] / 2 ? 'left' : 'right';
+    const request = {};
+    roadDataRequestRef.current = request;
+    const update = (values) => {
+      if (roadDataRequestRef.current === request) { setRoadData((data) => ({ ...data, ...values })); }
+    };
+    setRoadData({ coords, side });
+
+    getDRA(coordinate, null, targetMap)
+      .then((dra) => {
+        update({ dra });
+        const picked = dra.candidates?.[0];
+        if (picked && roadDataRequestRef.current === request) {
+          picked.debugLine.setStyle(lineStyle2);
+          targetMap.get('debug').getSource().addFeature(picked.debugLine);
+        }
+      })
+      .catch((error) => update({ draError: error.message || 'unknown error' }));
+
+    getITN(coordinate)
+      .then((data) => update({ itn: nearestLines(data?.features, coords) }))
+      .catch((error) => update({ itnError: error.message || 'unknown error' }));
+  };
+
+  const closeRoadData = () => {
+    roadDataRequestRef.current = null;
+    setRoadData(null);
+    map?.get('debug').getSource().remove('dra lines');
+  };
 
   const contextHandler = (e) => {
     e.preventDefault();
@@ -307,6 +345,13 @@ export default function EventsLayer({ event, dispatch }) {
               getITN(coordinate)
                 .then((data) => console.log('ITN data', data))
                 .catch((error) => setAlertContext?.({ message: error.message || 'ITN lookup failed' }));
+            }
+          }, {
+            label: 'Get DRA data',
+            debugging: true,
+            action: () => {
+              setContextMenu([]);
+              showRoadData(coordinate, pixel, e.map);
             }
           });
         }
@@ -540,6 +585,7 @@ export default function EventsLayer({ event, dispatch }) {
   return (
     <>
       <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} myevent={event} />
+      <RoadDataPanel data={roadData} onClose={closeRoadData} />
       <dialog className="clear-modal" ref={modalRef}>
         <div className="header">Clear {clearing?.id}</div>
         <div className="body">
