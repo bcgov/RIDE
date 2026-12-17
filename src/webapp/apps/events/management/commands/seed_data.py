@@ -2,6 +2,7 @@ import copy
 import json
 import math
 import random
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from allauth.socialaccount.models import SocialAccount
@@ -12,7 +13,8 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.gis.geos import GeometryCollection, LineString, Point
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import IntegerField, Max, ProtectedError
+from django.db.models.functions import Cast
 from django.test import override_settings
 from rest_framework.test import APIRequestFactory
 
@@ -26,7 +28,14 @@ from apps.events.models import (
 )
 from apps.events.serializers import ChainUpEventSerializer, EventSerializer, RcSerializer
 from apps.organizations.models import Organization, ServiceArea
-from apps.segments.models import ChainUp, Segment
+from apps.segments.models import AvalancheArea, ChainUp, Route, Segment
+from apps.segments.serializers import (
+    AVALANCHE_AREA_BUFFER_METRES,
+    MIN_LENGTH_METRES,
+    AvalancheAreaSerializer,
+    get_active_avalanche_events,
+    has_active_events,
+)
 from apps.users.models import Request
 from config.adapter import get_oidc_claims
 
@@ -82,6 +91,41 @@ USER_PENDING = 3
 USER_BULK = 3  # road conditions and chain-ups, by --user, another member and the outsider
 
 LOCATION_ATTEMPTS = 20
+
+# Sample avalanche areas: names like "Cedar Creek slide path", and a stretch
+# of road this long in metres
+AVALANCHE_AREA_PLACES = ['Boulder Gully', 'Cedar Creek', 'Goat Ridge', 'Hemlock Gully', 'Juniper Creek',
+                         'Lynx Bluff', 'Marmot Bluff', 'Ptarmigan Gully', 'Raven Ridge', 'Snowshoe Creek',
+                         'Talus Bluff', 'Whisky Jack Creek']
+AVALANCHE_AREA_KINDS = ['slide path', 'avalanche path', 'chutes']
+AVALANCHE_AREA_LENGTH = (500, 3000)
+AVALANCHE_POINT_NAMES = ['Upper gate', 'Lower gate', 'Pullout', 'Brake check', 'Chain-off area', 'Km 4 marker',
+                         'Km 12 marker', 'Bridge', 'Rest area', 'Culvert', 'Sign post', 'Gravel pit']
+AVALANCHE_POINT_NOTES = ['Gate on the shoulder', 'Room to turn a plow', 'Sign on the uphill side',
+                         'Just past the bridge', 'Wide shoulder for parking']
+
+# Sample segments and routes have ids from here, past any Ministry ones, so
+# --clear can tell them apart.  Segments are runs of winding roads this many
+# metres long, in steps this long, kept this far inside their service area;
+# the shared one follows another highway this far before turning off.
+SAMPLE_ID_START = 900000
+SEGMENT_LENGTH = (4000, 15000)
+SEGMENTS_PER_RUN = (1, 4)
+DEFAULT_SEGMENTS = 20
+RUN_GAP = (5, 40)  # km of milepost between runs on a highway
+ROAD_STEP = 150
+ROAD_MARGIN = 100
+SHARED_LENGTH = (2000, 5000)
+HIGHWAY_NAMES = ['Highway 1', 'Highway 3', 'Highway 5', 'Highway 6', 'Highway 16', 'Highway 20',
+                 'Highway 24', 'Highway 31', 'Highway 37', 'Highway 95', 'Highway 97', 'Highway 99']
+ROAD_PLACES = ['Anderson Rd', 'Bear Creek FSR', 'Beaver Lake Rd', 'Cedar Ave', 'Chain Lake Rd', 'Coyote Creek Bridge',
+               'Deer Park Rd', 'Eagle Pass Summit', 'Elk Creek Rd', 'Fish Hatchery Rd', 'Granite Creek Bridge',
+               'Hidden Valley Rd', 'Junction Hwy 5A', 'Lakeview Dr', 'Larch Hill Rd', 'Mill Rd', 'Mission Creek FSR',
+               'Moose Meadow Rest Area', 'Old Ferry Rd', 'Pine Flats Rd', 'Ranch Rd', 'Ridge Rd', 'Silver Star Rd',
+               'Spruce Grove Rd', 'Station St', 'Tamarack Bridge', 'Valley View Rd', 'Willow Creek Rd']
+TOWN_NAMES = ['Beaver Falls', 'Cedar Flats', 'Elk Ridge', 'Fox Lake', 'Granite Creek', 'Larch Hill', 'Moose Meadows',
+              'Pine Bluff', 'Silver Lake', 'Spruce Grove', 'Willow Point']
+TOWN_DIRECTIONS = ['north', 'south', 'east', 'west']
 
 
 def area_label(service_area):
@@ -153,6 +197,41 @@ def location_point(key, segment, coords):
     }
 
 
+def avalanche_location(key, segment, coords):
+    '''
+    An avalanche point's location: an event location, named as Map settings
+    names a point snapped to the road ("Highway 97", not "Hwy 97")
+    '''
+
+    location = location_point(key, segment, coords)
+    location['name'] = location['alias'] = segment.route.name
+    location['aliases'] = [segment.route.name]
+    return location
+
+
+def line_stretch(line, a, b):
+    ''' The part of a line between two fractions of its length: first point, the vertices between, last point '''
+
+    first = line.interpolate_normalized(a)
+    last = line.interpolate_normalized(b)
+    between = [coords for coords in line.coords
+               if a < line.project_normalized(Point(coords, srid=line.srid)) < b]
+    return LineString([first.coords, *between, last.coords])
+
+
+def stretch_location(segment, path):
+    '''
+    Return (start, end, geometry) for a stretch of the segment, with geometry
+    ordered start point, end point, line, matching events created through the form.
+    '''
+
+    first, last = path.coords[0], path.coords[-1]
+    start = location_point('start', segment, first)
+    end = location_point('end', segment, last)
+    geometry = GeometryCollection(Point(first), Point(last), LineString(path.coords))
+    return start, end, json.loads(geometry.json)
+
+
 def compass_direction(origin, target):
     ''' As the frontend's getCardinalDirection(origin, target, true) '''
 
@@ -162,6 +241,63 @@ def compass_direction(origin, target):
     x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(d_lon)
     bearing = (math.degrees(math.atan2(y, x)) + 360) % 360
     return DIRECTION_NAMES[round(bearing / 45) % 8]
+
+
+def sample_segments():
+    ''' Every version of the sample segments, by their ids '''
+    return Segment.objects.annotate(number=Cast('id', IntegerField())).filter(number__gte=SAMPLE_ID_START)
+
+
+def area_routes(area):
+    ''' The routes of the area's segments, as update_area_routes lists them '''
+    return sorted(Segment.objects.filter(id__in=[str(segment_id) for segment_id in area.segments], latest=True)
+                                 .values_list('route_id', flat=True)
+                                 .distinct())
+
+
+def point_inside(polygon, prepared):
+    ''' A random point inside the polygon, as coordinates, or None '''
+
+    x1, y1, x2, y2 = polygon.extent
+    for _ in range(LOCATION_ATTEMPTS):
+        coords = (random.uniform(x1, x2), random.uniform(y1, y2))
+        if prepared.contains(Point(coords, srid=polygon.srid)):
+            return coords
+    return None
+
+
+def road_walk(prepared, start, heading, length):
+    '''
+    A winding road about length metres long from start inside the prepared
+    polygon (EPSG:3005), turning gently and away from its edge.  Returns
+    (coordinates, final heading in degrees), or None if it gets stuck.
+    '''
+
+    coords = [start]
+    turn = 0
+    for _ in range(round(length / ROAD_STEP)):
+        for attempt in range(LOCATION_ATTEMPTS):
+            # bends that ease off, or sharper turns the longer it's stuck at the edge
+            turn = 0.7 * turn + random.gauss(0, 2) if not attempt else random.uniform(-15, 15) * attempt
+            step = math.radians(heading + turn)
+            x, y = coords[-1][0] + ROAD_STEP * math.sin(step), coords[-1][1] + ROAD_STEP * math.cos(step)
+            if prepared.contains(Point(x, y, srid=3005)):
+                break
+        else:
+            return None
+
+        heading += turn
+        turn = turn if not attempt else 0
+        coords.append((x, y))
+
+    return coords, heading
+
+
+def lonlat_line(coords):
+    ''' A LineString in EPSG:4326 from EPSG:3005 coordinates, rounded as the Ministry segments are '''
+
+    line = LineString(coords, srid=3005).transform(4326, clone=True)
+    return LineString([(round(x, 5), round(y, 5)) for x, y in line.coords], srid=4326)
 
 
 def needs_approval(data):
@@ -178,8 +314,9 @@ def start_area_id(start):
 
 class Command(BaseCommand):
 
-    help = ('Seed random sample data for testing: organizations with their own service areas and '
-            'users, incidents and planned events (some awaiting approval), road conditions and chain-ups')
+    help = ('Seed random sample data for testing: highway segments, organizations with their own '
+            'service areas and users, incidents and planned events (some awaiting approval), road '
+            'conditions, chain-ups and avalanche areas')
 
     def add_arguments(self, parser):
         parser.add_argument('-n', '--count', type=int, default=100,
@@ -190,11 +327,24 @@ class Command(BaseCommand):
                             help='Number of events left awaiting approval (default 10%% of count).  With '
                                  'sample organizations, a quarter each are updates and clears of published '
                                  'events, and the rest new events.')
+        parser.add_argument('--segments', type=int, default=DEFAULT_SEGMENTS,
+                            help='Number of random highway segments to add first, stored as the Ministry '
+                                 f'segments are (default {DEFAULT_SEGMENTS}, 0 for none).  Each is a '
+                                 'winding road of a few km inside a service area and listed in it, in runs '
+                                 'along highways reused by name or made with ids from '
+                                 f'{SAMPLE_ID_START}.  With two or more, one follows another highway\'s '
+                                 'segment for a few km and then turns off, so avalanche areas can go on a '
+                                 'road two highways share; it copies a Ministry segment when one fits, so '
+                                 'that stretch is on a real road on the map, and the command prints where '
+                                 'it is.')
         parser.add_argument('--road-conditions', type=int, default=30,
                             help='Number of highway segments given road conditions, as the Road '
                                  'Conditions page saves them (default 30)')
         parser.add_argument('--chain-ups', type=int, default=10,
                             help='Number of chain-ups switched on, as the Chain-ups page does (default 10)')
+        parser.add_argument('--avalanche-areas', type=int, default=5,
+                            help='Number of avalanche areas, set up as Map settings saves them (default 5).  '
+                                 'With two or more, an active avalanche incident locks one of them.')
         parser.add_argument('--organizations', type=int, default=6,
                             help='Number of sample organizations to create (default 6).  Each gets '
                                  'neighbouring service areas no other organization has, an approver '
@@ -212,8 +362,10 @@ class Command(BaseCommand):
                             help='Non-approver username for pending events without sample organizations; '
                                  'first user without approval permission by default')
         parser.add_argument('--clear', action='store_true',
-                            help='First delete every event, every organization, requests to join one and '
-                                 f'the sample users (usernames starting {SAMPLE_USER_PREFIX})')
+                            help='First delete every event, every avalanche area, every organization, '
+                                 'requests to join one, the sample users (usernames starting '
+                                 f'{SAMPLE_USER_PREFIX}) and the sample segments and routes (ids from '
+                                 f'{SAMPLE_ID_START})')
         parser.add_argument('--sync', action='store_true',
                             help='Sync created events to Open511 (off by default)')
 
@@ -228,8 +380,8 @@ class Command(BaseCommand):
         if not 0 <= pending <= count:
             raise CommandError('--pending must be between 0 and --count')
 
-        if options['road_conditions'] < 0 or options['chain_ups'] < 0:
-            raise CommandError('--road-conditions and --chain-ups must be 0 or more')
+        if min(options['segments'], options['road_conditions'], options['chain_ups'], options['avalanche_areas']) < 0:
+            raise CommandError('--segments, --road-conditions, --chain-ups and --avalanche-areas must be 0 or more')
 
         organization_count = options['organizations']
         if organization_count < 0:
@@ -249,8 +401,10 @@ class Command(BaseCommand):
         if not organization_count and options['chain_ups'] and not user.is_approver:
             raise CommandError(f'{user.username} is not an approver, so can\'t switch on chain-ups; '
                                'pass --chain-ups 0 or an approver --user')
+        if not organization_count and options['avalanche_areas'] and not user.is_approver:
+            raise CommandError(f'{user.username} is not an approver, so can\'t set up avalanche areas; '
+                               'pass --avalanche-areas 0 or an approver --user')
 
-        segments = self.get_segments()
         impacts = list(TrafficImpact.objects.filter(deleted=False)
                                             .values('id', 'label', 'closed'))
 
@@ -260,6 +414,9 @@ class Command(BaseCommand):
         with override_settings(**overrides), transaction.atomic():
             if options['clear']:
                 self.clear()
+
+            self.create_segments(options['segments'])
+            segments = self.get_segments()
 
             if organization_count:
                 organizations, outsider = self.create_organizations(organization_count, user, user_orgs, admins)
@@ -271,6 +428,7 @@ class Command(BaseCommand):
 
             self.create_road_conditions(organizations, outsider, user, segments, options['road_conditions'])
             self.create_chain_ups(organizations, outsider, user, options['chain_ups'])
+            self.create_avalanche_areas(organizations, outsider, user, segments, impacts, options['avalanche_areas'])
 
     def grant_admins(self):
         '''
@@ -366,18 +524,25 @@ class Command(BaseCommand):
         return segments
 
     def clear(self):
-        ''' Delete every event, every organization, requests to join one and the sample users '''
+        '''
+        Delete every event, every avalanche area, every organization, requests
+        to join one, the sample users and the sample segments and routes
+        '''
 
         events = Event.objects.values('id').distinct().count()
         versions = Event.objects.count()
+        avalanche_areas = AvalancheArea.objects.values('id').distinct().count()
         organizations = Organization.objects.count()
         requests = Request.objects.filter(request_type=Request.RequestTypes.ADD_TO_ORG)
         request_count = requests.count()
         sample_users = get_user_model().objects.filter(username__startswith=SAMPLE_USER_PREFIX)
         users = sample_users.count()
+        segments = sample_segments()
+        segment_count = segments.values('id').distinct().count()
 
         Note.objects.all().delete()
         Event.objects.all().delete()
+        AvalancheArea.objects.all().delete()  # all versions, which may name a sample user
         Organization.objects.all().delete()
         requests.delete()  # they name an organization that no longer exists
         try:
@@ -385,9 +550,197 @@ class Command(BaseCommand):
         except ProtectedError as e:
             raise CommandError(f'Sample users still have records, so were not deleted: {e}') from e
 
+        Segment.objects.filter(pk__in=segments.values('pk')).delete()
+        Route.objects.filter(id__gte=SAMPLE_ID_START).delete()
+        for area in ServiceArea.objects.all():
+            kept = [segment_id for segment_id in area.segments if int(segment_id) < SAMPLE_ID_START]
+            if kept != area.segments:
+                area.segments = kept
+                area.routes = area_routes(area)
+                area.save()
+
         self.stdout.write(self.style.WARNING(
-            f'Deleted {events} events ({versions} versions), {organizations} organizations, '
-            f'{request_count} requests to join an organization and {users} sample users'))
+            f'Deleted {events} events ({versions} versions), {avalanche_areas} avalanche areas, '
+            f'{organizations} organizations, '
+            f'{request_count} requests to join an organization, {users} sample users '
+            f'and {segment_count} sample segments'))
+
+    def create_segments(self, count):
+        '''
+        Random highway segments stored as the Ministry ones are, for databases
+        with few of them: runs of winding roads inside service areas along
+        highways, with increasing mileposts, each listed in its area and
+        district.  With two or more, the last follows another highway's
+        segment, a Ministry one if one fits, for a few km and then turns off.
+        '''
+
+        if not count:
+            return
+
+        areas = list(ServiceArea.objects.filter(parent__isnull=False, geometry__isnull=False)
+                                        .order_by('sortingOrder', 'id'))
+        if not areas:
+            self.stdout.write(self.style.WARNING('No service areas to put sample segments in'))
+            return
+
+        top = sample_segments().aggregate(top=Max('number'))['top']
+        self.next_segment_id = (top or SAMPLE_ID_START - 1) + 1
+        top = Route.objects.filter(id__gte=SAMPLE_ID_START).aggregate(top=Max('id'))['top']
+        self.next_route_id = (top or SAMPLE_ID_START - 1) + 1
+        self.sample_routes = {}
+        self.inner_areas = {}
+
+        shared = count > 1
+        made = []
+        for _ in range(count * LOCATION_ATTEMPTS):
+            if len(made) >= count - shared:
+                break
+            length = min(random.randint(*SEGMENTS_PER_RUN), count - shared - len(made))
+            made += self.create_segment_run(random.choice(areas), length)
+
+        if shared:
+            segment = self.create_shared_segment(areas, made)
+            if segment:
+                made.append(segment)
+            else:
+                self.stdout.write(self.style.WARNING('Found no stretch of highway for two highways to share'))
+
+        if len(made) < count:
+            self.stdout.write(self.style.WARNING(f'Only found room for {len(made)} segments'))
+        routes = len({segment.route_id for segment in made})
+        self.stdout.write(self.style.SUCCESS(f'Created {len(made)} sample segments on {routes} highways'))
+
+    def inner_area(self, area):
+        ''' (polygon, prepared polygon) in EPSG:3005 and the polygon in EPSG:4326, a margin inside the area '''
+
+        if area.id not in self.inner_areas:
+            polygon = area.geometry.transform(3005, clone=True).buffer(-ROAD_MARGIN)
+            self.inner_areas[area.id] = (polygon, polygon.prepared, polygon.transform(4326, clone=True))
+        return self.inner_areas[area.id]
+
+    def create_segment_run(self, area, length):
+        ''' Up to length segments end to end on a random highway inside the area '''
+
+        polygon, prepared, _ = self.inner_area(area)
+        start = point_inside(polygon, prepared)
+        if start is None:
+            return []
+
+        name = random.choice(HIGHWAY_NAMES)
+        heading = random.uniform(0, 360)
+        places = random.sample(ROAD_PLACES, length + 1)
+        town = {'name': random.choice(TOWN_NAMES), 'direction': random.choice(TOWN_DIRECTIONS),
+                'km': random.uniform(2, 40)}
+        made = []
+        for index in range(length):
+            walk = road_walk(prepared, start, heading, random.uniform(*SEGMENT_LENGTH))
+            if walk is None:
+                break
+
+            coords, heading = walk
+            made.append(self.save_sample_segment(lonlat_line(coords), area, name, places[index:index + 2],
+                                                 town, not made))
+            start = coords[-1]
+
+        return made
+
+    def create_shared_segment(self, areas, made):
+        '''
+        A segment that follows a few km of a highway segment, on another
+        highway, then turns off, or None if no segment has room
+        '''
+
+        ministry = list(Segment.current.filter(geometry__isnull=False, route__name__startswith='Highway ')
+                                       .annotate(number=Cast('id', IntegerField()))
+                                       .filter(number__lt=SAMPLE_ID_START)
+                                       .select_related('route'))
+        bases = [*random.sample(ministry, min(len(ministry), LOCATION_ATTEMPTS)),
+                 *random.sample(made, min(len(made), LOCATION_ATTEMPTS))]
+        for base in bases:
+            for area in [area for area in areas if area.geometry.intersects(base.geometry)]:
+                _, prepared, inner = self.inner_area(area)
+                parts = line_parts(base.geometry.intersection(inner))
+                if not parts:
+                    continue
+
+                part = max(parts, key=lambda line: line.transform(3005, clone=True).length)
+                metres = part.transform(3005, clone=True).length
+                if metres < SHARED_LENGTH[0]:
+                    continue
+
+                shared = min(metres, random.uniform(*SHARED_LENGTH))
+                stretch = line_stretch(part, 0, shared / metres)
+                stretch.srid = 4326
+                (x1, y1), (x2, y2) = stretch.transform(3005, clone=True).coords[-2:]
+                heading = math.degrees(math.atan2(x2 - x1, y2 - y1)) + random.choice([-1, 1]) * random.uniform(30, 60)
+                walk = road_walk(prepared, (x2, y2), heading, random.uniform(*SEGMENT_LENGTH))
+                if walk is None:
+                    continue
+
+                line = LineString([*stretch.coords, *lonlat_line(walk[0]).coords[1:]], srid=4326)
+                name = random.choice([name for name in HIGHWAY_NAMES if name != base.route.name])
+                town = {'name': random.choice(TOWN_NAMES), 'direction': random.choice(TOWN_DIRECTIONS),
+                        'km': random.uniform(2, 40)}
+                segment = self.save_sample_segment(line, area, name, random.sample(ROAD_PLACES, 2), town, True)
+                self.stdout.write(f'{segment.name} (segment {segment.id}) follows {base.route.name} '
+                                  f'({base.name}) for {shared / 1000:.1f} km in {area_label(area)}, '
+                                  'then turns off')
+                return segment
+
+        return None
+
+    def sample_route(self, name):
+        ''' The route with this name, made with a sample id if there isn't one, and its last milepost and order '''
+
+        if name not in self.sample_routes:
+            route = Route.objects.filter(name=name).first()
+            if route is None:
+                route = Route.objects.create(id=self.next_route_id, name=name)
+                self.next_route_id += 1
+            last = Segment.current.filter(route=route).aggregate(mp=Max('secondary_mp'), order=Max('sorting_order'))
+            self.sample_routes[name] = {'route': route, 'mp': last['mp'] or 0, 'order': last['order'] or 0}
+
+        return self.sample_routes[name]
+
+    def save_sample_segment(self, line, area, name, ends, town, first):
+        '''
+        Save a segment along the line, as the Ministry ones are stored, after
+        the highway's others; a first one in a run starts a gap further on.
+        Lists it in the area and its district.
+        '''
+
+        state = self.sample_route(name)
+        route = state['route']
+        km = line.transform(3005, clone=True).length / 1000
+        if first:
+            state['mp'] += random.uniform(*RUN_GAP)
+        state['order'] += 1
+        miles = [round(town['km'] / 1.609), round((town['km'] + km) / 1.609)]
+        town['km'] += km
+
+        segment = Segment(
+            id=str(self.next_segment_id),
+            route=route,
+            name=f'{route.name.replace("Highway ", "Hwy ")} - {ends[0]} to {ends[1]}',
+            description=f'{route.name}, between {ends[0]} and {ends[1]} '
+                        f'({miles[0]} to {miles[1]} miles {town["direction"]} of {town["name"]})',
+            sorting_order=state['order'],
+            primary_mp=round(state['mp'], 3),
+            primary_point=Point(line.coords[0], srid=4326),
+            secondary_mp=round(state['mp'] + km, 3),
+            secondary_point=Point(line.coords[-1], srid=4326),
+            geometry=line,
+        )
+        segment.save()
+        self.next_segment_id += 1
+        state['mp'] += km
+
+        # districts list their areas' segments too
+        for listing in [area, ServiceArea.objects.get(pk=area.parent_id)]:
+            listing.segments.append(int(segment.id))
+            listing.routes = area_routes(listing)
+            listing.save()
+        return segment
 
     def create_organizations(self, count, user, user_orgs, admins=()):
         '''
@@ -849,14 +1202,174 @@ class Command(BaseCommand):
                                           ChainUpEventSerializer)
         self.stdout.write(self.style.SUCCESS(f'Switched on {created} chain-ups'))
 
-    def random_event(self, location, impacts, major=False):
+    def create_avalanche_areas(self, organizations, outsider, user, segments, impacts, count):
         '''
-        Return event data for the location.  Major events are active and may
-        be closures, so need an approver.
+        Avalanche areas on highways, each on its own segment, set up by a
+        superuser as Map settings saves them: the outsider, in the
+        organizations' areas and spread across them, or the user anywhere
+        without organizations.  With two or more, an active avalanche
+        incident locks one, as an approver of its organization reports it.
         '''
 
-        event_type = random.choice(list(SITUATIONS))
-        category = random.choice(list(SITUATIONS[event_type]))
+        if not count:
+            return
+
+        highways = [segment for segment in segments if segment.route.name.startswith('Highway ')]
+        if organizations:
+            lines = self.area_lines([area for entry in organizations for area in entry['areas']], highways)
+            queues = [[(segment, line, area, entry) for area in entry['areas'] for segment, line in lines[area.id]]
+                      for entry in organizations]
+        else:
+            queues = [[(segment, segment.geometry, None, None) for segment in highways]]
+        for queue in queues:
+            random.shuffle(queue)
+        random.shuffle(queues)
+
+        # away from existing areas and active avalanche events, so only the one locked here is
+        existing = AvalancheArea.current.all()
+        taken = {
+            'names': {area.name for area in existing},
+            'lines': [area.geometry.transform(3005, clone=True) for area in existing],
+            'segments': set(),
+            'events': get_active_avalanche_events(),
+        }
+
+        creator = outsider or user
+        made = []
+        while len(made) < count and any(queues):
+            for queue in queues:
+                while queue and len(made) < count:
+                    segment, line, area, entry = queue.pop()
+                    data = self.avalanche_area_data(segment, line, area, taken)
+                    if data is None:
+                        continue
+
+                    avalanche_area = self.save_avalanche_area(len(made), data, creator)
+                    taken['names'].add(avalanche_area.name)
+                    taken['lines'].append(avalanche_area.geometry.transform(3005, clone=True))
+                    taken['segments'].add(segment.id)
+                    made.append((avalanche_area, segment, entry))
+                    break
+
+        locked = len(made) > 1
+        if locked:
+            avalanche_area, segment, entry = random.choice(made)
+            self.lock_avalanche_area(avalanche_area, segment, [area for area, _, _ in made], impacts,
+                                     random.choice(entry['approvers']) if entry else creator)
+
+        if len(made) < count:
+            self.stdout.write(self.style.WARNING(f'Only found room for {len(made)} avalanche areas'))
+        organization_count = len({entry['organization'].pk for _, _, entry in made if entry})
+        self.stdout.write(self.style.SUCCESS(
+            f'Created {len(made)} avalanche areas'
+            f'{f" in {organization_count} organizations" if organizations else ""}'
+            f'{", one locked by an active avalanche incident" if locked else ""}'))
+
+    def avalanche_area_data(self, segment, line, area, taken):
+        '''
+        Avalanche area data for a random stretch of the line, as Map settings
+        sends it, or None if the line is too short, the stretch doesn't start
+        in the area (any area without one) or is near a taken one.
+        '''
+
+        if segment.id in taken['segments']:
+            return None
+
+        total = line.transform(3005, clone=True).length
+        low, high = AVALANCHE_AREA_LENGTH
+        if total < low:
+            return None
+
+        length = random.uniform(low, min(high, total))
+        offset = random.uniform(0, total - length)
+        path = line_stretch(line, offset / total, (offset + length) / total)
+        path.srid = 4326
+        local = path.transform(3005, clone=True)
+        if local.length < MIN_LENGTH_METRES + 100 or \
+                any(local.distance(other) <= 2 * AVALANCHE_AREA_BUFFER_METRES for other in taken['lines']):
+            return None
+
+        first, last = path.coords[0], path.coords[-1]
+        area_id = start_area_id({'coords': first})
+        if area_id is None or (area and area_id != area.id):
+            return None
+
+        # midpoints spread along the stretch, in order
+        mids = random.randint(0, 2)
+        coords = [first, *(path.interpolate_normalized((index + 1 + random.uniform(-0.3, 0.3)) / (mids + 1)).coords
+                           for index in range(mids)), last]
+        keys = ['start', *(f'mid{index + 1}' for index in range(mids)), 'end']
+        points = [{
+            'id': str(uuid.UUID(int=random.getrandbits(128), version=4)),
+            'name': name,
+            'description': random.choice(AVALANCHE_POINT_NOTES) if random.random() < 0.5 else '',
+            'location': avalanche_location(key, segment, point),
+        } for key, point, name in zip(keys, coords, random.sample(AVALANCHE_POINT_NAMES, len(coords)))]
+
+        if has_active_events(AvalancheArea(points=points, geometry=path), taken['events']):
+            return None
+
+        return {
+            'name': self.avalanche_area_name(taken['names']),
+            'points': points,
+            'geometry': {'type': 'LineString', 'coordinates': [list(coords) for coords in path.coords]},
+        }
+
+    def avalanche_area_name(self, taken):
+        ''' A name no current avalanche area has, like "Cedar Creek slide path" '''
+
+        names = [f'{place} {kind}' for place in AVALANCHE_AREA_PLACES for kind in AVALANCHE_AREA_KINDS]
+        free = [name for name in names if name not in taken]
+        name = random.choice(free) if free else None
+
+        number = 2
+        while name is None:
+            numbered = f'{names[0]} {number}'
+            name = numbered if numbered not in taken else None
+            number += 1
+
+        return name
+
+    def save_avalanche_area(self, index, data, creator):
+        ''' Create an avalanche area as the creator, as AvalancheAreaAPIView does '''
+
+        request = APIRequestFactory().post('/')
+        request.user = creator
+        serializer = AvalancheAreaSerializer(data=data, context={'request': request})
+        if not serializer.is_valid():
+            raise CommandError(f'Avalanche area {index + 1} failed validation: {serializer.errors}')
+
+        avalanche_area = serializer.save(user=creator)
+        metres = avalanche_area.geometry.transform(3005, clone=True).length
+        length = f'{round(metres)}m' if metres < 1000 else f'{metres / 1000:.1f}km'
+        self.stdout.write(f'{avalanche_area.id}  {"Avalanche area":<14}  {length:<5}  '
+                          f'{area_label(avalanche_area.area):<24}  {creator.username:<20}  '
+                          f'{avalanche_area.name}, {avalanche_area.road_name}')
+        return avalanche_area
+
+    def lock_avalanche_area(self, avalanche_area, segment, avalanche_areas, impacts, creator):
+        ''' Report an active avalanche incident along the area, so it can't be changed '''
+
+        location = stretch_location(segment, avalanche_area.geometry)
+        data = self.random_event(location, impacts, major=True, event_type='Incident', category='Avalanche')
+        event = self.save_event(0, data, creator)
+
+        events = get_active_avalanche_events()
+        locked = [area for area in avalanche_areas if has_active_events(area, events)]
+        if not event.approved or locked != [avalanche_area]:
+            raise CommandError(f'{event.id} was created {"approved" if event.approved else "pending"} and locks '
+                               f'{", ".join(area.name for area in locked) or "no avalanche areas"}; expected '
+                               f'approved, locking only {avalanche_area.name}')
+
+    def random_event(self, location, impacts, major=False, event_type=None, category=None):
+        '''
+        Return event data for the location, of a random type and category
+        unless given.  Major events are active and may be closures, so need
+        an approver.
+        '''
+
+        event_type = event_type or random.choice(list(SITUATIONS))
+        category = category or random.choice(list(SITUATIONS[event_type]))
         start, end, geometry = location
         now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
         status = 'Active' if major or random.random() < 0.9 else 'Inactive'
@@ -933,13 +1446,4 @@ class Command(BaseCommand):
             return start, None, json.loads(geometry.json)
 
         a, b = sorted(random.uniform(0, 1) for _ in range(2))
-        first = line.interpolate_normalized(a)
-        last = line.interpolate_normalized(b)
-        between = [coords for coords in line.coords
-                   if a < line.project_normalized(Point(coords, srid=line.srid)) < b]
-        path = LineString([first.coords, *between, last.coords])
-
-        start = location_point('start', segment, first.coords)
-        end = location_point('end', segment, last.coords)
-        geometry = GeometryCollection(Point(first.coords), Point(last.coords), path)
-        return start, end, json.loads(geometry.json)
+        return stretch_location(segment, line_stretch(line, a, b))

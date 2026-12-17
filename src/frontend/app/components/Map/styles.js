@@ -1,3 +1,5 @@
+import { faHillAvalanche } from '@fortawesome/pro-regular-svg-icons';
+import { MultiPoint } from 'ol/geom';
 import { Circle, Fill, Stroke, Style, Icon, Text } from 'ol/style';
 
 export const normalStyle = new Style({
@@ -349,6 +351,134 @@ export const intersectionStyles = {
   }),
 }
 
+
+/* DBC22-7831: avalanche areas on the Map Setup page.  Colours match
+ * $Area-purple, $Area-purple-dark and $BC-Blue in variables.scss.
+ */
+const AREA_PURPLE = '#6B4A9E';
+const AREA_PURPLE_DARK = '#4A2E73';
+const BC_BLUE = '#013366';
+
+// a line on a white casing
+function areaLine(color, width) {
+  return [
+    new Style({
+      stroke: new Stroke({ color: '#FFFFFF', width: width + 4, lineCap: 'round', lineJoin: 'round' }),
+    }),
+    new Style({
+      stroke: new Stroke({ color, width, lineCap: 'round', lineJoin: 'round' }),
+    }),
+  ];
+}
+
+// a black dot at each end of the line
+const areaEnds = new Style({
+  geometry: (feature) => {
+    const coords = feature.getGeometry().getCoordinates();
+    return coords.length > 1 ? new MultiPoint([coords[0], coords[coords.length - 1]]) : null;
+  },
+  image: new Circle({
+    radius: 4,
+    fill: new Fill({ color: '#000000' }),
+    stroke: new Stroke({ color: '#FFFFFF', width: 1.5 }),
+  }),
+});
+
+export const avalancheAreaStyles = {
+  static: [...areaLine(AREA_PURPLE, 5), areaEnds],
+  hover: [...areaLine(AREA_PURPLE_DARK, 7), areaEnds],
+  active: [...areaLine(AREA_PURPLE_DARK, 7), areaEnds],
+};
+
+/* An area as one marker while the map is zoomed out: the hill-avalanche icon
+ * on a white-ringed circle, `size` pixels across
+ */
+function areaMarker(color, size) {
+  const [ width, height, , , path ] = faHillAvalanche.icon;
+  const glyphHeight = 14 * height / width;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 26 26">` +
+    `<circle cx="13" cy="13" r="11.5" fill="${color}" stroke="#FFFFFF" stroke-width="2"/>` +
+    `<svg x="6" y="${(26 - glyphHeight) / 2}" width="14" height="${glyphHeight}" viewBox="0 0 ${width} ${height}">` +
+    `<path fill="#FFFFFF" d="${path}"/></svg></svg>`;
+  return new Style({
+    image: new Icon({
+      src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), width: size, height: size,
+    }),
+  });
+}
+
+export const avalancheMarkerStyles = {
+  static: areaMarker(AREA_PURPLE, 26),
+  hover: areaMarker(AREA_PURPLE_DARK, 30),
+  active: areaMarker(AREA_PURPLE_DARK, 30),
+};
+
+// markers close together, as one with their count
+const countStyles = {};
+export function avalancheCountStyle(count) {
+  if (!countStyles[count]) {
+    countStyles[count] = new Style({
+      image: new Circle({
+        radius: 12,
+        fill: new Fill({ color: AREA_PURPLE }),
+        stroke: new Stroke({ color: '#FFFFFF', width: 2 }),
+      }),
+      text: new Text({
+        font: '700 12px BC Sans',
+        fill: new Fill({ color: '#FFFFFF' }),
+        text: String(count),
+        offsetY: 1,
+      }),
+    });
+  }
+  return countStyles[count];
+}
+
+// the route between the pins while an area is created or edited
+const avalancheRouteStyle = areaLine(AREA_PURPLE, 5);
+export const avalancheRouteStyles = {
+  static: avalancheRouteStyle,
+  hover: avalancheRouteStyle,
+  active: avalancheRouteStyle,
+};
+
+/* An avalanche area pin: 'start', 'end' or 'mid', drawn `scale` times its
+ * size.  Midpoints show `label`.  End pins sit above start pins, and both
+ * above midpoints.
+ */
+export function avalanchePinStyle(kind, scale = 1, label = '') {
+  if (kind === 'start') {
+    return new Style({
+      image: new Icon({ src: '/pin-start.svg', width: 28 * scale, height: 28 * scale }),
+      zIndex: 30,
+    });
+  }
+
+  if (kind === 'end') {
+    return new Style({
+      // anchored at the tip
+      image: new Icon({
+        src: '/pin-avalanche-end.svg', width: 22 * scale, height: 28 * scale, anchor: [0.5, 555 / 598],
+      }),
+      zIndex: 31,
+    });
+  }
+
+  return new Style({
+    image: new Circle({
+      radius: 10 * scale,
+      fill: new Fill({ color: BC_BLUE }),
+      stroke: new Stroke({ color: '#FFFFFF', width: 2.5 }),
+    }),
+    text: new Text({
+      font: `700 ${Math.round(11 * scale)}px BC Sans`,
+      fill: new Fill({ color: '#FFFFFF' }),
+      text: label,
+      offsetY: 1,
+    }),
+    zIndex: 20,
+  });
+}
 
 export default {
   pin: {

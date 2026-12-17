@@ -39,15 +39,37 @@ proj4.defs([
 
 export const MapContext = createContext();
 
+/* Features at a pixel in the layers that pass `layerFilter`, topmost first.
+ * A layer can set `hitTolerance` to be found that many pixels away; its
+ * features come before those of layers without one.
+ */
+export function featuresAtPixel(map, pixel, layerFilter) {
+  const tolerances = new Set(map.getAllLayers()
+    .filter((layer) => layer.hitTolerance && layerFilter(layer))
+    .map((layer) => layer.hitTolerance));
+
+  const found = [...tolerances].sort((a, b) => b - a).flatMap((hitTolerance) => (
+    map.getFeaturesAtPixel(pixel, {
+      hitTolerance,
+      layerFilter: (layer) => layer.hitTolerance === hitTolerance && layerFilter(layer),
+    })
+  ));
+
+  return found.concat(map.getFeaturesAtPixel(pixel, {
+    layerFilter: (layer) => !layer.hitTolerance && layerFilter(layer),
+  }));
+}
+
 // handles toggling the hover state over OpenLayers features and displaying
 // their preferred cursor
 export function pointerMove(e) {
+  // a dragged pin may be snapped away from the pointer
+  if (e.dragging) { return; }
+
   const mapEl = e.map.getTargetElement();
   const currentCursor = mapEl.style.cursor;
 
-  const feature = e.map.getFeaturesAtPixel(e.pixel, {
-    layerFilter: (layer) => layer.listenForHover,
-  })[0];
+  const feature = featuresAtPixel(e.map, e.pixel, (layer) => layer.listenForHover)[0];
   if (feature?.noHover || feature?.get('isPreview')) {
     return;
   }
@@ -62,11 +84,12 @@ export function pointerMove(e) {
     return;
   }
 
-  if (e.map.hoveredFeature && e.map.hoveredFeature !== feature) {
+  const changed = e.map.hoveredFeature !== feature;
+  if (e.map.hoveredFeature && changed) {
     e.map.hoveredFeature.set('hovered', false);
   }
 
-  if (currentCursor === 'default') {
+  if (currentCursor === 'default' || changed) {
     mapEl.style.cursor = feature.get('cursor');
   }
 
@@ -288,6 +311,10 @@ export class Drag extends PointerInteraction {
     this.dispatch = options.dispatch;
     this.resetContextMenu = options.resetContextMenu
 
+    // the latest drag event for a feature with dragMove, and its pending frame
+    this.moveEvent_ = null;
+    this.frame_ = null;
+
     /**
      * @type {import('ol/coordinate.js').Coordinate}
      * @private
@@ -323,20 +350,37 @@ function handleDownEvent(evt) {
     this.resetContextMenu();
   }
 
-  const feature = map.getFeaturesAtPixel(evt.pixel, {
-    layerFilter: (layer) => layer.canDragFeatures,
-  })[0];
+  const feature = featuresAtPixel(map, evt.pixel, (layer) => layer.canDragFeatures)[0];
 
   const canDrag = feature?.get('canDrag');
   if (canDrag) {
-    map.route?.clear();
     this.coordinate_ = evt.coordinate;
     feature.set('dragStartCoordinate', [...feature.getGeometry().getCoordinates()]);
-    feature.getGeometry().setCoordinates(evt.coordinate);
     this.feature_ = feature;
+
+    // a feature with dragMove places itself, and stays put until dragged
+    if (!feature.dragMove) {
+      map.route?.clear();
+      feature.getGeometry().setCoordinates(evt.coordinate);
+    }
   }
 
   return canDrag;
+}
+
+/* Moves the feature to where its dragMove puts the latest drag event; it
+ * stays put when dragMove returns nothing
+ */
+function moveFeature(drag) {
+  const evt = drag.moveEvent_;
+  drag.frame_ = null;
+  drag.moveEvent_ = null;
+  if (!evt || !drag.feature_) { return; }
+
+  const coordinate = drag.feature_.dragMove(evt.coordinate, evt);
+  if (coordinate) {
+    drag.feature_.getGeometry().setCoordinates(coordinate);
+  }
 }
 
 /**
@@ -348,14 +392,30 @@ function handleDragEvent(evt) {
     this.previousCursor_ = mapEl.style.cursor;
     mapEl.style.cursor = 'grabbing';
   }
-  this.feature_.getGeometry().setCoordinates(evt.coordinate);
   this.coordinate_ = evt.coordinate;
+
+  // at most one dragMove per animation frame
+  if (this.feature_.dragMove) {
+    this.moveEvent_ = evt;
+    if (!this.frame_) {
+      this.frame_ = requestAnimationFrame(() => moveFeature(this));
+    }
+    return;
+  }
+
+  this.feature_.getGeometry().setCoordinates(evt.coordinate);
 }
 
 /**
  * @return {boolean} `false` to stop the drag sequence.
  */
 function handleUpEvent(e) {
+  // the last move lands before the drop
+  if (this.frame_) {
+    cancelAnimationFrame(this.frame_);
+    moveFeature(this);
+  }
+
   e.map.getTargetElement().style.cursor = this.previousCursor_;
   this.previousCursor_ = undefined;
   if (e.originalEvent?.button === 0) { // ignore right or middle click
@@ -409,7 +469,10 @@ const MIN_ZOOM = {
   'yield': 15,
 };
 
-export function getDRA(coords, point, map) {
+/* `prefer`, if given, is a test of a segment's properties: where roads meet,
+ * a segment that passes it wins over one within a metre that doesn't.
+ */
+export function getDRA(coords, point, map, prefer) {
   /* Resolution is projection unit per pixel.  For EPSG:3857, the unit is
    * meter; if the resolution is 30, then one pixel represents 30m.
    */
@@ -468,7 +531,7 @@ export function getDRA(coords, point, map) {
               snapped = turf.nearestPointOnLine(line, point2, { units: "meters" });
             }
           }
-          if (!closest || snapped.properties.dist < closest.properties.dist) {
+          if (!closest || isNearer(snapped, feat, closest, feature, prefer)) {
             closest = snapped;
             feature = feat;
           }
@@ -482,6 +545,36 @@ export function getDRA(coords, point, map) {
         return {properties: feature.properties, closest };
       }
       return {}; // no acceptable road found
+    });
+}
+
+const DRA_SEGMENT_LIMIT = 1000;
+
+/* DRA road segments inside the extent (in map coordinates) that also match
+ * the CQL filter, as GeoJSON features in lng/lat, or null when there are too
+ * many to fetch them all.  The vector tile roads carry no names, so a road is
+ * found by name here.
+ */
+export function getDRASegments(extent, filter) {
+  const [ minX, minY, maxX, maxY ] = extent;
+  const corners = [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY], [minX, minY]]
+    .map((corner) => g2bc(corner).join(' '));
+  const params = new URLSearchParams({
+    service: 'WFS',
+    version: '2.0.0',
+    request: 'GetFeature',
+    typeNames: 'pub:WHSE_BASEMAPPING.DRA_DGTL_ROAD_ATLAS_MPAR_SP',
+    outputFormat: 'application/json',
+    count: DRA_SEGMENT_LIMIT,
+    srsName: 'EPSG:4326',
+    cql_filter: `INTERSECTS(GEOMETRY, POLYGON((${corners.join(', ')}))) AND ${filter}`,
+  });
+
+  return fetch('https://openmaps.gov.bc.ca/geo/wfs?' + params, {'mode': 'cors'})
+    .then((body) => body.json())
+    .then((data) => {
+      const features = data.features || [];
+      return features.length < DRA_SEGMENT_LIMIT ? features : null;
     });
 }
 
@@ -540,6 +633,16 @@ export const selectStyle = {
   },
 };
 
+// whether a segment's snapped point beats the closest so far, for getDRA
+function isNearer(snapped, feat, closest, feature, prefer) {
+  const diff = snapped.properties.dist - closest.properties.dist;
+  if (prefer && Math.abs(diff) <= 1) {
+    const preferred = !!prefer(feat.properties);
+    if (preferred !== !!prefer(feature.properties)) { return preferred; }
+  }
+  return diff < 0;
+}
+
 function getLine(coords, name) {
   const f = new Feature({
     geometry: new MultiLineString(coords),
@@ -553,9 +656,9 @@ function getLine(coords, name) {
 
 /* Finds the nearest road segment on the underlying vector tile to the
  * coordinate, then finds the nearest point on that segment and returns that
- * point.
+ * point, or null when no road is near.
  */
-export function getSnapped(coordinate, pixel, map) {
+export function snapToRoad(coordinate, pixel, map) {
   const point = turf.point(g2ll(coordinate));
   let closest;
   const name = 'snapped lines';
@@ -582,7 +685,18 @@ export function getSnapped(coordinate, pixel, map) {
       return feature;
     });
 
-  if (closest) {
+  if (!closest) { return null; }
+  closest.debugLine.setStyle(lineStyle2);
+  return ll2g(closest.snapped.geometry.coordinates);
+}
+
+/* As snapToRoad, falling back to the coordinate itself, and clearing other
+ * features from the event pins layer once a road is found.
+ */
+export function getSnapped(coordinate, pixel, map) {
+  const snapped = snapToRoad(coordinate, pixel, map);
+
+  if (snapped) {
     map.pins.getSource().getFeatures().forEach((f) => {
       if (
         f.ol_uid === map.start?.ol_uid ||
@@ -593,9 +707,8 @@ export function getSnapped(coordinate, pixel, map) {
       ) { return; }
       map.pins.getSource().removeFeature(f);
     })
-    closest.debugLine.setStyle(lineStyle2);
   }
-  return closest ? ll2g(closest.snapped.geometry.coordinates) : coordinate;
+  return snapped || coordinate;
 }
 
 /* Takes a renderfeatures flat coordinates and returns a nested array of
