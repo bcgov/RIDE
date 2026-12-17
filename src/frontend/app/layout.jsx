@@ -122,7 +122,7 @@ export default function Layout() {
   const showUsersLink = has_organization && authContext.is_superuser && has_organization;
   const showRoadConditionsLink = has_organization;
   const showChainUpsLink = has_organization && authContext.is_superuser;
-  // DBC22-7472: the Avalanche page is for approvers, unlike the superuser-only chain-ups
+  // the Avalanche page is for approvers, while chain-ups are for superusers only
   const showAvalancheLink = has_organization && authContext.is_approver;
 
   /* Rendering */
