@@ -6,6 +6,7 @@ import * as turf from '@turf/turf';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTrashCan, faXmark } from '@fortawesome/pro-regular-svg-icons';
 
+import { Feature } from 'ol';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
@@ -16,7 +17,7 @@ import { Icon, Style } from 'ol/style';
 import { AlertContext, AuthContext, MapContext } from '../../../contexts.js';
 
 import { g2ll, getDRA, ll2g, selectFeature } from '../helpers.js';
-import { lineStyle2 } from '../styles.js';
+import { clickedPointStyle, lineStyle2 } from '../styles.js';
 import RoadDataPanel, { nearestLines } from '../RoadDataPanel.jsx';
 import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
@@ -218,7 +219,16 @@ export default function EventsLayer({ event, dispatch }) {
     };
     setRoadData({ coords, side });
 
-    getDRA(coordinate, null, targetMap)
+    const pending = getDRA(coordinate, null, targetMap); // clears the previous highlight
+
+    // mark where the user clicked; distances in the panel are measured from here
+    const debugSource = targetMap.get('debug').getSource();
+    debugSource.remove('dra click');
+    const marker = new Feature({ geometry: new Point(coordinate), name: 'dra click' });
+    marker.setStyle(clickedPointStyle);
+    debugSource.addFeature(marker);
+
+    pending
       .then((dra) => {
         update({ dra });
         const picked = dra.candidates?.[0];
@@ -238,6 +248,7 @@ export default function EventsLayer({ event, dispatch }) {
     roadDataRequestRef.current = null;
     setRoadData(null);
     map?.get('debug').getSource().remove('dra lines');
+    map?.get('debug').getSource().remove('dra click');
   };
 
   const contextHandler = (e) => {
