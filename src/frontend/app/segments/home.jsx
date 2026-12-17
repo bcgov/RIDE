@@ -510,9 +510,9 @@ export default function Home() {
           <div className={'event-panel-backdrop'} />
 
           <div className={'event-side-panel'}>
-            <div className={'panel-content'}>
+            <div className={'panel-content panel-pair'}>
               {event.showPreview &&
-                <div className={'panel-preview'}>
+                <div className={'panel-preview panel-pair-preview'}>
                   <Preview
                     event={event}
                     dispatch={dispatch}
@@ -523,7 +523,7 @@ export default function Home() {
                 </div>
               }
 
-              <div className={'panel-form'}>
+              <div className={'panel-form panel-pair-form'}>
                 <RcsForm
                   segPks={checkedSegs}
                   preview={() => dispatch({ type: 'set', value: { showPreview: !event.showPreview } })}

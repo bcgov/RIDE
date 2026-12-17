@@ -10,23 +10,26 @@ const eventsAdapter = createEntityAdapter({
   sortComparer: (a, b) => { return b.last_updated < a.last_updated ? 1 : -1; }
 })
 
+// Event times as TZDates in the start's time zone, as the event form expects
+export function withTzDates(event) {
+  const timezone = event.location.start.timezone || 'America/Vancouver';
+  if (event.timing.nextUpdate) {
+    event.timing.nextUpdate = new TZDate(event.timing.nextUpdate, timezone);
+  }
+  if (event.timing.startTime) {
+    event.timing.startTime = new TZDate(event.timing.startTime, timezone);
+  }
+  if (event.timing.endTime) {
+    event.timing.endTime = new TZDate(event.timing.endTime, timezone);
+  }
+  return event;
+}
+
 export const refreshThunk = createAsyncThunk(
   'events/refresh',
   async () => {
     const response = await client.get(`${API_HOST}/api/events/relevant`);
-    return response.data.map((event) => {
-      const timezone = event.location.start.timezone || 'America/Vancouver';
-      if (event.timing.nextUpdate) {
-        event.timing.nextUpdate = new TZDate(event.timing.nextUpdate, timezone);
-      }
-      if (event.timing.startTime) {
-        event.timing.startTime = new TZDate(event.timing.startTime, timezone);
-      }
-      if (event.timing.endTime) {
-        event.timing.endTime = new TZDate(event.timing.endTime, timezone);
-      }
-      return event;
-    });
+    return response.data.map(withTzDates);
   },
   {
     condition(arg, thunkApi) {

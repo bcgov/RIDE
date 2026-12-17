@@ -1,0 +1,83 @@
+@use "../../styles/variables.scss" as *;
+
+.ride-radio-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+// Form / radio item: 32px, 2px 8px, 4px radius; selected is tinted with a blue border
+.ride-radio-tile {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: $White;
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Primary;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+
+  // :where keeps this below the checked state
+  &:where(:not([data-disabled])):hover {
+    background: $Grey20;
+  }
+
+  &-radio {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border: 1px solid $Input-border;
+    border-radius: 50%;
+    background: $White;
+    transition: border-color 120ms ease-out, border-width 120ms ease-out;
+
+    // The tile shows keyboard focus instead
+    &:focus {
+      outline: none;
+    }
+  }
+
+  &-label {
+    cursor: inherit;
+
+    // Covers the tile, so its padding is clickable too
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+  }
+
+  &:has(> [data-focus]) {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  &:has(> [data-checked]) {
+    background: $Blue10;
+    border-color: $Focus;
+    color: $BC-Blue;
+
+    .ride-radio-tile-radio {
+      border: 4px solid $BC-Blue;
+    }
+  }
+
+  &[data-disabled] {
+    cursor: default;
+  }
+
+  @include reduced-motion {
+    &,
+    &-radio {
+      transition: none;
+    }
+  }
+}

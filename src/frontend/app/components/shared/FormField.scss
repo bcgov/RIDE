@@ -1,0 +1,214 @@
+@use "../../styles/variables.scss" as *;
+
+.ride-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+
+  &-label {
+    @include field-label;
+  }
+
+  &-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  // A <p>, so reset the global paragraph styles; 4px under the control
+  &-message {
+    max-width: none;
+    margin: -4px 0 0;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 18px;
+    color: $Grey80;
+  }
+
+  &-error {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: $Red-dark;
+
+    svg {
+      display: block;
+      flex: none;
+      width: 12px;
+      height: 12px;
+    }
+  }
+}
+
+// Focus ring for the controls: 2px, 1px off the border
+@mixin control-focus {
+  outline: 2px solid $Focus;
+  outline-offset: 1px;
+}
+
+// Text field (Headless Input or a plain <input>) and textarea
+.ride-field-input {
+  @include form-control;
+
+  &:hover {
+    border-color: $Input-border;
+  }
+
+  &:focus-visible {
+    @include control-focus;
+  }
+
+  &:disabled {
+    background-color: $Grey-invert;
+    border-color: $Divider;
+    color: $Type-Disabled;
+    cursor: not-allowed;
+  }
+}
+
+textarea.ride-field-input {
+  display: block;
+  height: 70px;
+  min-height: 70px;
+  padding: 8px;
+  resize: none;
+}
+
+// Native dropdown (FieldSelect): chevron-down 12x14 at the right
+.ride-field-select {
+  position: relative;
+  display: flex;
+  min-width: 0;
+
+  &-control {
+    @include form-control;
+    appearance: none;
+    padding-right: 32px;
+    cursor: pointer;
+
+    &:hover {
+      border-color: $Input-border;
+    }
+
+    &:focus-visible {
+      @include control-focus;
+    }
+
+    &:disabled {
+      background-color: $Grey-invert;
+      border-color: $Divider;
+      color: $Type-Disabled;
+      cursor: not-allowed;
+    }
+  }
+
+  &-icon {
+    position: absolute;
+    top: 50%;
+    right: 11px;
+    width: 12px;
+    height: 14px;
+    transform: translateY(-50%);
+    color: $Type-Secondary;
+    pointer-events: none;
+  }
+}
+
+// react-select in the form field style: give the Select className and
+// classNamePrefix "form-select". Two classes deep to hold over its own styles.
+.form-select {
+  .form-select__control {
+    @include form-control;
+    height: auto;
+    min-height: 32px;
+    padding: 0;
+    box-shadow: none;
+    cursor: pointer;
+    transition: none;
+
+    &:hover {
+      border-color: $Input-border;
+    }
+
+    // react-select forces outline off, so the ring is a shadow
+    &--is-focused {
+      box-shadow: 0 0 0 1px $White, 0 0 0 3px $Focus;
+    }
+
+    &--is-disabled {
+      background-color: $Grey-invert;
+      color: $Type-Disabled;
+      cursor: not-allowed;
+    }
+  }
+
+  .form-select__value-container {
+    padding: 0 0 0 8px;
+  }
+
+  .form-select__single-value,
+  .form-select__input-container {
+    margin: 0;
+    padding: 0;
+    color: $Type-Primary;
+  }
+
+  .form-select__placeholder {
+    margin: 0;
+    color: $Type-Disabled;
+  }
+
+  // 10px plus the 1px border: 11px from the edge, as on FieldSelect
+  .form-select__dropdown-indicator {
+    padding: 0 10px 0 8px;
+    color: $Type-Secondary;
+
+    svg {
+      width: 12px;
+      height: 14px;
+    }
+  }
+
+  .form-select__menu {
+    margin: 4px 0;
+    border-radius: 4px;
+    box-shadow: $Shadow-depth-8;
+    z-index: 2;
+  }
+
+  .form-select__menu-list {
+    padding: 4px 0;
+  }
+
+  .form-select__option {
+    padding: 6px 8px;
+    font-size: 14px;
+    line-height: 20px;
+    color: $Type-Primary;
+    cursor: pointer;
+
+    &--is-focused {
+      background-color: $Grey20;
+    }
+
+    &--is-selected {
+      background-color: $Blue10;
+      color: $BC-Blue;
+    }
+
+    &:active {
+      background-color: $Grey30;
+    }
+  }
+}
+
+// Error state
+.ride-field[data-invalid] {
+  .ride-field-input,
+  .ride-field-select-control,
+  .form-select .form-select__control {
+    border-color: $Error;
+  }
+}

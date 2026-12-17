@@ -1,0 +1,110 @@
+@use "../../styles/variables.scss" as *;
+
+// An edit panel with a preview open beside it, to its left.
+// Markup:
+//   .panel-pair: wraps both; --panel-pair-width is the preview's width
+//   .panel-pair-form: holds a PanelShell with an edit bar; stacks above the preview
+//   .panel-pair-preview: the preview
+//   .panel-pair-status: the preview's own status bar, hidden while the edit bar spans it
+// Either part may carry [hidden] or Headless UI Transition's data-closed / data-leave
+// while it is away, so the bar follows the panels in and out.
+// With the preview open, the edit bar stretches over it, the highway moves to its far
+// left and the status pill sits at its right. The part over the preview is revealed
+// right to left in step with the preview: 240ms in, 120ms out.
+
+$pair-width: var(--panel-pair-width, 392px);
+$form-open: ".panel-pair-form:not([hidden], [data-leave])";
+$preview-open: ".panel-pair-preview:not([hidden], [data-closed], [data-leave])";
+
+.panel-pair {
+  --panel-pair-width: 392px;
+
+  .panel-pair-form {
+    overflow: visible;
+  }
+
+  // The bar over the preview, clipped away until the preview opens
+  .ride-panel-edit-bar::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    width: $pair-width;
+    background: $Edit-bar;
+    border-top-left-radius: var(--ride-panel-corner);
+    clip-path: inset(0 0 0 100%);
+    transition: clip-path 120ms ease-in;
+  }
+
+  .ride-panel-bar-label {
+    transition: transform 120ms ease-in;
+  }
+
+  // Right-aligned over the preview, 8px in from the form
+  .ride-panel-bar-status {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 8px);
+    display: flex;
+    transform: translateY(-50%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 120ms ease-in, visibility 0s linear 120ms;
+  }
+
+  @include reduced-motion {
+    .ride-panel-edit-bar::before,
+    .ride-panel-bar-label,
+    .ride-panel-bar-status {
+      transition: none;
+    }
+  }
+}
+
+// Form open: the preview starts under the edit bar, square at the top
+.panel-pair:has(#{$form-open} .ride-panel-edit-bar) {
+  .panel-pair-preview {
+    margin-top: $Edit-bar-height;
+    border-top-left-radius: 0;
+  }
+
+  .panel-pair-status {
+    display: none;
+  }
+}
+
+// Preview open: the edit bar spans both panels
+.panel-pair:has(#{$preview-open}) {
+  .ride-panel-edit-bar {
+    border-top-left-radius: 0;
+
+    &::before {
+      clip-path: inset(0);
+      transition: clip-path 240ms $Anim-enter;
+    }
+  }
+
+  // Kept within the preview, so a long highway never runs past it into the form
+  .ride-panel-bar-label {
+    flex: 0 1 auto;
+    max-width: calc(#{$pair-width} - 32px);
+    transform: translateX(calc(-1 * #{$pair-width}));
+    transition: transform 240ms $Anim-enter;
+  }
+
+  .ride-panel-bar-status {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 240ms $Anim-enter, visibility 0s;
+  }
+
+  @include reduced-motion {
+    .ride-panel-edit-bar::before,
+    .ride-panel-bar-label,
+    .ride-panel-bar-status {
+      transition: none;
+    }
+  }
+}

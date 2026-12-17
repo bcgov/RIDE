@@ -10,6 +10,7 @@ from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.organizations.models import ServiceArea
 from apps.segments.models import AvalancheArea, Route, Segment, nearest_segment
+from apps.segments.serializers import has_active_events as area_has_active_events
 
 URL = '/api/avalanche-areas'
 ROAD = 'Highway 1'
@@ -104,19 +105,20 @@ class AvalancheAreaTestCase(TestCase):
         return response.json()
 
     def create_event(self, event_id, coords=None, road=ROAD, category='Avalanche',
-                     status='Active', approved=True):
+                     status='Active', approved=True, **fields):
         start, end = coords or (self.start, self.end)
-        return Event.objects.create(
-            id=event_id,
-            user=self.superuser,
-            event_type=EventType.INCIDENT,
-            category=category,
-            status=status,
-            approved=approved,
-            start={'name': road, 'coords': list(start)},
-            end={'name': road, 'coords': list(end)},
-            geometry=GeometryCollection(Point(start), Point(end), LineString(start, end)),
-        )
+        return Event.objects.create(**{
+            'id': event_id,
+            'user': self.superuser,
+            'event_type': EventType.INCIDENT,
+            'category': category,
+            'status': status,
+            'approved': approved,
+            'start': {'name': road, 'coords': list(start)},
+            'end': {'name': road, 'coords': list(end)},
+            'geometry': GeometryCollection(Point(start), Point(end), LineString(start, end)),
+            **fields,
+        })
 
     def listed(self):
         self.client.force_login(self.superuser)
@@ -175,6 +177,7 @@ class TestCreate(AvalancheAreaTestCase):
         assert area['district'] == self.service_area.parent_id
         named = Route.objects.filter(name=ROAD).first()
         assert area['route'] == nearest_segment(Point(*self.start, srid=4326), named).route_id
+        assert area['road_name'] == ROAD
         assert area['user']['id'] == self.superuser.id
         assert area['has_active_events'] is False
         assert area['geometry']['type'] == 'LineString'
@@ -282,6 +285,7 @@ class TestCreate(AvalancheAreaTestCase):
                 point('end', 'End', self.end, road=road),
             ])
             assert area['route'] == route_id
+            assert area['road_name'] == road
             self.client.delete(f'{URL}/{area["id"]}')
 
     def test_start_in_service_area(self):
@@ -549,6 +553,37 @@ class TestActiveEvents(AvalancheAreaTestCase):
         self.create_event('RIDE-1', road='Hwy 95')
         assert self.has_active_events() is True
 
+    def link(self, area_id=None):
+        return {'avalanche_area': area_id or self.area['id'], 'avalanche_start': 'start', 'avalanche_end': 'end'}
+
+    def test_linked_event_far_away(self):
+        x, y = self.end
+        self.create_event('RIDE-1', coords=((x + 0.1, y), (x + 0.2, y)), road='Highway 14', **self.link())
+        assert self.has_active_events() is True
+
+    def test_linked_event_without_geometry(self):
+        self.create_event('RIDE-1', geometry=None, **self.link())
+        assert self.has_active_events() is True
+
+    def test_linked_event_cleared(self):
+        self.create_event('RIDE-1', status='Inactive', **self.link())
+        assert self.has_active_events() is False
+
+    def test_event_linked_to_another_area(self):
+        # on this area's line, but linked events lock only their own area
+        other = self.create_area(name='Second', **self.beyond_end())
+        self.create_event('RIDE-1', **self.link(other['id']))
+        assert self.has_active_events() is False
+        assert self.listed()[other['id']]['has_active_events'] is True
+
+    def test_unsaved_area(self):
+        self.create_event('RIDE-1', geometry=None, **self.link())
+        unsaved = AvalancheArea(points=self.payload()['points'], geometry=LineString(self.start, self.end, srid=4326))
+        assert area_has_active_events(unsaved) is False
+
+        self.create_event('RIDE-2')
+        assert area_has_active_events(unsaved) is True
+
 
 class TestUpdateAndDelete(AvalancheAreaTestCase):
     def setUp(self):
@@ -599,3 +634,8 @@ class TestUpdateAndDelete(AvalancheAreaTestCase):
             self.detail, {'name': 'Renamed'}, content_type='application/json'
         ).status_code == 200
         assert self.client.delete(self.detail).status_code == 204
+
+    def test_delete_takes_the_lock(self):
+        with patch.object(AvalancheArea, 'lock_ids', wraps=AvalancheArea.lock_ids) as lock_ids:
+            assert self.client.delete(self.detail).status_code == 204
+        lock_ids.assert_called_once()

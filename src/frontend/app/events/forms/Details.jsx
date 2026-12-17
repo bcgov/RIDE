@@ -1,90 +1,112 @@
-import { useRef } from 'react';
+// React
+import { useId, useRef } from 'react';
 
+// External imports
 import Select from 'react-select';
 
+// Internal imports
 import { FORM_CATEGORIES, FORM_CATEGORY_PHRASE, FORM_PHRASES, PHRASES_LOOKUP } from "../references";
-import { selectStyle } from '../../components/Map/helpers';
+import FormCard from '../../components/shared/FormCard';
+import FormField, { FieldSelect, FORM_SELECT_COMPONENTS } from '../../components/shared/FormField';
+import RadioTiles from '../../components/shared/RadioTiles';
 
-export default function Details({ errors, event, dispatch }) {
+const SEVERITIES = [
+  { value: 'Minor', label: 'Minor (30- min)' },
+  { value: 'Major', label: 'Major (30+ min)' },
+];
+
+// Props:
+//   lockedCategory: when set, Category is fixed and shows as this text
+export default function Details({ errors, event, dispatch, lockedCategory }) {
   const catRef = useRef();
   const sitRef = useRef();
+  const categoryId = useId();
+  const situationId = useId();
 
-  const hasErrors = !!(errors.direction || errors.severity || errors.category || errors.situation);
-  return <>
-    <div className={`title ${hasErrors && 'error'}`}>
-      <p><strong>Details</strong></p>
-    </div>
-
-    <div className="row">
-      <div className={`input ${errors.direction ? 'error' : ''}`}>
-        <label>Direction</label>
-        <select
-         name="direction"
-         defaultValue={event.details.direction}
-         onChange={(e) => dispatch({ type: 'set', value: { section: 'details', direction: e.target.value }})}
+  return (
+    <FormCard title="Event details" className="event-details-card">
+      <FormField label="Direction" error={errors.direction}>
+        <FieldSelect
+          name="direction"
+          defaultValue={event.details.direction}
+          invalid={!!errors.direction}
+          onChange={(e) => dispatch({ type: 'set', value: { section: 'details', direction: e.target.value }})}
         >
           <option>Both directions</option>
           <option>Northbound</option>
           <option>Eastbound</option>
           <option>Southbound</option>
           <option>Westbound</option>
-        </select>
-      </div>
+        </FieldSelect>
+      </FormField>
 
-      <div className={`input ${errors.severity ? 'error' : ''}`}>
-        <label>Severity</label>
-        <select
-          name="severity"
-          defaultValue={event.details.severity}
-          onChange={(e) => {
-            if (e.target.value === event.details.severity) { return; }
-            dispatch({ type: 'set severity', value: e.target.value })
-          }}
-        >
-          <option value="Minor">Minor (30- minute delay)</option>
-          <option value="Major">Major (30+ minute delay)</option>
-        </select>
-      </div>
-    </div>
+      <FormField label="Delay severity" error={errors.severity}>
+        {({ labelId, describedBy }) => (
+          <RadioTiles
+            name="severity"
+            aria-labelledby={labelId}
+            aria-describedby={describedBy}
+            options={SEVERITIES}
+            value={event.details.severity}
+            onChange={(value) => {
+              if (value === event.details.severity) { return; }
+              dispatch({ type: 'set severity', value });
+            }}
+          />
+        )}
+      </FormField>
 
-    <div className={`input ${errors.category ? 'error' : ''}`} style={{marginBottom: '0.5rem'}}>
-      <label>
-        Category
-        <span className="error-message">{errors?.category}</span>
-      </label>
-      <Select
-        ref={catRef}
-        value={[{ value: event.details.category, label: event.details.category }]}
-        onChange={(changed, action) => {
-          if (action.action === 'clear' || changed.value === event.details.category) { return; }
-          sitRef.current.clearValue();
-          dispatch({ type: 'set category', value: changed.value });
-        }}
-        options={FORM_CATEGORIES[event.type].map((cat) => ({
-          value: cat, label: cat,
-        }))}
-        styles={selectStyle}
-      />
-    </div>
+      { lockedCategory
+        ? <FormField label="Category" plainLabel>
+            <p className="event-field-text">{lockedCategory}</p>
+          </FormField>
 
-    <div className={`input ${errors.situation ? 'error' : ''}`} style={{marginBottom: '0.5rem'}}>
-      <label>
-        Situation
-        <span className="error-message">{errors?.situation}</span>
-      </label>
-      <Select
-        ref={sitRef}
-        value={[{ value: event.details.situation, label: PHRASES_LOOKUP[event.details.situation] }]}
-        placeholder=""
-        onChange={(changed, action) => {
-          if (action.action === 'clear') { return; }
-          dispatch({ type: 'set situation', value: changed.value, previous: event.details.situation })
-        }}
-        options={(FORM_CATEGORY_PHRASE[event.type][event.details.category] || FORM_PHRASES[event.type]).map((item, ii) => (
-          { value: item.id, label: item.phrase }
-        ))}
-        styles={selectStyle}
-      />
-    </div>
-  </>;
+        : <FormField label="Category" htmlFor={categoryId} error={errors.category}>
+            {({ describedBy }) => (
+              <Select
+                ref={catRef}
+                inputId={categoryId}
+                className="form-select"
+                classNamePrefix="form-select"
+                components={FORM_SELECT_COMPONENTS}
+                aria-invalid={!!errors.category}
+                aria-errormessage={errors.category ? describedBy : undefined}
+                value={[{ value: event.details.category, label: event.details.category }]}
+                onChange={(changed, action) => {
+                  if (action.action === 'clear' || changed.value === event.details.category) { return; }
+                  sitRef.current.clearValue();
+                  dispatch({ type: 'set category', value: changed.value });
+                }}
+                options={FORM_CATEGORIES[event.type].map((cat) => ({
+                  value: cat, label: cat,
+                }))}
+              />
+            )}
+          </FormField>
+      }
+
+      <FormField label="Situation" htmlFor={situationId} error={errors.situation}>
+        {({ describedBy }) => (
+          <Select
+            ref={sitRef}
+            inputId={situationId}
+            className="form-select"
+            classNamePrefix="form-select"
+            components={FORM_SELECT_COMPONENTS}
+            aria-invalid={!!errors.situation}
+            aria-errormessage={errors.situation ? describedBy : undefined}
+            value={[{ value: event.details.situation, label: PHRASES_LOOKUP[event.details.situation] }]}
+            placeholder=""
+            onChange={(changed, action) => {
+              if (action.action === 'clear') { return; }
+              dispatch({ type: 'set situation', value: changed.value, previous: event.details.situation })
+            }}
+            options={(FORM_CATEGORY_PHRASE[event.type][event.details.category] || FORM_PHRASES[event.type]).map((item) => (
+              { value: item.id, label: item.phrase }
+            ))}
+          />
+        )}
+      </FormField>
+    </FormCard>
+  );
 }

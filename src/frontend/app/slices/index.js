@@ -1,4 +1,7 @@
 export { default as avalancheAreas, refreshAvalancheAreas } from './avalancheAreas';
+export {
+  default as avalancheEvents, refreshAvalancheEvents, upsertAvalancheEvent, removeAvalancheEvent,
+} from './avalancheEvents';
 export { default as dms, refreshDms } from './dms';
 export { default as events } from './events';
 export { default as routes, refreshRoutes } from './routes';
