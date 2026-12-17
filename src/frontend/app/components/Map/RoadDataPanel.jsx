@@ -62,6 +62,11 @@ const aliasesOf = (p) => [p.ROAD_NAME_ALIAS1, p.ROAD_NAME_ALIAS2, p.ROAD_NAME_AL
 
 const metres = (dist) => `${Math.round(dist)} m`;
 
+// e.g., "3 ignored: local roads need zoom 14."
+const ignoredNote = (skipped, more = false) => (
+  `${skipped.length} ${more ? 'more ' : ''}ignored: ${[...new Set(skipped.map((s) => s.reason))].join('; ')}.`
+);
+
 /* Debug panel for "Get DRA data": shows which DRA segment RIDE picks at a
  * point and why it gets its name, the other segments it considered, and the
  * nearest ITN lines for comparison.
@@ -86,7 +91,12 @@ export default function RoadDataPanel({ data, onClose }) {
         <h4>RIDE name</h4>
         {!dra && !draError && <p>Loading DRA…</p>}
         {draError && <p className="road-data-error">DRA lookup failed: {draError}</p>}
-        {dra && !picked && <p>No usable DRA road near this point.</p>}
+        {dra && !picked && (
+          <p>
+            No usable DRA road near this point.
+            {dra.skipped?.length > 0 && ` ${ignoredNote(dra.skipped)}`}
+          </p>
+        )}
         {picked && (
           <p>
             <span className="road-data-name">{getRoadName(picked.properties) || '(no name)'}</span>
@@ -124,9 +134,7 @@ export default function RoadDataPanel({ data, onClose }) {
             </tbody>
           </table>
           {dra.skipped?.length > 0 && (
-            <p className="road-data-note">
-              {dra.skipped.length} more ignored: {[...new Set(dra.skipped.map((s) => s.reason))].join('; ')}.
-            </p>
+            <p className="road-data-note">{ignoredNote(dra.skipped, true)}</p>
           )}
         </section>
       )}
