@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 // Navigation
 import { NavLink, Outlet, useSearchParams } from 'react-router';
 
+// Redux
+import { useDispatch } from 'react-redux';
+
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBug } from '@fortawesome/pro-solid-svg-icons';
 
@@ -14,6 +17,17 @@ import Alert from "./components/shared/Alert";
 import UserNavigation from "./components/shared/UserNavigation";
 
 import Logo from './shared/icons/Logo.jsx';
+import {
+  refreshConditions,
+  refreshDistricts,
+  refreshDistrictBoundaries,
+  refreshOrganizations,
+  refreshRoutes,
+  refreshSegments,
+  refreshServiceAreas,
+  refreshServiceAreaBoundaries,
+  refreshTrafficImpacts,
+} from './slices';
 
 // Styling
 import './layout.scss';
@@ -51,6 +65,28 @@ export default function Layout() {
 
   globalThis.enableDebuging = () => setDebuggingIsOn(true);
   globalThis.disableDebuging = () => setDebuggingIsOn(false);
+
+  // DBC22-8073: shared lists load once the session allows them: organization
+  // names for any signed-in user, to ask to join one, the rest when verified
+  const storeDispatch = useDispatch();
+  const signedIn = !!authContext.username;
+  const isVerified = !!authContext.is_verified;
+  useEffect(() => {
+    if (signedIn) { storeDispatch(refreshOrganizations()); }
+  }, [signedIn, isVerified, storeDispatch]);  // again with every field once verified
+
+  useEffect(() => {
+    if (!isVerified) { return; }
+
+    storeDispatch(refreshConditions());
+    storeDispatch(refreshDistricts());
+    storeDispatch(refreshRoutes());
+    storeDispatch(refreshServiceAreas());
+    storeDispatch(refreshSegments());
+    storeDispatch(refreshTrafficImpacts());
+    storeDispatch(refreshServiceAreaBoundaries());
+    storeDispatch(refreshDistrictBoundaries());
+  }, [isVerified, storeDispatch]);
 
   // Effects
   useEffect(() => {
@@ -105,6 +141,7 @@ export default function Layout() {
             ret.email = data.email;
             ret.is_superuser = data.is_superuser;
             ret.is_approver = data.is_approver;
+            ret.is_verified = data.is_verified;
             ret.service_areas = Array.isArray(data.service_areas) ? data.service_areas : [];
             ret.request_organization = data.request_organization;
             ret.enable_map_setup = data.enable_map_setup;
@@ -115,6 +152,7 @@ export default function Layout() {
             if (ret.email != prior.email) { return ret; }
             if (ret.is_superuser != prior.is_superuser) { return ret; }
             if (ret.is_approver != prior.is_approver) { return ret; }
+            if (ret.is_verified != prior.is_verified) { return ret; }
             if (ret.request_organization != prior.request_organization) { return ret; }
             if (ret.enable_map_setup != prior.enable_map_setup) { return ret; }
             if ((ret.service_areas || []).join(',') != (prior.service_areas || []).join(',')) { return ret; }
@@ -129,10 +167,12 @@ export default function Layout() {
     return { loginStateKnown: false };
   }
 
-  const has_organization = authContext.loginStateKnown && !authContext.request_organization;
-  const showUsersLink = has_organization && authContext.is_superuser && has_organization;
+  // DBC22-8073: request_organization is false once access is requested, so
+  // use is_verified (in an organization, or a superuser) as the API does
+  const has_organization = authContext.loginStateKnown && !!authContext.is_verified;
+  const showUsersLink = has_organization && authContext.is_superuser;
   const showRoadConditionsLink = has_organization;
-  const showChainUpsLink = has_organization && authContext.is_approver;
+  const showChainUpsLink = has_organization && authContext.is_superuser;
 
   /* Rendering */
   // Main component

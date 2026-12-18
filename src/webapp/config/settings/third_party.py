@@ -75,7 +75,11 @@ if os.name == 'nt':
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.SessionAuthentication',
-    ]
+    ],
+    # DBC22-8073: users in an organization, unless a view says otherwise
+    'DEFAULT_PERMISSION_CLASSES': [
+        'apps.users.permissions.IsVerifiedUser',
+    ],
 }
 
 ROUTE_PLANNER_API_URL = env('ROUTE_PLANNER_API_URL', default='')

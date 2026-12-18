@@ -110,10 +110,17 @@ export default function Home() {
     // Redirect to homepage if not logged in
     if (!authContext.username) {
       navigate('/');
-    }
-  }, [authContext]);
 
+    // DBC22-8073: road conditions are served only to users in an organization
+    } else if (!authContext.is_verified) {
+      navigate('/events/');
+    }
+  }, [authContext, navigate]);
+
+  const isVerified = !!authContext?.is_verified;
   useEffect(() => {
+    if (!isVerified) { return; }
+
     Promise.all([getSegments(), getRoutes()]).then(([segData, routeData]) => {
       // Build a map of route ID -> index in the routes API response
       const routeIndex = {};
@@ -152,7 +159,7 @@ export default function Home() {
 
       setRcsMap(newRcsMap);
     });
-  }, []);
+  }, [isVerified]);
 
   useEffect(() => {
     let filteredSegs = segments;

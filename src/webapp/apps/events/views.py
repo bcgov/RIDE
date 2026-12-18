@@ -11,8 +11,8 @@ from rest_framework import status
 from rest_framework import viewsets
 from rest_framework.views import APIView
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.exceptions import MethodNotAllowed, NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.events.models import Event, Condition
@@ -22,11 +22,12 @@ from apps.events.serializers import EventSerializer, EventHistorySerializer, Eve
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
 from apps.shared import tz_finder
-from apps.users.permissions import IsApprover
+from apps.shared.serializers import ReadOnly
+from apps.users.permissions import IsSuperuser, IsVerifiedUser
 from .enums import EventType
 from .helpers import get_default_next_update, get_chainup_next_update
 from .models import Note, TrafficImpact
-from .serializers import NoteSerializer, PendingSerializer, RcSerializer, ChainUpEventSerializer
+from .serializers import NoteSerializer, PendingSerializer, PublicEventSerializer, RcSerializer, ChainUpEventSerializer
 from .serializers import TrafficImpactSerializer
 
 
@@ -65,12 +66,23 @@ class Events(viewsets.ModelViewSet):
     serializer_class = EventSerializer
     lookup_field = 'id'
     http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+    # DBC22-8073: users in an organization
+    permission_classes = [IsVerifiedUser]
+    public_actions = ('relevant',)  # read by DriveBC
 
     def get_permissions(self):
-        if self.action in ('create', 'update', 'partial_update'):
-            return [EventServiceAreaPermission()]
+        if self.action in self.public_actions:
+            return [AllowAny()]
 
-        return [AllowAny()]
+        permissions = super().get_permissions()
+        if self.action in ('create', 'update', 'partial_update'):
+            permissions.append(EventServiceAreaPermission())
+
+        return permissions
+
+    def list(self, request, *args, **kwargs):
+        # DBC22-8073: RIDE reads events/internal, DriveBC events/relevant
+        raise MethodNotAllowed(request.method)
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -134,10 +146,9 @@ class Events(viewsets.ModelViewSet):
         serializer = EventDiffSerializer(queryset, many=True, context=self.get_serializer_context())
         return Response(serializer.data)
 
-    @action(detail=False)
-    def relevant(self, request):
+    def get_relevant(self):
         # cleared bulk rcs/chainups never shown on map page
-        queryset = Event.relevant.exclude(
+        return Event.relevant.exclude(
             event_type__in=[EventType.ROAD_CONDITION, EventType.CHAIN_UP],
             from_bulk=True,
             status='Inactive',
@@ -150,7 +161,20 @@ class Events(viewsets.ModelViewSet):
             'segment__geometry',
             'chainup__geometry',
         )
-        serializer = EventSerializer(queryset, many=True)
+
+    @action(detail=False)
+    def relevant(self, request):
+        ''' DBC22-8073: public, for DriveBC; approved versions and only the fields it reads '''
+
+        queryset = self.get_relevant().filter(latest_approved=True)
+        serializer = PublicEventSerializer(queryset, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False)
+    def internal(self, request):
+        ''' DBC22-8073: relevant events with every detail, for RIDE's map '''
+
+        serializer = EventSerializer(self.get_relevant(), many=True)
         return Response(serializer.data)
 
     def partial_update(self, request, *args, **kwargs):
@@ -183,6 +207,10 @@ class RoadConditions(Events):
         'segment__geometry',
     )
     serializer_class = RcSerializer
+    public_actions = ()
+    list = viewsets.ModelViewSet.list
+    # not inherited: they return every event type, so only events/ has them
+    relevant = internal = None
 
     def get_queryset(self):
         # Defer unused fields in list page for performance
@@ -329,7 +357,11 @@ class ChainUps(Events):
         'chainup__geometry',
     )
     serializer_class = ChainUpEventSerializer
-    permission_classes = [IsApprover]
+    permission_classes = [IsSuperuser]
+    public_actions = ()
+    list = viewsets.ModelViewSet.list
+    # not inherited: they return every event type, so only events/ has them
+    relevant = internal = None
 
     @action(detail=False, methods=['post'], url_path='toggle')
     def toggle_chainups(self, request):
@@ -422,7 +454,9 @@ class ChainUps(Events):
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': reconfirmed_events}, status=status.HTTP_202_ACCEPTED)
 
 
-class Pending(viewsets.ModelViewSet):
+# DBC22-8073: read only; events are created and changed through Events, which
+# checks the user's service areas
+class Pending(viewsets.ReadOnlyModelViewSet):
     queryset = Event.pending.all().select_related(
         'user',
         'segment',
@@ -433,14 +467,14 @@ class Pending(viewsets.ModelViewSet):
     )
     serializer_class = PendingSerializer
     lookup_field = 'id'
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsVerifiedUser]
 
 
 class Notes(viewsets.ModelViewSet):
     queryset = Note.current.all()
     serializer_class = NoteSerializer
     lookup_field = 'id'
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsVerifiedUser]
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -470,17 +504,26 @@ class Notes(viewsets.ModelViewSet):
         self._check_note_event_permission(self.request.user, serializer.instance.user_id)
         super().perform_update(serializer)
 
+    def perform_destroy(self, instance):
+        # DBC22-8073: as for edits, only the note's author or an approver
+        self._check_note_event_permission(self.request.user, instance.user_id)
+        super().perform_destroy(instance)
+
 
 class TrafficImpacts(viewsets.ModelViewSet):
 
     queryset = TrafficImpact.objects.filter(deleted=False)
     serializer_class = TrafficImpactSerializer
     lookup_field = 'id'
+    # DBC22-8073: read by the event form; only superusers change them
+    permission_classes = [IsSuperuser | (IsVerifiedUser & ReadOnly)]
 
 
 class Conditions(viewsets.ModelViewSet):
     queryset = Condition.objects.all()
     serializer_class = ConditionSerializer
+    # DBC22-8073: read by the event form; only superusers change them
+    permission_classes = [IsSuperuser | (IsVerifiedUser & ReadOnly)]
 
 
 class Closures(APIView):

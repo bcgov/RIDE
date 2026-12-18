@@ -146,8 +146,10 @@ class TestEmailSubscriptions(TestCase):
 
         EmailSubscription.objects.create(user=self.user)
 
-        # the other request's insert lands between the check and this insert
-        with patch.object(QuerySet, 'exists', return_value=False):
+        # the other request's insert lands between the check and this insert;
+        # only subscriptions, so the user's organization is still found
+        exists = QuerySet.exists
+        with patch.object(QuerySet, 'exists', lambda qs: qs.model is not EmailSubscription and exists(qs)):
             response = self.client.post(self.url, self.payload(), content_type='application/json')
 
         self.assertEqual(response.status_code, 400)

@@ -48,8 +48,9 @@ adapter still say DIT when they mean data or user accounts imported from it.
   service areas.
 - The map can show DriveBC dynamic message signs (DMS), district and service
   area boundaries, and route geometries as layers.
-- Approvers in an organization get a Map setup page that shows chain-up
-  segments and their direction, filtered by road and service area. Its road
+- Superusers in an organization get Chain-ups and Map setup pages. Map setup
+  shows chain-up segments and their direction, filtered by road and service
+  area. Its road
   segment and avalanche area layers are empty for now.
 - Users who aren't in an organization are asked to request one. The request
   is emailed to `ACCESS_REQUEST_RECEIVERS` with a link to the user in the

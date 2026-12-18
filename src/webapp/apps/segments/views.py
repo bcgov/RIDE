@@ -5,18 +5,17 @@ from django.contrib.gis.measure import D
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
-from rest_framework import permissions
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, Route, ChainUp
 from apps.segments.serializers import SegmentSerializer, RouteSerializer, ChainUpSerializer
-from apps.users.permissions import IsApprover
+from apps.users.permissions import IsSuperuser, IsVerifiedUser
 
 
 def get_user_segments(user):
@@ -31,10 +30,13 @@ def get_user_segments(user):
     return Segment.objects.filter(id__in=[str(sid) for sid in segment_ids])
 
 
-class SegmentAPIView(ModelViewSet):
+# DBC22-8073: read only, as nothing edits segments through the API yet.
+# Segment editing in map setup will need writes here, for superusers only,
+# as that page is.
+class SegmentAPIView(ReadOnlyModelViewSet):
     queryset = Segment.current.all()
     serializer_class = SegmentSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsVerifiedUser]
 
     def get_queryset(self):
         qs = Segment.current.all() if self.request.user.is_superuser \
@@ -46,17 +48,10 @@ class SegmentAPIView(ModelViewSet):
 class ChainUpAPIView(ModelViewSet):
     queryset = ChainUp.current.all()
     serializer_class = ChainUpSerializer
-    permission_classes = [IsApprover]
+    permission_classes = [IsSuperuser]
 
     def get_queryset(self):
-        if self.request.user.is_approver:
-            qs = ChainUp.current.all()
-        else:
-            user_orgs = self.request.user.organizations.all()
-            user_areas = ServiceArea.objects.filter(organizations__in=user_orgs)
-            qs = ChainUp.current.filter(area__in=user_areas)
-
-        return qs.extra(select={'id_int': 'CAST(id AS INTEGER)'}).order_by('id_int')
+        return ChainUp.current.extra(select={'id_int': 'CAST(id AS INTEGER)'}).order_by('id_int')
 
     def editable_events(self, chainup):
         events = Event.objects.filter(chainup__id=chainup.id, event_type=EventType.CHAIN_UP)
@@ -187,9 +182,10 @@ def route_sort_key(route):
     return (1, 0, route.name)
 
 
-class RouteAPIView(ModelViewSet):
+# DBC22-8073: read only; nothing edits routes through the API
+class RouteAPIView(ReadOnlyModelViewSet):
     serializer_class = RouteSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsVerifiedUser]
 
     def get_queryset(self):
         if self.request.user.is_superuser:
@@ -200,4 +196,9 @@ class RouteAPIView(ModelViewSet):
             route_ids = segments.values_list('route_id', flat=True)
             qs = Route.objects.filter(id__in=route_ids).distinct()
 
-        return sorted(qs, key=route_sort_key)
+        return qs
+
+    def list(self, request, *args, **kwargs):
+        # sorted in Python, after any filtering, as get_object needs a queryset
+        serializer = self.get_serializer(sorted(self.get_queryset(), key=route_sort_key), many=True)
+        return Response(serializer.data)
