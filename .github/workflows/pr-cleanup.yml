@@ -61,12 +61,18 @@ jobs:
       # App first, then the database it depends on
       - name: Uninstall application release
         run: |
-          RELEASE="$(helm list --all --short --filter "^pr-${PR}-ride$")"
+          # Name the statuses instead of using --all, which Helm 4 removed. Without them,
+          # Helm 3 would not list a release left pending or uninstalling.
+          RELEASE="$(helm list --deployed --failed --pending --uninstalling \
+            --short --filter "^pr-${PR}-ride$")"
           if [ -n "$RELEASE" ]; then
             helm uninstall "$RELEASE" --wait --timeout 5m
           else
             echo "Release pr-${PR}-ride not found, skipping"
           fi
+
+          # helm's --wait can return while pods are still shutting down
+          oc wait pods -l "app.kubernetes.io/instance=pr-${PR}-ride" --for=delete --timeout=5m
 
       - name: Remove PR database
         run: |
