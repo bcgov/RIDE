@@ -18,7 +18,7 @@ import { AlertContext, AuthContext, MapContext } from '../../../contexts.js';
 
 import { g2ll, getDRA, ll2g, selectFeature } from '../helpers.js';
 import { clickedPointStyle, lineStyle2 } from '../styles.js';
-import RoadDataPanel, { nearestLines } from '../RoadDataPanel.jsx';
+import RoadDataPanel, { nearestLines, truncation } from '../RoadDataPanel.jsx';
 import { getArea, getMunicipalityName, getReferences, getRFI, getTimezone } from '../roadData.js';
 import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
@@ -37,7 +37,7 @@ import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBound
 // holds the API key server-side and searches a radius around the point.
 async function getITN(coordinate) {
   const [lon, lat] = g2ll(coordinate);
-  return get(`${API_HOST}/api/itn`, { lon, lat, count: 100 });
+  return get(`${API_HOST}/api/itn`, { lon, lat, count: 1000 }); // the endpoint's maximum
 }
 
 
@@ -250,12 +250,12 @@ export default function EventsLayer({ event, dispatch }) {
     getITN(coordinate)
       .then((data) => {
         console.log('ITN data', data); // every line GBA returned, with all fields
-        update({ itn: nearestLines(data?.features, coords, 100) });
+        update({ itn: nearestLines(data?.features, coords, 1000), itnTruncated: truncation(data) });
       })
       .catch((error) => update({ itnError: error.message || 'unknown error' }));
 
     getRFI(coords)
-      .then((data) => update({ rfi: nearestLines(data?.features, coords, 100) }))
+      .then((data) => update({ rfi: nearestLines(data?.features, coords, 1000), rfiTruncated: truncation(data) }))
       .catch((error) => update({ rfiError: error.message || 'unknown error' }));
 
     getMunicipalityName(coords)
@@ -303,8 +303,21 @@ export default function EventsLayer({ event, dispatch }) {
       (authContext?.service_areas || []).map((id) => String(id))
     );
 
+    // debugging: anywhere on the map, as it also explains why an event can't
+    // be created at a point
+    const getDataItem = {
+      label: 'Get data',
+      debugging: true,
+      action: () => {
+        setContextMenu([]);
+        showRoadData(coordinate, pixel, e.map);
+      }
+    };
+
     if (userAreaIds.size === 0) {
-      return []; // user has no organization, so no area permissions
+      // user has no service areas, so no area permissions
+      setContextMenu(feature ? [] : [getDataItem]);
+      return [];
     };
 
     const authorizedBoundaries = Object.values(serviceAreaBoundaries || {}).filter((boundary) => (
@@ -400,18 +413,7 @@ export default function EventsLayer({ event, dispatch }) {
       }
     }
 
-    // debugging: anywhere on the map, as it also explains why an event can't
-    // be created at a point
-    if (!feature) {
-      items.push({
-        label: 'Get data',
-        debugging: true,
-        action: () => {
-          setContextMenu([]);
-          showRoadData(coordinate, pixel, e.map);
-        }
-      });
-    }
+    if (!feature) { items.push(getDataItem); }
 
     if (feature && feature !== map.location) {
       e.stopPropagation();
