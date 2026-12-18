@@ -90,7 +90,8 @@ class Events(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'], url_path='description')
     def preview_description(self, request):
-        # Builds preview description / IVR from an unsaved form payload
+        # Builds preview description / IVR from an unsaved form payload.
+        # Copied, as key moving below changes it in place
         data = copy.deepcopy(request.data) if isinstance(request.data, dict) else json.loads(json.dumps(request.data))
         EventSerializer(data=data, partial=True, context={'request': request})  # mutates data via move_keys
 
@@ -147,7 +148,8 @@ class Events(viewsets.ModelViewSet):
         return Response(serializer.data)
 
     def get_relevant(self):
-        # cleared bulk rcs/chainups never shown on map page
+        # cleared bulk rcs/chainups never shown on map page.  exclude() drops
+        # only rows that match all three conditions
         return Event.relevant.exclude(
             event_type__in=[EventType.ROAD_CONDITION, EventType.CHAIN_UP],
             from_bulk=True,
@@ -184,6 +186,7 @@ def validate_allowed_segments(user, segPks):
     if user.is_superuser:
         return True
 
+    # service areas list segment ids; segPks are segment pks (uuids)
     user_orgs = user.organizations.all()
     user_areas = ServiceArea.objects.filter(organizations__in=user_orgs)
     segment_ids = set()
@@ -208,6 +211,7 @@ class RoadConditions(Events):
     )
     serializer_class = RcSerializer
     public_actions = ()
+    # Events disables list; restore it
     list = viewsets.ModelViewSet.list
     # not inherited: they return every event type, so only events/ has them
     relevant = internal = None
@@ -292,9 +296,12 @@ class RoadConditions(Events):
         errors = []
         for seg_pk in segPks:
             try:
+                # one transaction per segment; a failure leaves the others saved
                 with transaction.atomic():
                     segment = Segment.objects.get(uuid=seg_pk)
 
+                    # updates the segment's active rc; with none, a new event
+                    # (and id) is created
                     existing_event = Event.objects.filter(segment=segment, event_type=EventType.ROAD_CONDITION, latest=True, status='Active').first()
 
                     # Convert segment geometry to GeoJSON format
@@ -321,6 +328,7 @@ class RoadConditions(Events):
                         'meta': {},  # Ensure meta is always a dict
                     }
 
+                    # these values override the client's
                     merged_data = {**event_data, **default_event_data}
 
                     # Use RcSerializer to validate and save
@@ -346,6 +354,7 @@ class RoadConditions(Events):
             except ValidationError as exc:
                 errors.append(exc.detail)
 
+        # Open511 sync errors from each segment, as one list
         if errors:
             return Response(
                 {'open511': [msg for e in errors for msg in e.get('open511', [e])], 'data': updated_events},
@@ -384,6 +393,8 @@ class ChainUps(Events):
                         chainup = ChainUp.objects.get(uuid=chainup_pk)
                         existing_event = Event.objects.filter(chainup=chainup, event_type=EventType.CHAIN_UP, latest=True).order_by('-created').first()
 
+                        # an active chain-up is cleared on the same event;
+                        # otherwise a new event is created
                         next_status = 'Inactive' if existing_event and existing_event.status == 'Active' else 'Active'
 
                         geometry_geojson = None
@@ -496,6 +507,7 @@ class Notes(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         event_id = serializer.validated_data['event']
 
+        # version 0 records the event's creator
         creator_user_id = Event.objects.filter(
             id=str(event_id), version=0
         ).values_list('user_id', flat=True).first()
@@ -547,6 +559,7 @@ class Closures(APIView):
         # DBC22-8066: only the two fields used, not each event's geometry
         for event in Event.current.filter(Q(start_time=None) | Q(start_time__lte=now),
                                           impacts__contains=[{"closed": True}]).only('id', 'tlids'):
+            # each TLID lists every event closing it
             for tlid in event.tlids or []:  # nullable
                 if tlid not in urls:
                     urls[tlid] = set()
