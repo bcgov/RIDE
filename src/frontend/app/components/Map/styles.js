@@ -60,6 +60,16 @@ export const lineStyle2 = new Style({
   })
 });
 
+// where the user clicked for "Get data"
+export const clickedPointStyle = new Style({
+  image: new Circle({
+    radius: 6,
+    fill: new Fill({ color: '#0066cc' }),
+    stroke: new Stroke({ color: 'white', width: 2 }),
+  }),
+  zIndex: 10,
+});
+
 export const pinStartNormalStyle = new Style({
   image: new Icon({
     src:'/pin-start.svg',

@@ -1,0 +1,72 @@
+.road-data-panel {
+  position: absolute;
+  top: 4rem;
+  z-index: 1000;
+  width: 36rem;
+  max-width: calc(100% - 2rem);
+  max-height: calc(100% - 6rem);
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  background: white;
+  border: 1px solid #0066cc;
+  border-radius: 4px;
+  box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);
+  font-size: 0.8rem;
+
+  &.right { right: 1rem; }
+  &.left { left: 1rem; }
+
+  .road-data-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    .road-data-coords { color: #555; }
+
+    .road-data-close {
+      margin-left: auto;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+  }
+
+  section { margin-top: 0.5rem; }
+
+  h4 {
+    margin: 0 0 0.25rem;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    color: #0066cc;
+  }
+
+  p { margin: 0; }
+
+  .road-data-name { font-weight: bold; }
+  .road-data-error { color: #a12622; }
+  .road-data-note { margin-top: 0.25rem; color: #555; }
+  .road-data-warning { margin: 0.25rem 0; padding: 0.15rem 0.35rem; background: #fdf2cc; border-left: 3px solid #a12622; }
+
+  table.road-data-facts th { width: 11rem; font-weight: normal; color: #555; }
+
+  // wide tables scroll sideways rather than squeeze every cell onto several lines
+  .road-data-scroll {
+    overflow-x: auto;
+
+    th, td { white-space: nowrap; }
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th, td {
+      padding: 0.1rem 0.35rem;
+      text-align: left;
+      border-bottom: 1px solid #ddd;
+    }
+
+    th { font-weight: bold; }
+    tr.picked td { background: #fdf2cc; }
+  }
+}

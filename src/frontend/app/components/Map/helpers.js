@@ -382,6 +382,16 @@ const EXCLUDED_CLASSES = [
   'unclassified',
 ];
 
+/* The name RIDE gives a DRA road segment: highways by route number (the first
+ * one, if the segment carries several), except ramps; other roads by full name.
+ */
+export function getRoadName(properties) {
+  const routeNumber = properties?.HIGHWAY_ROUTE_NUMBER?.split('+')[0];
+  return (routeNumber && properties?.ROAD_CLASS !== 'ramp')
+    ? `Highway ${routeNumber}`
+    : properties?.ROAD_NAME_FULL;
+}
+
 // current zoom level required for features with this road class to be used
 // for snapping
 const MIN_ZOOM = {
@@ -395,6 +405,11 @@ const MIN_ZOOM = {
   'yield': 15,
 };
 
+/* Finds the DRA road segment nearest to coords.  Resolves to { properties,
+ * closest, candidates, skipped }: the chosen segment's properties, the nearest
+ * point on it, every segment considered (nearest first, with distance in
+ * metres), and the segments ignored for their road class or the zoom level.
+ */
 export function getDRA(coords, point, map) {
   /* Resolution is projection unit per pixel.  For EPSG:3857, the unit is
    * meter; if the resolution is 30, then one pixel represents 30m.
@@ -426,9 +441,16 @@ export function getDRA(coords, point, map) {
     .then((body) => body.json())
     .then((data) => {
       let closest, feature, line;
+      const candidates = [];
+      const skipped = [];
       (data.features || []).forEach((feat) => {
-        if (EXCLUDED_CLASSES.includes(feat?.properties?.ROAD_CLASS) ||
-            zoom < (MIN_ZOOM[feat?.properties?.ROAD_CLASS] || 0)) {
+        const roadClass = feat?.properties?.ROAD_CLASS;
+        if (EXCLUDED_CLASSES.includes(roadClass)) {
+          skipped.push({ properties: feat.properties, reason: `${roadClass} roads are never used` });
+          return;
+        }
+        if (zoom < (MIN_ZOOM[roadClass] || 0)) {
+          skipped.push({ properties: feat.properties, reason: `${roadClass} roads need zoom ${MIN_ZOOM[roadClass]}` });
           return;
         }
 
@@ -454,6 +476,7 @@ export function getDRA(coords, point, map) {
               snapped = turf.nearestPointOnLine(line, point2, { units: "meters" });
             }
           }
+          candidates.push({ properties: feat.properties, dist: snapped.properties.dist, debugLine: feat.debugLine });
           if (!closest || snapped.properties.dist < closest.properties.dist) {
             closest = snapped;
             feature = feat;
@@ -464,10 +487,11 @@ export function getDRA(coords, point, map) {
           console.log(closest, feature, line, point2);
         }
       });
+      candidates.sort((a, b) => a.dist - b.dist);
       if (closest) {
-        return {properties: feature.properties, closest };
+        return { properties: feature.properties, closest, candidates, skipped };
       }
-      return {}; // no acceptable road found
+      return { candidates, skipped }; // no acceptable road found
     });
 }
 
