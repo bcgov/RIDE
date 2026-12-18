@@ -41,6 +41,7 @@ class NoteSerializer(VersionSerializer):
 
     def get_id(self):
         Note.lock_ids()
+        # ids are text; the highest sorts first while all have six digits
         e = Note.objects.distinct('id').order_by('-id').first()
         if e is None:
             return '100000'
@@ -52,7 +53,8 @@ class NotesListSerializer(fields.ListField):
     child = NoteSerializer()
 
     def _event_ids_for_prefetch(self):
-        # Should only be used in EventSerializer
+        # Should only be used in EventSerializer.  self.parent is that
+        # serializer; with many=True, its parent is the ListSerializer
         parent = self.parent
         if parent is None:
             return []
@@ -64,6 +66,7 @@ class NotesListSerializer(fields.ListField):
             if iterable is None:
                 return []
 
+            # a manager can't be iterated; query it instead
             if isinstance(iterable, BaseManager):
                 return list(iterable.values_list('id', flat=True).distinct())
 
@@ -85,6 +88,7 @@ class NotesListSerializer(fields.ListField):
         if not event_ids:
             return {}
 
+        # Note.event is the event id as text, not a foreign key
         notes = (
             Note.current.filter(event__in=event_ids)
             .select_related('user')
@@ -172,6 +176,7 @@ class EventSerializer(KeyMoveSerializer):
 
     def to_internal_value(self, data):
         request = self.context.get("request")
+        # each save adds a version; it records who made it
         if self.instance and request and hasattr(request, "user"):
             self.instance.user = request.user
 
@@ -189,6 +194,7 @@ class EventSerializer(KeyMoveSerializer):
                     'Notes': 'Submitting notes with existing events is not allowed.'
                 })
 
+            # set on clearing, reset on reactivating
             if data.get('status') == 'Inactive' and self.instance and self.instance.status == 'Active':
                 data['last_inactivated'] = datetime.now(tz=timezone.utc)
             elif data.get('status') == 'Active' and self.instance and self.instance.status == 'Inactive':
@@ -200,6 +206,7 @@ class EventSerializer(KeyMoveSerializer):
         if coords is not None:
             try:
                 point = Point(coords[0], coords[1])
+                # districts have no parent; only service areas do
                 sa = ServiceArea.objects.filter(parent__isnull=False,
                                                 geometry__contains=point).first()
                 if sa is not None:
@@ -305,6 +312,8 @@ class EventSerializer(KeyMoveSerializer):
 
     def get_id(self):
         Event.lock_ids()
+        # ids are text ('RIDE-100595'); the highest sorts first while all
+        # numbers have six digits
         event = Event.objects.distinct('id').order_by('-id').first()
         if event is None:
             return f'{EVENT_PREFIX}-100000'
@@ -381,9 +390,11 @@ class PendingSerializer(EventSerializer):
         if not ids:
             return {}, set()
 
+        # the published version (latest approved) of each event
         published_versions = dict(
             Event.current.filter(id__in=ids).values_list('id', 'version')
         )
+        # Event.objects includes every version
         active_event_ids = set(
             Event.objects.filter(id__in=ids, status='Active').values_list('id', flat=True)
         )
@@ -458,7 +469,7 @@ class RcSerializer(EventSerializer):
 
     first_reported = serializers.SerializerMethodField()
 
-    # unused on bulk rcs page
+    # unused on bulk rcs page; None removes the fields EventSerializer declares
     description = None
     ivr = None
 
@@ -466,6 +477,7 @@ class RcSerializer(EventSerializer):
     @cached_property
     def _first_approved_by_id(self):
         instances = self.parent.instance if self.parent is not None else [self.instance]
+        # DISTINCT ON id, by version: the first approved version of each event
         events = Event.objects.filter(approved=True, id__in={e.id for e in instances})\
             .select_related('user').only('id', 'created', 'user')\
             .order_by('id', 'version').distinct('id')
@@ -488,6 +500,7 @@ class RcSerializer(EventSerializer):
         # DBC22-7773: polygon unused on bulk rcs page; set by EventSerializer
         obj.pop('polygon', None)
 
+        # stored as condition ids or as {id, label}; unknown ids are dropped
         conditions = obj.get('conditions') or []
         if conditions:
             id_to_label = self._condition_labels
