@@ -207,7 +207,7 @@ export default function EventsLayer({ event, dispatch }) {
 
   globalThis.event = event;
 
-  // "Get road data": DRA segment RIDE picks at a point, with ITN for comparison
+  // "Get data": DRA segment RIDE picks at a point, with ITN for comparison
   const showRoadData = (coordinate, pixel, targetMap) => {
     const coords = g2ll(coordinate);
     // open the panel on the side away from the clicked point
@@ -240,7 +240,10 @@ export default function EventsLayer({ event, dispatch }) {
       .catch((error) => update({ draError: error.message || 'unknown error' }));
 
     getITN(coordinate)
-      .then((data) => update({ itn: nearestLines(data?.features, coords) }))
+      .then((data) => {
+        console.log('ITN data', data); // every line GBA returned, with all fields
+        update({ itn: nearestLines(data?.features, coords) });
+      })
       .catch((error) => update({ itnError: error.message || 'unknown error' }));
   };
 
@@ -349,16 +352,7 @@ export default function EventsLayer({ event, dispatch }) {
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
             }
           }, {
-            label: 'Get ITN data',
-            debugging: true,
-            action: () => {
-              setContextMenu([]);
-              getITN(coordinate)
-                .then((data) => console.log('ITN data', data))
-                .catch((error) => setAlertContext?.({ message: error.message || 'ITN lookup failed' }));
-            }
-          }, {
-            label: 'Get road data',
+            label: 'Get data',
             debugging: true,
             action: () => {
               setContextMenu([]);
