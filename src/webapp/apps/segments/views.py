@@ -12,7 +12,6 @@ from django.contrib.gis.measure import D
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
-from rest_framework import permissions
 from rest_framework.decorators import action
 from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.response import Response
@@ -225,7 +224,9 @@ class ITNAPIView(APIView):
     GBA needs its API key in a header and sends no CORS headers, so the browser
     can't call it directly; this view makes the call server-side instead.
     """
-    permission_classes = [permissions.IsAuthenticated]
+    # users in an organization, as the rest of RIDE's API; each call uses the
+    # GBA key, so it isn't open to anyone who can sign in
+    permission_classes = [IsVerifiedUser]
 
     DEFAULT_COUNT = 100
     MAX_COUNT = 1000
