@@ -28,14 +28,14 @@ class TestRelevantExcludesClearedBulkEvents(TestCase):
             )
 
     def test_cleared_bulk_rcs_and_chainups_left_out(self):
-        response = self.client.get('/api/events/relevant')
+        response = self.client.get('/api/events/internal')
         assert response.status_code == 200
         ids = {event['id'] for event in response.json()}
         assert ids == {'RIDE-2', 'RIDE-3', 'RIDE-4', 'RIDE-6'}
 
     def test_situation_name(self):
         Event.objects.filter(id='RIDE-4').update(situation=Situation.MUDSLIDE)
-        events = {event['id']: event for event in self.client.get('/api/events/relevant').json()}
+        events = {event['id']: event for event in self.client.get('/api/events/internal').json()}
         assert events['RIDE-4']['details']['situation_name'] == 'Mudslide'
         assert events['RIDE-2']['details']['situation_name'] == ''  # 0, no situation
 
