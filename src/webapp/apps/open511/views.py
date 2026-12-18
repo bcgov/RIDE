@@ -18,7 +18,7 @@ from .serializers import Open511EventSerializer, event_path
 
 
 def published_events():
-    ''' The latest approved version of every event published to Open511 '''
+    ''' The latest approved version of every event of the kinds RIDE published to Open511 '''
     return Event.current.exclude(
         event_type__in=EXCLUDED_EVENT_TYPES,
     ).exclude(

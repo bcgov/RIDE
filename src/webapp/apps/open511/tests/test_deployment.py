@@ -193,6 +193,12 @@ class TestCacheHeaders(TestCase):
         private_view.login_required = False
         self.assertIsNone(middleware.process_view(request, private_view, (), {}))
 
+    def test_metrics_stay_public(self):
+        ''' Prometheus scrapes /metrics without logging in '''
+        response = self.client.get('/metrics')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'django_http_requests')
+
 
 @patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
 class TestUnusualRequests(TestCase):
