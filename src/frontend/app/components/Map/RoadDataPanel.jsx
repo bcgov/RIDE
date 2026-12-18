@@ -3,6 +3,7 @@ import { faXmark } from '@fortawesome/pro-regular-svg-icons';
 import * as turf from '@turf/turf';
 
 import { getRoadName } from './helpers.js';
+import { transform_road_abbreviations } from '../shared/helper.js';
 import { openmapsRecordUrl, RFI_LAYER } from './roadData.js';
 
 import './RoadDataPanel.scss';
@@ -66,14 +67,34 @@ const metres = (dist) => `${Math.round(dist)} m`;
 // a line this close to the point is taken to be the same road as the DRA segment
 const SAME_ROAD = 50; // metres
 
-// route numbers as numbers, so 7 matches 7: a DRA segment's first route (as
-// getRoadName uses), an ITN line's routes, and a Ministry road inventory
-// line's HIGHWAY_NUMBER (e.g. H7, or H7R for the reverse direction; empty for
-// side roads)
-const draRoute = (p) => parseInt(p?.HIGHWAY_ROUTE_NUMBER?.split('+')[0], 10) || null;
-const itnRoutes = (p) => [p?.HIGHWAY_ROUTE_1, p?.HIGHWAY_ROUTE_2, p?.HIGHWAY_ROUTE_3]
-  .map((route) => parseInt(route, 10)).filter(Boolean);
-const rfiRoutes = (p) => [parseInt(p?.HIGHWAY_NUMBER?.match(/^H(\d+)/)?.[1], 10)].filter(Boolean);
+// route designations, number and letter, so 97A doesn't match 97: a DRA
+// segment's first route (as getRoadName uses), an ITN line's routes, and a
+// Ministry road inventory line's HIGHWAY_NUMBER (e.g. H97A, with a trailing R
+// for the reverse direction, as in H7R; empty for side roads)
+const route = (value) => {
+  const match = String(value ?? '').trim().toUpperCase().match(/^0*(\d+[A-Z]?)$/);
+  return match ? match[1] : null;
+};
+const draRoute = (p) => route(p?.HIGHWAY_ROUTE_NUMBER?.split('+')[0]);
+const itnRoutes = (p) => [p?.HIGHWAY_ROUTE_1, p?.HIGHWAY_ROUTE_2, p?.HIGHWAY_ROUTE_3].map(route).filter(Boolean);
+const rfiRoutes = (p) => [route(p?.HIGHWAY_NUMBER?.match(/^H(\d+(?:[A-QS-Z])?)R?$/)?.[1])].filter(Boolean);
+
+// when a WFS lookup returned fewer features than matched, as
+// { matched, returned }, so the panel can say nearer lines may be missing
+export function truncation(data) {
+  const matched = data?.numberMatched ?? data?.totalFeatures;
+  const returned = data?.numberReturned ?? data?.features?.length;
+  return Number.isFinite(matched) && Number.isFinite(returned) && matched > returned
+    ? { matched, returned }
+    : null;
+}
+
+const truncatedNote = (truncated, source) => truncated && (
+  <p className="road-data-warning">
+    {source} returned {truncated.returned} of {truncated.matched} lines in range, in no particular order, so
+    nearer lines and the route checks may be missing some.
+  </p>
+);
 
 /* Whether a source's lines near the point (nearest first, from nearestLines)
  * agree with the route number of the DRA segment RIDE picked, as
@@ -83,17 +104,17 @@ const rfiRoutes = (p) => [parseInt(p?.HIGHWAY_NUMBER?.match(/^H(\d+)/)?.[1], 10)
 export function compareRoutes(picked, lines, routesOf, source, range) {
   if (!picked || !lines) { return null; }
 
-  const route = draRoute(picked.properties);
-  if (route) {
-    const match = lines.find(({ properties }) => routesOf(properties).includes(route));
+  const number = draRoute(picked.properties);
+  if (number) {
+    const match = lines.find(({ properties }) => routesOf(properties).includes(number));
     if (!match) {
-      return { warning: true, text: `DRA has Highway ${route} here, but ${source} has no Route ${route} line within ${range}.` };
+      return { warning: true, text: `DRA has Highway ${number} here, but ${source} has no Route ${number} line within ${range}.` };
     }
     if (match.dist > SAME_ROAD) {
-      return { warning: true, text: `DRA has Highway ${route} here, but the nearest Route ${route} line in ${source} is ${metres(match.dist)} away.` };
+      return { warning: true, text: `DRA has Highway ${number} here, but the nearest Route ${number} line in ${source} is ${metres(match.dist)} away.` };
     }
     const Source = source.charAt(0).toUpperCase() + source.slice(1);
-    return { warning: false, text: `${Source} agrees: Route ${route} is ${metres(match.dist)} away.` };
+    return { warning: false, text: `${Source} agrees: Route ${number} is ${metres(match.dist)} away.` };
   }
 
   const highway = lines.find(({ properties, dist }) => routesOf(properties).length && dist <= SAME_ROAD);
@@ -119,15 +140,17 @@ export function landmarkUse(landmark, routes) {
 }
 
 // whether the event form would offer a geocoder intersection, which must name
-// the road (getIntersections matches the RIDE name without its last word)
+// the road (getIntersections matches the location name, with road
+// abbreviations expanded as Pins.jsx does, without its last word)
 export function intersectionUse(name, rideName) {
-  const road = (rideName || '').split(' ').slice(0, -1).join(' ');
+  const road = (transform_road_abbreviations(rideName) || '').split(' ').slice(0, -1).join(' ');
   return name.includes(road) ? 'yes' : `no: doesn't include "${road}"`;
 }
 
 // the same for a crossroad, which must be on the road RIDE named (getCrossroads)
 export function crossroadUse(crossroad, rideName) {
-  return crossroad.route === rideName ? 'yes' : `no: on ${crossroad.route}, not ${rideName || 'an unnamed road'}`;
+  const name = transform_road_abbreviations(rideName);
+  return crossroad.route === name ? 'yes' : `no: on ${crossroad.route}, not ${name || 'an unnamed road'}`;
 }
 
 const areaNames = (areas, numbered) => (areas || [])
@@ -150,12 +173,15 @@ export default function RoadDataPanel({ data, onClose }) {
 
   const {
     coords, side = 'right', area, municipality, timezone,
-    dra, draError, itn, itnError, rfi, rfiError, references, referencesError,
+    dra, draError, itn, itnError, itnTruncated, rfi, rfiError, rfiTruncated, references, referencesError,
   } = data;
   const picked = dra?.candidates?.[0];
   const rideName = picked ? getRoadName(picked.properties) : null;
   const routes = picked?.properties.HIGHWAY_ROUTE_NUMBER;
-  const { landmarks = [], crossroads = [], intersections = [] } = references || {};
+  const { landmarks = [], crossroads = [], intersections = [], errors = {} } = references || {};
+  const sourceError = (source) => errors[source] && (
+    <p className="road-data-error">{source[0].toUpperCase() + source.slice(1)} lookup failed: {errors[source]}</p>
+  );
   const itnCheck = compareRoutes(picked, itn, itnRoutes, 'ITN', '400 m');
   const inventory = compareRoutes(picked, rfi, rfiRoutes, 'the inventory', '1 km');
 
@@ -246,6 +272,7 @@ export default function RoadDataPanel({ data, onClose }) {
         <h4>ITN lines nearby</h4>
         {!itn && !itnError && <p>Loading ITN…</p>}
         {itnError && <p className="road-data-error">ITN lookup failed: {itnError}</p>}
+        {truncatedNote(itnTruncated, 'ITN')}
         {itnCheck && <p className={itnCheck.warning ? 'road-data-warning' : 'road-data-note'}>{itnCheck.text}</p>}
         {itn?.length === 0 && <p>No ITN lines near this point.</p>}
         {itn?.length > 0 && (
@@ -274,6 +301,7 @@ export default function RoadDataPanel({ data, onClose }) {
         <h4>Ministry road inventory</h4>
         {!rfi && !rfiError && <p>Loading road inventory…</p>}
         {rfiError && <p className="road-data-error">Road inventory lookup failed: {rfiError}</p>}
+        {truncatedNote(rfiTruncated, 'The inventory')}
         {inventory && (
           <p className={inventory.warning ? 'road-data-warning' : 'road-data-note'}>{inventory.text}</p>
         )}
@@ -312,8 +340,13 @@ export default function RoadDataPanel({ data, onClose }) {
         <h4>Location references</h4>
         {!references && !referencesError && <p>Loading landmarks and crossroads…</p>}
         {referencesError && <p className="road-data-error">Lookup failed: {referencesError}</p>}
-        {references && !dra && <p>Waiting for DRA…</p>}
-        {references && dra && (
+        {references && !dra && !draError && <p>Waiting for DRA…</p>}
+        {references && (draError || (dra && !picked)) && (
+          <p className="road-data-note">
+            No DRA road was picked here, so the event form offers no location references.
+          </p>
+        )}
+        {references && picked && (
           <>
             {!routes && (
               <p className="road-data-note">
@@ -321,7 +354,8 @@ export default function RoadDataPanel({ data, onClose }) {
                 on it instead of landmarks.
               </p>
             )}
-            {!routes && intersections.length === 0 && <p>No geocoder intersections within 1 km.</p>}
+            {!routes && sourceError('intersections')}
+            {!routes && !errors.intersections && intersections.length === 0 && <p>No geocoder intersections within 1 km.</p>}
             {!routes && intersections.length > 0 && (
               <div className="road-data-scroll">
                 <table>
@@ -340,7 +374,8 @@ export default function RoadDataPanel({ data, onClose }) {
                 </table>
               </div>
             )}
-            {routes && landmarks.length === 0 && <p>No landmarks within 10 km.</p>}
+            {routes && sourceError('landmarks')}
+            {routes && !errors.landmarks && landmarks.length === 0 && <p>No landmarks within 10 km.</p>}
             {routes && landmarks.length > 0 && (
               <div className="road-data-scroll">
                 <table>
@@ -361,7 +396,8 @@ export default function RoadDataPanel({ data, onClose }) {
                 </table>
               </div>
             )}
-            {crossroads.length === 0 && <p>No crossroads within 5 km.</p>}
+            {sourceError('crossroads')}
+            {!errors.crossroads && crossroads.length === 0 && <p>No crossroads within 5 km.</p>}
             {crossroads.length > 0 && (
               <div className="road-data-scroll">
                 <table>

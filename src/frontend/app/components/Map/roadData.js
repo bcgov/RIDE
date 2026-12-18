@@ -40,7 +40,7 @@ export function openmapsRecordUrl(typeNames, cql) {
 // Ministry road inventory lines within radius metres of coords ([lon, lat])
 export function getRFI(coords, radius = 1000) {
   const [x, y] = ll2bc(coords);
-  return wfs(RFI_LAYER, `DWITHIN(GEOMETRY, POINT(${x} ${y}), ${radius}, meters)`);
+  return wfs(RFI_LAYER, `DWITHIN(GEOMETRY, POINT(${x} ${y}), ${radius}, meters)`, 1000);
 }
 
 // the municipality coords ([lon, lat]) is in, as the event form finds it
@@ -84,20 +84,26 @@ async function getIntersections(coords) {
 
 /* What the event form describes locations from, nearest first: RIDE's
  * landmarks (within 10 km) and crossroads (within 5 km), and geocoder
- * intersections (within 1 km)
+ * intersections (within 1 km).  Each source is looked up on its own, so one
+ * that fails doesn't hide the others: its list is empty and errors[source]
+ * says why.
  */
 export async function getReferences(coords, count = 10) {
   const [lon, lat] = coords;
-  const [landmarks, crossroads, intersections] = await Promise.all([
-    get(`${API_HOST}/api/landmarks`, { lat, lon }),
-    get(`${API_HOST}/api/crossroads`, { lat, lon }),
-    getIntersections(coords),
-  ]);
-  return {
-    landmarks: (landmarks || []).slice(0, count),
-    crossroads: (crossroads || []).slice(0, count),
-    intersections: intersections.slice(0, count),
+  const sources = {
+    landmarks: get(`${API_HOST}/api/landmarks`, { lat, lon }),
+    crossroads: get(`${API_HOST}/api/crossroads`, { lat, lon }),
+    intersections: getIntersections(coords),
   };
+  const results = await Promise.allSettled(Object.values(sources));
+
+  const references = { errors: {} };
+  Object.keys(sources).forEach((source, ii) => {
+    const { status, value, reason } = results[ii];
+    references[source] = status === 'fulfilled' ? (value || []).slice(0, count) : [];
+    if (status === 'rejected') { references.errors[source] = reason?.message || 'unknown error'; }
+  });
+  return references;
 }
 
 /* The service area and district boundaries the map coordinate is in, and
@@ -116,6 +122,8 @@ export function getArea(coordinate, map, authContext, canSetStart) {
   let canStart;
   if (authContext?.is_approver) {
     canStart = 'yes, as an approver';
+  } else if (!features.length) {
+    canStart = 'unknown, as the boundaries have not loaded';
   } else if (canSetStart(map, coordinate, authContext)) {
     canStart = 'yes, it is in one of your service areas';
   } else if (!yours.size) {
