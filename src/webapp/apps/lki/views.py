@@ -7,7 +7,6 @@ from django.shortcuts import render
 import requests
 from rest_framework import status, viewsets
 from rest_framework.decorators import api_view
-from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
 from . import models, serializers
@@ -30,7 +29,6 @@ class Landmarks(viewsets.ReadOnlyModelViewSet):
     ).prefetch_related('segment__highways')
     serializer_class = serializers.Landmark
     lookup_field = 'id'
-    permission_classes = [AllowAny]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -53,7 +51,6 @@ class Crossroads(viewsets.ReadOnlyModelViewSet):
     queryset = models.Crossroad.objects.all()
     serializer_class = serializers.Crossroad
     lookup_field = 'id'
-    permission_classes = [AllowAny]
 
     def get_queryset(self):
         queryset = super().get_queryset()

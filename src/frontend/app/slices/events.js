@@ -13,7 +13,7 @@ const eventsAdapter = createEntityAdapter({
 export const refreshThunk = createAsyncThunk(
   'events/refresh',
   async () => {
-    const response = await client.get(`${API_HOST}/api/events/relevant`);
+    const response = await client.get(`${API_HOST}/api/events/internal`);
     return response.data.map((event) => {
       const timezone = event.location.start.timezone || 'America/Vancouver';
       if (event.timing.nextUpdate) {

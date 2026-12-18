@@ -304,6 +304,39 @@ class EventSerializer(KeyMoveSerializer):
             return f'{EVENT_PREFIX}-{int(event.id.split('-')[-1]) + 1}'
 
 
+class PublicEventSerializer(EventSerializer):
+    '''
+    DBC22-8073: events at events/relevant, with only the fields DriveBC reads
+    (apps/event/ride.py and apps/feed/serializers.py there)
+    '''
+
+    public_fields = {
+        'id', 'type', 'status', 'latest_approved', 'description', 'created', 'last_updated',
+        'route_projection', 'geometry', 'additional', 'impacts', 'restrictions', 'conditions',
+        'details', 'location', 'timing', 'delays', 'external', 'segment', 'chainup',
+    }
+    public_nested_fields = {
+        'segment': {'name', 'description'},
+        'chainup': {'name', 'description', 'direction'},
+    }
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields.pop('notes', None)  # not worth querying
+        fields.pop('user', None)  # not read by DriveBC
+        return fields
+
+    def to_representation(self, instance):
+        obj = super().to_representation(instance)
+
+        public = {key: value for key, value in obj.items() if key in self.public_fields}
+        for key, keep in self.public_nested_fields.items():
+            if public.get(key):
+                public[key] = {k: v for k, v in public[key].items() if k in keep}
+
+        return public
+
+
 class EventHistorySerializer(EventSerializer, HistorySerializer):
     pass
 

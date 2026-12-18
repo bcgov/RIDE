@@ -7,7 +7,7 @@ from django.middleware.csrf import get_token
 from django.template.loader import render_to_string
 
 from rest_framework import permissions, status
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.response import Response
@@ -16,7 +16,7 @@ from apps.organizations.models import Organization
 from apps.shared.models import SiteSettings
 
 from .models import RIDEUser, Request
-from .serializers import RIDEUserSerializer, RIDEGroupSerializer
+from .serializers import RIDEUserSerializer, RIDEGroupSerializer, SessionUserSerializer
 
 
 class RIDEUserAPIView(ModelViewSet):
@@ -146,11 +146,14 @@ class RIDEGroupAPIView(ModelViewSet):
 
 
 class session(APIView):
+    # tells the frontend who is signed in, if anyone
+    permission_classes = [permissions.AllowAny]
+
     def get(self, request, format=None):
         flags = SiteSettings.objects.values('enable_map_setup').first() or {}
 
         if request.user.is_authenticated:
-            serializer = RIDEUserSerializer(request.user)
+            serializer = SessionUserSerializer(request.user)
             return Response({**serializer.data, **flags}, status=status.HTTP_200_OK)
 
         else:
@@ -160,10 +163,8 @@ class session(APIView):
         return response
 
 @api_view(http_method_names=['POST'])
+@permission_classes([permissions.IsAuthenticated])  # DBC22-8073: how unverified users ask for access
 def make_request(request):
-
-    if not request.user.is_authenticated:
-        return Response(status=401)
 
     try:
         request_type = Request.RequestTypes(request.data.get('type'))

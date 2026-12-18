@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from apps.organizations.models import ServiceArea
 from apps.users.models import RIDEUser, Request
+from apps.users.permissions import is_verified_user
 from django.contrib.auth.models import Group
 from config.adapter import get_oidc_claims
 
@@ -71,6 +72,15 @@ class RIDEUserSerializer(serializers.ModelSerializer):
                 request_type=Request.RequestTypes.ADD_TO_ORG
             ).count() == 0
         )
+
+
+class SessionUserSerializer(RIDEUserSerializer):
+    ''' DBC22-8073: the signed-in user, with whether they're verified '''
+
+    is_verified = serializers.SerializerMethodField()
+
+    def get_is_verified(self, obj):
+        return is_verified_user(obj)
 
 
 class RIDEGroupSerializer(serializers.ModelSerializer):

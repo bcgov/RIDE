@@ -466,19 +466,26 @@ export default function EventsLayer({ event, dispatch }) {
 
     const unsubscribe = store.subscribe(updateEventsOnMap);
 
+    // Cleanup
+    return () => {
+      unsubscribe();
+      map.un('contextmenu', contextHandler);
+    };
+  }, [map]);
+
+  // DBC22-8073: events are only served to users in an organization
+  const isVerified = !!authContext?.is_verified;
+  useEffect(() => {
+    if (!map || !isVerified) { return; }
+
     storeDispatch(refreshEvents());
     const interval = setInterval(
       () => storeDispatch(refreshEvents()),
       Number(EVENT_POLLING_REFRESH) || 10000,
     );
 
-    // Cleanup
-    return () => {
-      unsubscribe();
-      clearInterval(interval);
-      map.un('contextmenu', contextHandler);
-    };
-  }, [map]);
+    return () => clearInterval(interval);
+  }, [map, isVerified, storeDispatch]);
 
   const needsApproval = (clearing?.is_closure || clearing?.details.severity === 'Major') && !authContext.is_approver;
 
