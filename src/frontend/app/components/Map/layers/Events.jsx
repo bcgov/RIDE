@@ -187,12 +187,19 @@ export default function EventsLayer({ event, dispatch }) {
   const store = useStore();
   const visibleLayers = useSelector(state => state.visibleLayers);
   const serviceAreaBoundaries = useSelector(selectAllServiceAreaBoundaries);
+  // DBC22-8073: boundaries load after the session, once the handler is bound
+  const boundariesRef = useRef();
+  boundariesRef.current = serviceAreaBoundaries;
+  const authRef = useRef();
+  authRef.current = authContext;
 
   globalThis.event = event;
 
   const contextHandler = (e) => {
     e.preventDefault();
     const event = eventRef.current; // updated event prop
+    const authContext = authRef.current;
+    const serviceAreaBoundaries = boundariesRef.current;
     if (event?.showHistory) {
       setContextMenu([]);
       return;
