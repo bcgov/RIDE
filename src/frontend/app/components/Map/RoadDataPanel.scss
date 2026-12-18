@@ -49,6 +49,13 @@
 
   table.road-data-facts th { width: 11rem; font-weight: normal; color: #555; }
 
+  // wide tables scroll sideways rather than squeeze every cell onto several lines
+  .road-data-scroll {
+    overflow-x: auto;
+
+    th, td { white-space: nowrap; }
+  }
+
   table {
     width: 100%;
     border-collapse: collapse;
