@@ -72,12 +72,12 @@ const SAME_ROAD = 50; // metres
 // Ministry road inventory line's HIGHWAY_NUMBER (e.g. H97A, with a trailing R
 // for the reverse direction, as in H7R; empty for side roads)
 const route = (value) => {
-  const match = String(value ?? '').trim().toUpperCase().match(/^0*(\d+[A-Z]?)$/);
-  return match ? match[1] : null;
+  const match = /^(\d+)([A-Z]?)$/.exec(String(value ?? '').trim().toUpperCase());
+  return match ? `${Number(match[1])}${match[2]}` : null; // Number drops leading zeros
 };
 const draRoute = (p) => route(p?.HIGHWAY_ROUTE_NUMBER?.split('+')[0]);
 const itnRoutes = (p) => [p?.HIGHWAY_ROUTE_1, p?.HIGHWAY_ROUTE_2, p?.HIGHWAY_ROUTE_3].map(route).filter(Boolean);
-const rfiRoutes = (p) => [route(p?.HIGHWAY_NUMBER?.match(/^H(\d+(?:[A-QS-Z])?)R?$/)?.[1])].filter(Boolean);
+const rfiRoutes = (p) => [route(/^H(\d+[A-QS-Z]?)R?$/.exec(p?.HIGHWAY_NUMBER ?? '')?.[1])].filter(Boolean);
 
 // when a WFS lookup returned fewer features than matched, as
 // { matched, returned }, so the panel can say nearer lines may be missing
