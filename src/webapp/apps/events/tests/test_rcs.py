@@ -106,4 +106,5 @@ class TestRcsList(TestCase):
         assert len(after) == len(before)
         sql = ' '.join(after)
         assert "'RIDE-3'" in sql  # looked up by id for its first report and notes
-        assert "'RIDE-91'" not in sql and "'RIDE-92'" not in sql
+        assert "'RIDE-91'" not in sql
+        assert "'RIDE-92'" not in sql
