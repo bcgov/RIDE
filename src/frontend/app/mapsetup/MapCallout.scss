@@ -1,0 +1,97 @@
+@use "../styles/variables.scss" as *;
+
+// The page's map overlay. OpenLayers hides it with display: none, so the intro
+// plays each time it appears and not when it moves to another point
+.mapsetup-callout {
+  @include flyout-surface;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  // as wide as its longest reference line, which never wraps
+  width: max-content;
+  min-width: 280px;
+  max-width: 480px;
+  padding: 12px 16px 14px;
+  color: $Type-Primary;
+  font-size: 14px;
+  line-height: 1.43;
+  overflow-wrap: break-word;
+  cursor: default;
+  user-select: text;
+  animation: callout-in 160ms $Anim-enter;
+
+  @include reduced-motion {
+    animation: none;
+  }
+
+  > * {
+    cursor: text;
+  }
+
+  // everything else wraps to the width the lines set
+  > :not(.lines) {
+    contain: inline-size;
+  }
+
+  .title {
+    display: block;
+    padding-top: 1px;
+    font-weight: 700;
+  }
+
+  hr {
+    height: 1px;
+    margin: 0;
+    border: 0;
+    background: $Divider;
+  }
+
+  .rows {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px 8px;
+    align-items: center;
+    margin: 0;
+
+    dt {
+      color: $Type-Secondary;
+    }
+
+    dd {
+      margin: 0;
+    }
+  }
+
+  .chip {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: $Grey-invert;
+    font-weight: 700;
+  }
+
+  // global list styles reset
+  .lines {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    line-height: inherit;
+
+    li {
+      overflow: hidden;
+      font-size: inherit;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+}
+
+@keyframes callout-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
