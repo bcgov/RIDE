@@ -11,6 +11,7 @@ from django.test import TestCase, override_settings
 from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.events.tests.notification_utils import approver_permission
+from apps.organizations.models import Organization
 from apps.segments.models import ChainUp, Segment
 
 
@@ -230,6 +231,7 @@ MERRITT = {'lon': -120.9015, 'lat': 50.15}  # on Hwy 8 near Merritt
 class TestITNAPIView(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='itn', password='pw')
+        self.user.organizations.set([Organization.objects.create(name='ITN org')])
         self.client.force_login(self.user)
 
     def mock_gba(self, mock_get, status=200, data=None, body=None):
@@ -337,7 +339,16 @@ class TestITNAPIView(TestCase):
         response = self.client.get('/api/itn', MERRITT)
         self.assertEqual(response.status_code, 503)
 
-    def test_requires_sign_in(self):
+    @patch('apps.segments.views.requests.get')
+    def test_requires_sign_in(self, mock_get):
         self.client.logout()
         response = self.client.get('/api/itn', MERRITT)
         self.assertEqual(response.status_code, 403)
+        mock_get.assert_not_called()
+
+    @patch('apps.segments.views.requests.get')
+    def test_requires_an_organization(self, mock_get):
+        self.user.organizations.clear()
+        response = self.client.get('/api/itn', MERRITT)
+        self.assertEqual(response.status_code, 403)
+        mock_get.assert_not_called()
