@@ -3,6 +3,7 @@ import { faXmark } from '@fortawesome/pro-regular-svg-icons';
 import * as turf from '@turf/turf';
 
 import { getRoadName } from './helpers.js';
+import { openmapsRecordUrl, RFI_LAYER } from './roadData.js';
 
 import './RoadDataPanel.scss';
 
@@ -62,20 +63,101 @@ const aliasesOf = (p) => [p.ROAD_NAME_ALIAS1, p.ROAD_NAME_ALIAS2, p.ROAD_NAME_AL
 
 const metres = (dist) => `${Math.round(dist)} m`;
 
+// a line this close to the point is taken to be the same road as the DRA segment
+const SAME_ROAD = 50; // metres
+
+// route numbers as numbers, so 7 matches 7: a DRA segment's first route (as
+// getRoadName uses), an ITN line's routes, and a Ministry road inventory
+// line's HIGHWAY_NUMBER (e.g. H7, or H7R for the reverse direction; empty for
+// side roads)
+const draRoute = (p) => parseInt(p?.HIGHWAY_ROUTE_NUMBER?.split('+')[0], 10) || null;
+const itnRoutes = (p) => [p?.HIGHWAY_ROUTE_1, p?.HIGHWAY_ROUTE_2, p?.HIGHWAY_ROUTE_3]
+  .map((route) => parseInt(route, 10)).filter(Boolean);
+const rfiRoutes = (p) => [parseInt(p?.HIGHWAY_NUMBER?.match(/^H(\d+)/)?.[1], 10)].filter(Boolean);
+
+/* Whether a source's lines near the point (nearest first, from nearestLines)
+ * agree with the route number of the DRA segment RIDE picked, as
+ * { warning, text }, or null when there's nothing to say.  routesOf gives a
+ * line's route numbers; range is how far the source was searched.
+ */
+export function compareRoutes(picked, lines, routesOf, source, range) {
+  if (!picked || !lines) { return null; }
+
+  const route = draRoute(picked.properties);
+  if (route) {
+    const match = lines.find(({ properties }) => routesOf(properties).includes(route));
+    if (!match) {
+      return { warning: true, text: `DRA has Highway ${route} here, but ${source} has no Route ${route} line within ${range}.` };
+    }
+    if (match.dist > SAME_ROAD) {
+      return { warning: true, text: `DRA has Highway ${route} here, but the nearest Route ${route} line in ${source} is ${metres(match.dist)} away.` };
+    }
+    const Source = source.charAt(0).toUpperCase() + source.slice(1);
+    return { warning: false, text: `${Source} agrees: Route ${route} is ${metres(match.dist)} away.` };
+  }
+
+  const highway = lines.find(({ properties, dist }) => routesOf(properties).length && dist <= SAME_ROAD);
+  if (highway) {
+    const routes = routesOf(highway.properties).join(', ');
+    return { warning: true, text: `DRA has no route number here, but ${source} has Route ${routes} ${metres(highway.dist)} away.` };
+  }
+  return null;
+}
+
+/* Whether the event form would offer a landmark as a nearby reference for a
+ * point on a highway with route numbers routes (see getLandmarks in
+ * events/forms/Location); only asked when the road has a route number.
+ */
+export function landmarkUse(landmark, routes) {
+  if (landmark.landmark_type === 'G6' && landmark.description?.toLowerCase() === 'fsr') { return 'no: unnamed FSR'; }
+
+  const highways = (landmark.segment?.highways || []).map((highway) => highway.full_name);
+  if (!routes.split('+').some((route) => highways.includes(route))) {
+    return `no: on Highway ${highways.join(', ') || '(none)'}`;
+  }
+  return 'yes';
+}
+
+// whether the event form would offer a geocoder intersection, which must name
+// the road (getIntersections matches the RIDE name without its last word)
+export function intersectionUse(name, rideName) {
+  const road = (rideName || '').split(' ').slice(0, -1).join(' ');
+  return name.includes(road) ? 'yes' : `no: doesn't include "${road}"`;
+}
+
+// the same for a crossroad, which must be on the road RIDE named (getCrossroads)
+export function crossroadUse(crossroad, rideName) {
+  return crossroad.route === rideName ? 'yes' : `no: on ${crossroad.route}, not ${rideName || 'an unnamed road'}`;
+}
+
+const areaNames = (areas, numbered) => (areas || [])
+  .map((area) => (numbered ? `${area.sortingOrder} - ${area.name}` : area.name))
+  .join(', ') || 'none';
+
 // e.g., "3 ignored: local roads need zoom 14."
 const ignoredNote = (skipped, more = false) => (
   `${skipped.length} ${more ? 'more ' : ''}ignored: ${[...new Set(skipped.map((s) => s.reason))].join('; ')}.`
 );
 
-/* Debug panel for "Get data": shows which DRA segment RIDE picks at a
- * point and why it gets its name, the other segments it considered, and the
- * nearest ITN lines for comparison.
+/* Debug panel for "Get data": shows the area a point is in, which DRA
+ * segment RIDE picks there and why it gets its name, the other segments it
+ * considered, the nearest ITN and Ministry road inventory lines for
+ * comparison, and the landmarks and crossroads the event form describes
+ * locations from.
  */
 export default function RoadDataPanel({ data, onClose }) {
   if (!data) { return null; }
 
-  const { coords, side = 'right', dra, draError, itn, itnError } = data;
+  const {
+    coords, side = 'right', area, municipality, timezone,
+    dra, draError, itn, itnError, rfi, rfiError, references, referencesError,
+  } = data;
   const picked = dra?.candidates?.[0];
+  const rideName = picked ? getRoadName(picked.properties) : null;
+  const routes = picked?.properties.HIGHWAY_ROUTE_NUMBER;
+  const { landmarks = [], crossroads = [], intersections = [] } = references || {};
+  const itnCheck = compareRoutes(picked, itn, itnRoutes, 'ITN', '400 m');
+  const inventory = compareRoutes(picked, rfi, rfiRoutes, 'the inventory', '1 km');
 
   return (
     <div className={`road-data-panel ${side}`}>
@@ -86,6 +168,25 @@ export default function RoadDataPanel({ data, onClose }) {
           <FontAwesomeIcon icon={faXmark} />
         </button>
       </div>
+
+      <section>
+        <h4>Area</h4>
+        <table className="road-data-facts">
+          <tbody>
+            <tr>
+              <th>Service area</th>
+              <td>{area?.boundariesLoaded ? areaNames(area.serviceAreas, true) : 'boundaries not loaded'}</td>
+            </tr>
+            <tr>
+              <th>District</th>
+              <td>{area?.boundariesLoaded ? areaNames(area.districts) : 'boundaries not loaded'}</td>
+            </tr>
+            <tr><th>Can start an event here</th><td>{area?.canStart}</td></tr>
+            <tr><th>Municipality</th><td>{municipality ?? 'loading…'}</td></tr>
+            <tr><th>Time zone</th><td>{timezone ?? 'loading…'}</td></tr>
+          </tbody>
+        </table>
+      </section>
 
       <section>
         <h4>RIDE name</h4>
@@ -143,6 +244,7 @@ export default function RoadDataPanel({ data, onClose }) {
         <h4>ITN lines nearby</h4>
         {!itn && !itnError && <p>Loading ITN…</p>}
         {itnError && <p className="road-data-error">ITN lookup failed: {itnError}</p>}
+        {itnCheck && <p className={itnCheck.warning ? 'road-data-warning' : 'road-data-note'}>{itnCheck.text}</p>}
         {itn?.length === 0 && <p>No ITN lines near this point.</p>}
         {itn?.length > 0 && (
           <table>
@@ -150,7 +252,7 @@ export default function RoadDataPanel({ data, onClose }) {
               <tr><th>ID</th><th>Name</th><th>Route</th><th>Type</th><th>Distance</th></tr>
             </thead>
             <tbody>
-              {itn.map(({ properties: p, dist }) => (
+              {itn.slice(0, 8).map(({ properties: p, dist }) => (
                 <tr key={p.TRANSPORT_LINE_ID}>
                   <td>{p.TRANSPORT_LINE_ID}</td>
                   <td>{p.STRUCTURED_NAME_1}</td>
@@ -161,6 +263,117 @@ export default function RoadDataPanel({ data, onClose }) {
               ))}
             </tbody>
           </table>
+        )}
+      </section>
+
+      <section>
+        <h4>Ministry road inventory</h4>
+        {!rfi && !rfiError && <p>Loading road inventory…</p>}
+        {rfiError && <p className="road-data-error">Road inventory lookup failed: {rfiError}</p>}
+        {inventory && (
+          <p className={inventory.warning ? 'road-data-warning' : 'road-data-note'}>{inventory.text}</p>
+        )}
+        {rfi?.length === 0 && <p>No inventory lines within 1 km.</p>}
+        {rfi?.length > 0 && (
+          <table>
+            <thead>
+              <tr><th>Name</th><th>Description</th><th>Highway</th><th>Direction</th><th>Distance</th></tr>
+            </thead>
+            <tbody>
+              {rfi.slice(0, 8).map(({ properties: p, dist }) => (
+                <tr key={p.ROAD_FEATURE_INVNTRY_ID}>
+                  <td>
+                    <a
+                      href={openmapsRecordUrl(RFI_LAYER, `ROAD_FEATURE_INVNTRY_ID=${p.ROAD_FEATURE_INVNTRY_ID}`)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {p.RFI_HIGHWAY_NAME}
+                    </a>
+                  </td>
+                  <td>{p.RFI_HIGHWAY_DESCRIPTION}</td>
+                  <td>{p.HIGHWAY_NUMBER}</td>
+                  <td>{p.RFI_HIGHWAY_DIRECTION}</td>
+                  <td>{metres(dist)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section>
+        <h4>Location references</h4>
+        {!references && !referencesError && <p>Loading landmarks and crossroads…</p>}
+        {referencesError && <p className="road-data-error">Lookup failed: {referencesError}</p>}
+        {references && !dra && <p>Waiting for DRA…</p>}
+        {references && dra && (
+          <>
+            {!routes && (
+              <p className="road-data-note">
+                {rideName || 'This road'} has no route number, so the event form offers geocoder intersections
+                on it instead of landmarks.
+              </p>
+            )}
+            {!routes && intersections.length === 0 && <p>No geocoder intersections within 1 km.</p>}
+            {!routes && intersections.length > 0 && (
+              <table>
+                <thead>
+                  <tr><th>Intersection</th><th>Distance</th><th>Offered</th></tr>
+                </thead>
+                <tbody>
+                  {intersections.map(({ name, dist }) => (
+                    <tr key={`${name}-${Math.round(dist)}`}>
+                      <td>{name}</td>
+                      <td>{metres(dist)}</td>
+                      <td>{intersectionUse(name, rideName)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {routes && landmarks.length === 0 && <p>No landmarks within 10 km.</p>}
+            {routes && landmarks.length > 0 && (
+              <table>
+                <thead>
+                  <tr><th>Landmark</th><th>Type</th><th>Highway</th><th>Distance</th><th>Offered</th></tr>
+                </thead>
+                <tbody>
+                  {landmarks.map((landmark) => (
+                    <tr key={landmark.id}>
+                      <td>{landmark.description}</td>
+                      <td>{landmark.landmark_type}</td>
+                      <td>{(landmark.segment?.highways || []).map((highway) => highway.full_name).join(', ')}</td>
+                      <td>{metres(landmark.distance)}</td>
+                      <td>{landmarkUse(landmark, routes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {crossroads.length === 0 && <p>No crossroads within 5 km.</p>}
+            {crossroads.length > 0 && (
+              <table>
+                <thead>
+                  <tr><th>Crossroad</th><th>Route</th><th>Distance</th><th>Offered</th></tr>
+                </thead>
+                <tbody>
+                  {crossroads.map((crossroad) => (
+                    <tr key={crossroad.id}>
+                      <td>{crossroad.label}</td>
+                      <td>{crossroad.route}</td>
+                      <td>{metres(crossroad.distance)}</td>
+                      <td>{crossroadUse(crossroad, rideName)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <p className="road-data-note">
+              Distances are straight-line. The event form also drops a reference whose driving distance is more
+              than twice that, as it's probably on a parallel road.
+            </p>
+          </>
         )}
       </section>
     </div>

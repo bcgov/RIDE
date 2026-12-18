@@ -45,6 +45,9 @@
   .road-data-name { font-weight: bold; }
   .road-data-error { color: #a12622; }
   .road-data-note { margin-top: 0.25rem; color: #555; }
+  .road-data-warning { margin: 0.25rem 0; padding: 0.15rem 0.35rem; background: #fdf2cc; border-left: 3px solid #a12622; }
+
+  table.road-data-facts th { width: 11rem; font-weight: normal; color: #555; }
 
   table {
     width: 100%;
