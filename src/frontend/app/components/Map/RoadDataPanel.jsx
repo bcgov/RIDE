@@ -67,7 +67,7 @@ const ignoredNote = (skipped, more = false) => (
   `${skipped.length} ${more ? 'more ' : ''}ignored: ${[...new Set(skipped.map((s) => s.reason))].join('; ')}.`
 );
 
-/* Debug panel for "Get road data": shows which DRA segment RIDE picks at a
+/* Debug panel for "Get data": shows which DRA segment RIDE picks at a
  * point and why it gets its name, the other segments it considered, and the
  * nearest ITN lines for comparison.
  */
