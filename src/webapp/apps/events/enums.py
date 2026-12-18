@@ -318,7 +318,7 @@ EVENT_SUBTYPE_GROUPS = {
     ],
 }
 
-# Ferry situations with subtype 'NULL' in references.js; Open511 rejects 'NULL', sent as no subtypes
+# Ferry situations with subtype 'NULL' in references.js; Open511 rejected 'NULL', so they have no subtypes
 NULL_SUBTYPE_SITUATIONS = [
     Situation.DEBRIS_IN_WATER,
     Situation.EXPECT_DELAY_OF_20_MINUTES,

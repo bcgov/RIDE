@@ -55,7 +55,7 @@ MAX_OFFSET = 2 ** 31
 ONE_SECOND = datetime.timedelta(seconds=1)
 OTHER_ROADS = 'Other Roads'
 
-# Chain-ups are never published to Open511
+# Chain-ups were never published to Open511
 EXCLUDED_EVENT_TYPES = [EventType.CHAIN_UP]
 
 # Situation id -> the Open511 subtype get_event_subtypes gives it (first group wins)
@@ -64,7 +64,7 @@ for _subtype, _situations in EVENT_SUBTYPE_GROUPS.items():
     for _situation in _situations:
         SITUATION_SUBTYPES.setdefault(int(_situation), _subtype.value)
 
-# Ferry situations the push sends, and so the API serves, with no subtype
+# Ferry situations RIDE sent Open511, and so the API serves, with no subtype
 NO_SUBTYPE_SITUATIONS = [int(_situation) for _situation in NULL_SUBTYPE_SITUATIONS]
 
 MAX_UTC_OFFSET = datetime.timedelta(hours=16)
