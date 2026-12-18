@@ -12,12 +12,13 @@ from django.db import models, transaction
 from django.db.models import ForeignKey, Q
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
+from django.utils import timezone as django_timezone
 
 import requests
 
 from apps.events.enums import EventType
 from apps.events.helpers import get_route_projection
-from apps.events.open511 import build_event_description, queue_open511_data_sync
+from apps.events.open511 import build_event_description
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp, Route
 from apps.shared.models import BaseModel, LocationField, OrderedListField, VersionedModel
@@ -85,9 +86,6 @@ TIME_FORMAT = '%-I:%M %p' if os.name != 'nt' else '%#I:%M %p'
 
 def _is_running_tests():
     return "test" in sys.argv or os.getenv("PYTEST_CURRENT_TEST") is not None
-
-def _is_sync_disabled():
-    return _is_running_tests() or settings.DISABLE_OPEN511_SYNC
 
 def _is_notification_disabled():
     ''' DBC22-7326: kill switch for event notification emails; off in tests '''
@@ -183,6 +181,11 @@ def schedule_diff(a, b):
     return diff
 
 
+# The note on placeholder events the admin creates to advance the id sequence
+# (see admin.create_dummy_inactive_event). They were never published.
+ID_PLACEHOLDER_NOTE = 'Dummy placeholder for event ID sequence'
+
+
 class Event(VersionedModel):
     '''
     An event is an occurrence with 1) a time, and 2) a place.
@@ -249,6 +252,20 @@ class Event(VersionedModel):
 
     ignored_fields = ['meta', 'latest_approved', 'segment', 'description', 'ivr', 'polygon']
 
+    class Meta(VersionedModel.Meta):
+        indexes = [
+            # The latest approved version of each event (Event.current), in
+            # the order the Open511 API lists them, so its list doesn't scan
+            # every version of every event
+            models.Index(
+                fields=['status', 'created', 'id'],
+                condition=Q(latest_approved=True, deleted=False),
+                name='event_current_status_idx',
+            ),
+            # Looking up an event's versions by its id
+            models.Index(fields=['id', 'version'], name='event_id_version_idx'),
+        ]
+
     def save(self, *args, **kwargs):
         '''
         Overriding save for maintaining the `latest_approved` field.
@@ -262,6 +279,7 @@ class Event(VersionedModel):
         # VersionedModel.save() inserts a new row (new uuid) for each version,
         # and returns early without saving when nothing changed
         previous_uuid = self.uuid
+        previous_last_updated = self.last_updated
 
         with transaction.atomic():
             self.latest_approved = self.approved
@@ -309,26 +327,35 @@ class Event(VersionedModel):
             # Update route projection for sorting
             self.route_projection = get_route_projection(self)
 
-            # Precompute derived values
+            # Precompute derived values. The IVR text ends with this save's
+            # time, which auto_now only sets inside super().save(): without
+            # this, an edit's text showed the previous edit's time
+            self.last_updated = django_timezone.now()
             self.description = build_event_description(self)
             self.ivr = build_event_description(self, ivr=True)
             self.polygon = self._build_polygon()
 
             super().save(*args, **kwargs)
 
+            inserted = self.uuid != previous_uuid  # force_update keeps the uuid
+            if inserted or kwargs.get('force_update'):
+                # auto_now set last_updated again, a moment later: rebuild in
+                # the rare case that moved the minute the text shows
+                ivr = build_event_description(self, ivr=True)
+                if ivr != self.ivr:
+                    self.ivr = ivr
+                    Event.objects.filter(pk=self.pk).update(ivr=ivr)
+
+            else:
+                # Nothing changed, so nothing was saved: the instance keeps
+                # the time it had, and the text that goes with it
+                self.last_updated = previous_last_updated
+                self.ivr = build_event_description(self, ivr=True)
+
             # DBC22-7326: queue notification emails for each new version.  Same
             # transaction as the save, so a rolled back save never notifies.
-            inserted = self.uuid != previous_uuid  # force_update keeps the uuid
             if inserted and not self.deleted and not _is_notification_disabled():
                 QueuedEventNotification.objects.create(event_uuid=self.uuid)
-
-            # Do not sync if chain-up or sync disabled or forced update
-            skip_sync = (_is_sync_disabled()
-                         or self.event_type == EventType.CHAIN_UP
-                         or kwargs.get('force_update'))
-
-            if not skip_sync:
-                queue_open511_data_sync(self)
 
     def _simplify_coords(self):
         # lines ~10m, all coords to 5 places (~1m)
@@ -366,6 +393,33 @@ class Event(VersionedModel):
         ignored = super().get_ignored_fields().copy()
         ignored.extend(self.ignored_fields)
         return ignored
+
+    def unchanged_since(self, instance):
+        '''
+        The IVR text ends with the time of the save, so the text alone differs
+        from the last version's once the minute has moved on.  That is not a
+        change: the text is compared as it reads at the last version's time,
+        so saving an event with nothing changed adds no version.
+        '''
+
+        if instance is None:
+            return False
+
+        # Everything but the IVR text first, so an edit needs no rebuild
+        ivr = self.ivr
+        self.ivr = instance.ivr
+        try:
+            if not super().unchanged_since(instance):
+                return False
+        finally:
+            self.ivr = ivr
+
+        last_updated = self.last_updated
+        self.last_updated = instance.last_updated
+        try:
+            return build_event_description(self, ivr=True) == instance.ivr
+        finally:
+            self.last_updated = last_updated
 
     def __str__(self):
         return f'{self.id} v{self.version}'
@@ -407,18 +461,6 @@ class Event(VersionedModel):
 
         self.tlids = list(tlids)
         self.save(force_update=True)
-
-
-class Open511SyncQueue(models.Model):
-    '''
-    Events queued for syncing to Open511 with huey task.
-    '''
-
-    event_key = models.CharField(max_length=20, unique=True)
-    event = ForeignKey(Event, on_delete=models.CASCADE, related_name='+')
-    previous = ForeignKey(Event, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
-    created = models.DateTimeField(auto_now_add=True)
-    attempts = models.PositiveIntegerField(default=0)
 
 
 class QueuedEventNotification(BaseModel):

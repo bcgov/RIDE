@@ -1,0 +1,56 @@
+{
+  "events": [
+    {
+      "jurisdiction_url": "https://api.open511.gov.bc.ca/jurisdiction",
+      "url": "https://api.open511.gov.bc.ca/events/drivebc.ca/RIDE-100481",
+      "id": "drivebc.ca/RIDE-100481",
+      "headline": "CONSTRUCTION",
+      "status": "ACTIVE",
+      "created": "2026-07-14T14:44:12-07:00",
+      "updated": "2026-09-15T20:06:44-07:00",
+      "description": "Rest area closed at Highway 1, Redgrave Rest Area. Starting Tue Jul 14. Last update: September 15th, 2026 at 9:06pm MDT. Redgrave rest area is permanently closed. New rest area will be built just west of the current location. Stay tuned for more updates as construction progresses.",
+      "+ivr_message": "Rest area closed at Highway 1, Redgrave Rest Area. Starting Tue Jul 14. Last update: September 15th, 2026 at 9:06pm MDT. Redgrave rest area is permanently closed. New rest area will be built just west of the current location. Stay tuned for more updates as construction progresses.",
+      "+linear_reference_km": 0,
+      "schedule": {
+        "intervals": [
+          "2026-07-14T21:44/"
+        ]
+      },
+      "event_type": "CONSTRUCTION",
+      "event_subtypes": [
+        "PLANNED_EVENT"
+      ],
+      "severity": "MINOR",
+      "geography": {
+        "type": "Point",
+        "coordinates": [
+          -117.28144803,
+          51.49118676
+        ]
+      },
+      "roads": [
+        {
+          "name": "Highway 1",
+          "from": "Trans-Canada Highway",
+          "direction": "BOTH",
+          "state": "ALL_LANES_OPEN"
+        }
+      ],
+      "areas": [
+        {
+          "url": "http://www.geonames.org/8630135",
+          "name": "Rocky Mountain District",
+          "id": "drivebc.ca/3"
+        }
+      ]
+    }
+  ],
+  "pagination": {
+    "offset": "0"
+  },
+  "meta": {
+    "url": "/events",
+    "up_url": "",
+    "version": "v1"
+  }
+}

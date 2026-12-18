@@ -11,7 +11,7 @@ from rest_framework import status
 from rest_framework import viewsets
 from rest_framework.views import APIView
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import MethodNotAllowed, NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import MethodNotAllowed, NotFound, PermissionDenied
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -283,7 +283,6 @@ class RoadConditions(Events):
             )
 
         updated_events = []
-        errors = []
         for seg_pk in segPks:
             try:
                 with transaction.atomic():
@@ -337,15 +336,6 @@ class RoadConditions(Events):
                 # Skip segments that don't exist
                 continue
 
-            except ValidationError as exc:
-                errors.append(exc.detail)
-
-        if errors:
-            return Response(
-                {'open511': [msg for e in errors for msg in e.get('open511', [e])], 'data': updated_events},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': updated_events}, status=status.HTTP_202_ACCEPTED)
 
 
@@ -371,62 +361,58 @@ class ChainUps(Events):
             return Response({'error': 'invalid chainupPks or eventData'}, status=status.HTTP_400_BAD_REQUEST)
 
         toggled_events = []
-        try:
-            with transaction.atomic():
-                for chainup_pk in chainupPks:
-                    try:
-                        chainup = ChainUp.objects.get(uuid=chainup_pk)
-                        existing_event = Event.objects.filter(chainup=chainup, event_type=EventType.CHAIN_UP, latest=True).order_by('-created').first()
+        with transaction.atomic():
+            for chainup_pk in chainupPks:
+                try:
+                    chainup = ChainUp.objects.get(uuid=chainup_pk)
+                    existing_event = Event.objects.filter(chainup=chainup, event_type=EventType.CHAIN_UP, latest=True).order_by('-created').first()
 
-                        next_status = 'Inactive' if existing_event and existing_event.status == 'Active' else 'Active'
+                    next_status = 'Inactive' if existing_event and existing_event.status == 'Active' else 'Active'
 
-                        geometry_geojson = None
-                        if chainup.geometry:
-                            geometry_geojson = {
-                                'type': 'GeometryCollection',
-                                'geometries': [json.loads(chainup.geometry.json)]
-                            }
-
-                        default_event_data = {
-                            'id': existing_event.id if existing_event and next_status == 'Inactive' else None,
-                            'type': EventType.CHAIN_UP.value,
-                            'chainup': chainup_pk,
-                            'geometry': geometry_geojson,
-                            'location': {
-                                'start': {'coords': chainup.primary_point.coords},
-                                'end': {'coords': chainup.secondary_point.coords} if chainup.secondary_point else None
-                            },
-                            'status': next_status,
-                            'meta': {},
+                    geometry_geojson = None
+                    if chainup.geometry:
+                        geometry_geojson = {
+                            'type': 'GeometryCollection',
+                            'geometries': [json.loads(chainup.geometry.json)]
                         }
 
-                        merged_data = {**event_data, **default_event_data}
-                        merged_data.setdefault('timing', {})
-                        merged_data['timing']['nextUpdate'] = (
-                            get_chainup_next_update().isoformat() if next_status == 'Active' else None
-                        )
+                    default_event_data = {
+                        'id': existing_event.id if existing_event and next_status == 'Inactive' else None,
+                        'type': EventType.CHAIN_UP.value,
+                        'chainup': chainup_pk,
+                        'geometry': geometry_geojson,
+                        'location': {
+                            'start': {'coords': chainup.primary_point.coords},
+                            'end': {'coords': chainup.secondary_point.coords} if chainup.secondary_point else None
+                        },
+                        'status': next_status,
+                        'meta': {},
+                    }
 
-                        # Convert to JSON string and back to dict to ensure proper serialization
-                        merged_data = json.loads(json.dumps(merged_data, cls=DjangoJSONEncoder))
+                    merged_data = {**event_data, **default_event_data}
+                    merged_data.setdefault('timing', {})
+                    merged_data['timing']['nextUpdate'] = (
+                        get_chainup_next_update().isoformat() if next_status == 'Active' else None
+                    )
 
-                        serializer = ChainUpEventSerializer(
-                            instance=existing_event if existing_event and next_status == 'Inactive' else None,
-                            data=merged_data,
-                            context={'request': request}
-                        )
+                    # Convert to JSON string and back to dict to ensure proper serialization
+                    merged_data = json.loads(json.dumps(merged_data, cls=DjangoJSONEncoder))
 
-                        if serializer.is_valid():
-                            event = serializer.save()
-                            toggled_events.append(ChainUpEventSerializer(event, context={'request': request}).data)
-                        else:
-                            # Log validation errors for debugging
-                            print(f"Validation errors for chainup {chainup_pk}: {serializer.errors}")
+                    serializer = ChainUpEventSerializer(
+                        instance=existing_event if existing_event and next_status == 'Inactive' else None,
+                        data=merged_data,
+                        context={'request': request}
+                    )
 
-                    except ChainUp.DoesNotExist:
-                        continue
-        except ValidationError as exc:
-            # Roll back the whole batch and surface the Open511 sync error to the frontend
-            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
+                    if serializer.is_valid():
+                        event = serializer.save()
+                        toggled_events.append(ChainUpEventSerializer(event, context={'request': request}).data)
+                    else:
+                        # Log validation errors for debugging
+                        print(f"Validation errors for chainup {chainup_pk}: {serializer.errors}")
+
+                except ChainUp.DoesNotExist:
+                    continue
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': toggled_events}, status=status.HTTP_202_ACCEPTED)
 
@@ -437,19 +423,15 @@ class ChainUps(Events):
             return Response({'error': 'chainupPks must be a list'}, status=status.HTTP_400_BAD_REQUEST)
 
         reconfirmed_events = []
-        try:
-            with transaction.atomic():
-                existing_events = Event.current.filter(chainup_id__in=chainupPks, event_type=EventType.CHAIN_UP)
-                for event in existing_events:
-                    if event.status != 'Active':
-                        continue
-                    event.next_update = get_chainup_next_update()
-                    event.user = request.user
-                    event.save()
-                    reconfirmed_events.append(ChainUpEventSerializer(event, context={'request': request}).data)
-        except ValidationError as exc:
-            # Roll back the whole batch and surface the Open511 sync error to the frontend
-            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            existing_events = Event.current.filter(chainup_id__in=chainupPks, event_type=EventType.CHAIN_UP)
+            for event in existing_events:
+                if event.status != 'Active':
+                    continue
+                event.next_update = get_chainup_next_update()
+                event.user = request.user
+                event.save()
+                reconfirmed_events.append(ChainUpEventSerializer(event, context={'request': request}).data)
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': reconfirmed_events}, status=status.HTTP_202_ACCEPTED)
 

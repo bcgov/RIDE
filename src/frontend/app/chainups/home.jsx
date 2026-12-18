@@ -158,10 +158,8 @@ export default function Home() {
 
   /* Handlers */
   const updateChainups = (response, message) => {
-    // Show error message on Open511 sync error
     if (!response.ok) {
-      const messages = response.data?.open511 || [response.data?.detail || 'Could not save chain-up'];
-      setAlertContext({ message: `Sync to Open511 failed: ${messages.join('\n')}` });
+      setAlertContext({ message: response.data?.detail || 'Could not save chain-up' });
       return;
     }
 

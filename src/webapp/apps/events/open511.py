@@ -1,28 +1,10 @@
 import datetime
-import logging
 import os
 from zoneinfo import ZoneInfo
-
-from allauth.socialaccount.models import SocialAccount
-from django.conf import settings
-import requests
-from config.adapter import get_oidc_claims
-from prometheus_client import Counter
-from rest_framework.exceptions import ValidationError
 
 from apps.events.enums import EVENT_SUBTYPE_GROUPS, NULL_SUBTYPE_SITUATIONS, Severity, Status, EventType, SITUATION_LOOKUP, EventSubtype
 from apps.events.roads import roads
 from apps.shared import tz_finder
-
-logger = logging.getLogger(__name__)
-OPEN511_SYNC_FAILURES = Counter(
-    "ride_open511_sync_failures",
-    "Number of failed attempts to synchronize events with Open511.",
-)
-OPEN511_SYNC_SUCCESSES = Counter(
-    "ride_open511_sync_successes",
-    "Number of successful synchronizations with Open511.",
-)
 
 accepted_roads = {road["NAME"]: road["ID"] for road in roads}
 
@@ -281,7 +263,11 @@ def build_event_description(event, ivr=False):
         if ivr:
             # Bulk rcs
             if event.segment:
-                loc_description = event.segment.description.split(',')[1]
+                # "Highway 16, Prince George to McBride": the part after the
+                # road name, or all of it when there is no comma
+                segment_parts = (event.segment.description or '').split(',', 1)
+                place = (segment_parts[1] if len(segment_parts) > 1 else segment_parts[0]).strip()
+                loc_description = f' {place}' if place else ''
 
             # Non-segment rcs
             elif event.chainup:
@@ -358,364 +344,170 @@ def build_event_description(event, ivr=False):
 
     return " ".join([part for part in parts if part])
 
-def get_username(target_event):
-    prefix = getattr(settings, 'EVENT_PREFIX', 'RIDE') + '_'
-    suffix = f"{target_event.user.first_name} {target_event.user.last_name}".strip()
+def normalize_direction(direction):
+    mapping = {
+        "Eastbound": "E",
+        "Westbound": "W",
+        "Northbound": "N",
+        "Southbound": "S",
+        "Both directions": "BOTH",
+        "Both": "BOTH",
+        "E": "E",
+        "W": "W",
+        "N": "N",
+        "S": "S",
+        "BOTH": "BOTH",
+    }
+    return mapping.get(direction, "BOTH")
 
-    social_account = SocialAccount.objects.filter(user=target_event.user).first()
-    if social_account:
-        claims = get_oidc_claims(social_account)
-        username = claims.get('bceid_username') or claims.get('idir_username')
-        if username:
-            suffix = username
 
-    return prefix + suffix
+def normalize_status(status):
+    if status == "Inactive" or status == Status.INACTIVE:
+        return Status.OPEN511_ARCHIVED
+    return Status.ACTIVE
 
 
-def format_open511_datetime(value):
-    """Format a datetime for Open511 JSON (America/Vancouver, ISO-8601 with seconds)."""
-    if value is None:
+SEVERITY_MAP = {severity.label: severity.value for severity in Severity}
+DEFAULT_SEVERITY = Severity.MINOR.value
+
+
+def get_severity(severity_label):
+    return SEVERITY_MAP.get(severity_label, DEFAULT_SEVERITY)
+
+
+EVENT_TYPE_MAP = {
+    'Planned event': EventType.CONSTRUCTION.value,
+    'Incident': EventType.INCIDENT.value,
+    'ROAD_CONDITION': EventType.ROAD_CONDITION.value,
+}
+DEFAULT_EVENT_TYPE = EventType.INCIDENT.value
+
+
+def get_event_type(event_type):
+    return EVENT_TYPE_MAP.get(event_type, DEFAULT_EVENT_TYPE)
+
+
+def get_event_subtypes(event):
+    event_sitr = event.situation or ""
+    if event_sitr in NULL_SUBTYPE_SITUATIONS:
+        return []
+
+    matched_subtypes = []
+    for subtype, subtype_sitrs in EVENT_SUBTYPE_GROUPS.items():
+        if event_sitr in subtype_sitrs:
+            matched_subtypes.append(subtype)
+            break
+
+    # Append planned event subtype for all planned events
+    if event.event_type == "Planned event" and EventSubtype.PLANNED_EVENT not in matched_subtypes:
+        matched_subtypes.append(EventSubtype.PLANNED_EVENT)
+
+    # Default to HAZARD if nothing matched, must use .value for capitalized text
+    return [s.value for s in matched_subtypes] or [EventSubtype.HAZARD.value]
+
+
+def get_primary_geometry(event):
+    if event.geometry is None:
         return None
-    local = value.astimezone(DEFAULT_ZONEINFO)
-    return local.replace(tzinfo=None).isoformat(timespec="seconds")
 
-
-def build_open511_schedule(target_event):
-    # Start time is mandatory, fallback to created time if missing
-    start_time_str = target_event.start_time if target_event.start_time else target_event.created
-    start = format_open511_datetime(start_time_str)
-    interval = f"{start}/"
-
-    # End time is optional
-    end = format_open511_datetime(target_event.end_time) if target_event.end_time else ''
-    interval += f"{end}"
-
-    return {"intervals": [interval]}
-
-
-def build_event_payload(target_event):
-    def normalize_direction(direction):
-        mapping = {
-            "Eastbound": "E",
-            "Westbound": "W",
-            "Northbound": "N",
-            "Southbound": "S",
-            "Both directions": "BOTH",
-            "Both": "BOTH",
-            "E": "E",
-            "W": "W",
-            "N": "N",
-            "S": "S",
-            "BOTH": "BOTH",
-        }
-        return mapping.get(direction, "BOTH")
-
-    def normalize_status(status):
-        if status == "Inactive" or status == Status.INACTIVE:
-            return Status.OPEN511_ARCHIVED
-        return Status.ACTIVE
-
-    def get_severity(severity_label):
-        severity_map = {severity.label: severity.value for severity in Severity}
-        return severity_map.get(severity_label, Severity.MINOR.value)
-
-    def get_event_type(event_type):
-        event_type_map = {
-            'Planned event': EventType.CONSTRUCTION.value,
-            'Incident': EventType.INCIDENT.value,
-            'ROAD_CONDITION': EventType.ROAD_CONDITION.value,
-        }
-
-        if event_type in event_type_map:
-            return event_type_map[event_type]
-
-        return EventType.INCIDENT.value
-
-    def get_primary_geometry():
-        if target_event.geometry is None:
+    if event.geometry.geom_type == "GeometryCollection":
+        # An empty collection has no shape: fall back to the start coordinates
+        if event.geometry.empty:
             return None
 
-        if target_event.geometry.geom_type == "GeometryCollection":
-            # Start point(0), end point(1), linestring(2) - return linestring
-            if len(target_event.geometry) > 1:
-                return target_event.geometry[2]
+        # Start point(0), end point(1), linestring(2) - return linestring
+        if len(event.geometry) > 2:
+            return event.geometry[2]
 
-            return target_event.geometry[0]
+        return event.geometry[0]
 
-        return target_event.geometry
+    return event.geometry
 
-    def get_coordinates(geometry):
-        if geometry is None:
-            start_coords = (target_event.start or {}).get("coords")
-            return start_coords or []
-        if geometry.geom_type == "Point":
-            return list(geometry.coords)
-        return [list(pair) for pair in geometry.coords]
 
-    def get_state():
+def get_coordinates(event, geometry):
+    if geometry is None:
+        start_coords = (event.start or {}).get("coords")
+        return start_coords or []
+    if geometry.geom_type == "Point":
+        return list(geometry.coords)
+    return [list(pair) for pair in geometry.coords]
+
+
+def impact_id_text(impact_id):
+    '''
+    An impact id as text, so ids stored as "5", 5 or 5.0 compare equal, as
+    they do in the database query in get_road_state
+    '''
+    if isinstance(impact_id, float) and impact_id.is_integer():
+        impact_id = int(impact_id)
+    return str(impact_id)
+
+
+def get_road_state(event, closed_impact_ids=None):
+    '''
+    "CLOSED" if any of the event's impacts closes the road.
+
+    Pass `closed_impact_ids` (ids of every closing TrafficImpact, as strings)
+    to avoid a query per event when building many events.
+    '''
+    impact_ids = [impact.get("id") for impact in (event.impacts or []) if impact.get("id")]
+    if not impact_ids:
+        return "ALL_LANES_OPEN"
+
+    if closed_impact_ids is None:
         from apps.events.models import TrafficImpact
-
-        impact_ids = [impact.get("id") for impact in (target_event.impacts or []) if impact.get("id")]
-        if not impact_ids:
-            return "ALL_LANES_OPEN"
-
         is_closed = TrafficImpact.objects.filter(id__in=impact_ids, closed=True).exists()
-        return "CLOSED" if is_closed else "ALL_LANES_OPEN"
 
-    def get_headline():
-        return target_event.event_type
+    else:
+        is_closed = any(impact_id_text(impact_id) in closed_impact_ids for impact_id in impact_ids)
 
-    def get_event_subtypes():
-        event_sitr = target_event.situation or ""
-        if event_sitr in NULL_SUBTYPE_SITUATIONS:
-            return []
-
-        matched_subtypes = []
-        for subtype, subtype_sitrs in EVENT_SUBTYPE_GROUPS.items():
-            if event_sitr in subtype_sitrs:
-                matched_subtypes.append(subtype)
-                break
-
-        # Append planned event subtype for all planned events
-        if target_event.event_type == "Planned event" and EventSubtype.PLANNED_EVENT not in matched_subtypes:
-            matched_subtypes.append(EventSubtype.PLANNED_EVENT)
-
-        # Default to HAZARD if nothing matched, must use .value for capitalized text
-        return [s.value for s in matched_subtypes] or [EventSubtype.HAZARD.value]
-
-    def get_default_road_name():
-        road_name = "Other Roads"
-
-        # DBC22-6236: Use segment name for bulk road conditions
-        if target_event.event_type == EventType.ROAD_CONDITION and target_event.segment:
-            road_name = target_event.segment.route.name
-
-        return road_name
-
-    def build_road():
-        road_name_keys = (
-            "name",
-            "ROAD_NAME_FULL",
-            "ROAD_NAME_ALIAS1",
-            "ROAD_NAME_ALIAS2",
-            "ROAD_NAME_ALIAS3",
-            "ROAD_NAME_ALIAS4",
-        )
-        corrected_name = get_default_road_name()
-        for key in road_name_keys:
-            name = (target_event.start or {}).get(key)
-            candidate = name.replace("Hwy", "Highway") if name else ""
-            if candidate in accepted_roads:
-                corrected_name = candidate
-                break
-
-        road = {
-            "name": corrected_name,
-            "direction": normalize_direction(target_event.direction),
-            "state": get_state(),
-        }
-
-        if (target_event.start or {}).get("ROAD_NAME_FULL"):
-            road["from"] = target_event.start.get("ROAD_NAME_FULL")
-
-        else:
-            road["from"] = get_default_road_name()
-
-        if target_event.delay_amount:
-            road["+delay"] = f"{target_event.delay_amount} {target_event.delay_unit}"
-
-        if target_event.additional:
-            road["+detour"] = target_event.additional
-
-        return road
-
-    def get_last_publish_userid():
-        from apps.events.models import Event
-
-        first_approved = Event.objects.filter(
-            approved=True,
-            id=target_event.id
-        ).order_by("version").first()
-
-        return get_username(first_approved or target_event)
-
-    def get_areas():
-        areas = []
-        if target_event.service_area:
-            sa = target_event.service_area
-            areas.append({"name": (sa.parent.name if sa.parent else sa.name) + ' ' + 'District'})
-
-        return areas
-
-    geometry = get_primary_geometry()
-    payload_event = {
-        "jurisdiction": "drivebc.ca",
-        "id": target_event.id,
-        "headline": get_headline(),
-        "status": normalize_status(target_event.status).value,
-        "created": format_open511_datetime(target_event.created),
-        "updated": format_open511_datetime(target_event.last_updated),
-        "timezone": "America/Vancouver",
-        "description": build_event_description(target_event, ivr=True),
-        "+ivr_message": build_event_description(target_event, ivr=True),
-        "+linear_reference_km": 0,
-        "schedule": build_open511_schedule(target_event),
-        "event_type": get_event_type(target_event.event_type),
-        "event_subtypes": get_event_subtypes(),
-        "severity": get_severity(target_event.severity),
-        "last_update_userid": get_username(target_event),
-        "last_publish_userid": get_last_publish_userid(),
-        "geography": {
-            "type": geometry.geom_type if geometry else "Point",
-            "coordinates": get_coordinates(geometry),
-        },
-        "roads": [build_road()],
-        "areas": get_areas(),
-    }
-
-    if geometry is not None:
-        centroid = geometry.centroid
-        payload_event["midpoint_longitude"] = centroid.x
-        payload_event["midpoint_latitude"] = centroid.y
-
-    if target_event.service_area_id:
-        payload_event["service_area_number"] = target_event.service_area_id
-
-    return payload_event
+    return "CLOSED" if is_closed else "ALL_LANES_OPEN"
 
 
-def generate_open511_payload(event, previous_approved=None):
-    # Event removed or updated, generate difference from last approved version
-    if previous_approved:
-        current_payload = build_event_payload(event)
-        previous_payload = build_event_payload(previous_approved)
-        patch_event = {"id": event.id}
+def get_default_road_name(event):
+    road_name = "Other Roads"
 
-        compare_keys = (
-            set(current_payload.keys()) | set(previous_payload.keys())
-        ) - {"id", "created"}
+    # DBC22-6236: Use segment name for bulk road conditions
+    if event.event_type == EventType.ROAD_CONDITION and event.segment:
+        road_name = event.segment.route.name
 
-        for key in compare_keys:
-            previous_value = previous_payload.get(key)
-            current_value = current_payload.get(key)
-            if previous_value != current_value:
-                patch_event[key] = current_value
-
-        # Updated value found, fill user ids and patch
-        if len(patch_event) > 1:
-            patch_event['last_update_userid'] = current_payload.get('last_update_userid')
-            patch_event['last_publish_userid'] = current_payload.get('last_publish_userid')
-            return {"events": [patch_event]}
-
-    # Event created, generate entire payload
-    return {"events": [build_event_payload(event)]}
+    return road_name
 
 
-def _open511_config():
-    api_url = getattr(settings, "OPEN511_API_URL", "")
-    api_key = getattr(settings, "OPEN511_API_KEY", "")
-    if not api_url or not api_key:
-        logger.warning("missing OPEN511_API_URL or OPEN511_API_KEY")
-        return None, None
-
-    return api_url, api_key
-
-
-def queue_open511_data_sync(event):
-    from apps.events.models import Event, Open511SyncQueue
-
-    api_url, _ = _open511_config()
-    if not api_url:
-        return None
-
-    # Do not sync unapproved events
-    if not event.approved:
-        return None
-
-    # Existing queued row found for event ID, update and return
-    item = Open511SyncQueue.objects.select_for_update().filter(event_key=event.id).first()
-    if item:
-        item.event = event
-        item.attempts = 0
-        item.save(update_fields=['event', 'attempts'])
-        return
-
-    # Create new row otherwise
-    previous = Event.objects.filter(id=event.id, approved=True, version__lt=event.version)\
-        .order_by("-version").first()  # POST if previous is None, PATCH otherwise
-    Open511SyncQueue.objects.create(event_key=event.id, event=event, previous=previous)
+ROAD_NAME_KEYS = (
+    "name",
+    "ROAD_NAME_FULL",
+    "ROAD_NAME_ALIAS1",
+    "ROAD_NAME_ALIAS2",
+    "ROAD_NAME_ALIAS3",
+    "ROAD_NAME_ALIAS4",
+)
 
 
-def process_open511_queue():
-    '''
-    Send the latest queued version of each event to Open511, oldest row first.
-    '''
-    from apps.events.models import Open511SyncQueue
+def get_road_name(event):
+    for key in ROAD_NAME_KEYS:
+        name = (event.start or {}).get(key)
+        candidate = name.replace("Hwy", "Highway") if name else ""
+        if candidate in accepted_roads:
+            return candidate
 
-    for item in Open511SyncQueue.objects.select_related('event', 'previous').order_by('created', 'pk'):
-        try:
-            send_open511_data(item.event, item.previous)
-
-        # Failed row, increase attempt and stay in queue for next task
-        except Exception as e:
-            item.attempts += 1
-            item.save(update_fields=['attempts'])
-            logger.warning(f'Open511 sync failed for {item.event} (attempt {item.attempts}): {e}')
-            continue
-
-        # Remove successfully synced row
-        Open511SyncQueue.objects.filter(event=item.event).delete()
-
-        # A newer version may have been queued while this was running
-        # update previous to prevent running wrong post/patch in next sync
-        Open511SyncQueue.objects.filter(pk=item.pk).update(previous=item.event)
+    return get_default_road_name(event)
 
 
-def send_open511_data(event, previous_approved=None):
-    '''
-    POST/PATCH to Open511 endpoint
-    '''
+def get_road_from(event):
+    return (event.start or {}).get("ROAD_NAME_FULL") or get_default_road_name(event)
 
-    api_url, api_key = _open511_config()
-    if not api_url:
-        return None
 
-    payload = generate_open511_payload(event, previous_approved)
-    if payload is None:
-        return None
+def get_road_delay(event):
+    if event.delay_amount:
+        return f"{event.delay_amount} {event.delay_unit}"
 
-    headers = {
-        "Content-Type": "application/json",
-        "X-API-KEY": api_key,
-    }
+    return None
 
-    request_method = requests.patch if previous_approved else requests.post
 
-    try:
-        response = request_method(api_url, json=payload, headers=headers, timeout=30)
+def get_area_name(event):
+    if event.service_area:
+        sa = event.service_area
+        return (sa.parent.name if sa.parent else sa.name) + ' ' + 'District'
 
-        if response.status_code == 200:
-            data = response.json()
-            if 'success' in data and data['success']:
-                OPEN511_SYNC_SUCCESSES.inc()
-                return
-
-            # Raise so process_open511_queue counts a failed attempt and retries the row next run
-            try:
-                if 'event_validation_errors' in data:
-                    errors = list(data['event_validation_errors'].values())[0]
-                    for error in errors:
-                        logger.warning(f'validation error while syncing event {event.id} to Open511: {error}')
-
-                    raise ValidationError({'open511': errors})
-
-            except:
-                logger.warning(response.text)
-                raise ValidationError({'open511': [response.text]})
-
-        logger.warning(response.text)
-        raise ValidationError({'open511': [response.text]})
-    except Exception:
-        OPEN511_SYNC_FAILURES.inc()
-        raise
-
+    return None
