@@ -10,6 +10,7 @@ from apps.events.enums import (
 )
 from apps.organizations.models import ServiceArea
 from apps.users.models import EmailSubscription, RIDEUser, Request
+from apps.users.permissions import is_verified_user
 from django.contrib.auth.models import Group
 from config.adapter import get_oidc_claims
 
@@ -102,6 +103,10 @@ class SessionUserSerializer(RIDEUserSerializer):
     ''' DBC22-7325: the signed-in user; notification settings load from their own endpoint '''
 
     email_subscription = None
+    is_verified = serializers.SerializerMethodField()  # DBC22-8073
+
+    def get_is_verified(self, obj):
+        return is_verified_user(obj)
 
 
 class RIDEGroupSerializer(serializers.ModelSerializer):

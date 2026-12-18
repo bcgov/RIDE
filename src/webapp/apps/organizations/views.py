@@ -3,12 +3,14 @@ from django.db.models import Prefetch
 from rest_framework import permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from ..shared.serializers import ReadOnly
+from ..users.permissions import IsVerifiedUser, is_verified_user
 from .models import Organization, ServiceArea
 from .serializers import (
     OrganizationSerializer,
+    UserOrganizationSerializer,
     ServiceAreaSerializer,
     ServiceAreaBoundariesSerializer,
 )
@@ -22,7 +24,17 @@ class OrganizationAPIView(ModelViewSet):
     ).order_by('name')
 
     serializer_class = OrganizationSerializer
+    # unverified users read the list to ask to join one; see get_serializer_class
     permission_classes = [permissions.IsAdminUser | (permissions.IsAuthenticated & ReadOnly)]
+
+    def get_serializer_class(self):
+        # DBC22-8073: names only for users in no organization, to pick one;
+        # staff can edit organizations (IsAdminUser) so get every field
+        user = self.request.user
+        if not (user.is_staff or is_verified_user(user)):
+            return UserOrganizationSerializer
+
+        return super().get_serializer_class()
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -68,9 +80,10 @@ class OrganizationAPIView(ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class ServiceAreaAPIView(ModelViewSet):
+# DBC22-8073: read only; areas decide who may edit events, managed in the Django admin
+class ServiceAreaAPIView(ReadOnlyModelViewSet):
     serializer_class = ServiceAreaSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsVerifiedUser]
 
     def get_queryset(self):
         return ServiceArea.objects.exclude(parent=None).select_related('parent').order_by('sortingOrder')
@@ -87,9 +100,10 @@ class ServiceAreaAPIView(ModelViewSet):
         return Response(serializer.data)
 
 
-class DistrictAPIView(ModelViewSet):
+# DBC22-8073: read only, as service areas
+class DistrictAPIView(ReadOnlyModelViewSet):
     serializer_class = ServiceAreaSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsVerifiedUser]
 
     def get_queryset(self):
         return ServiceArea.objects.filter(parent=None).prefetch_related('children').order_by('sortingOrder')

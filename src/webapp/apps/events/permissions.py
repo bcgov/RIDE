@@ -86,6 +86,13 @@ class EventServiceAreaPermission(permissions.BasePermission):
         if request.user.is_superuser:
             return True
 
+        # DBC22-8073: where the event is now, as well as where it's moved to;
+        # one saved without a location goes by the new one
+        saved = coords_from_start(getattr(obj, 'start', None))
+        if saved is not None and not user_may_use_point(request.user, saved):
+            self.message = 'You do not have permission to create or update an event at this location.'
+            return False
+
         return self._start_location_allowed(request.user, request.data, instance=obj)
 
     def _start_location_allowed(self, user, request_data, instance=None):

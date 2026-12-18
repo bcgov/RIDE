@@ -11,7 +11,7 @@ from django.middleware.csrf import get_token
 from django.template.loader import render_to_string
 
 from rest_framework import permissions, status, viewsets
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.generics import get_object_or_404
 from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
@@ -23,6 +23,7 @@ from apps.shared.models import SiteSettings
 from apps.shared.helpers import attach_email_images, get_used_email_images
 
 from .models import EmailSubscription, RIDEUser, Request
+from .permissions import IsVerifiedUser
 from .serializers import EmailSubscriptionSerializer, RIDEUserSerializer, RIDEGroupSerializer, SessionUserSerializer
 
 logger = logging.getLogger(__name__)
@@ -191,7 +192,7 @@ class EmailSubscriptionViewset(viewsets.ModelViewSet):
 
     queryset = EmailSubscription.objects.all()
     serializer_class = EmailSubscriptionSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsVerifiedUser]
     http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
 
     def get_queryset(self):
@@ -213,6 +214,9 @@ class EmailSubscriptionViewset(viewsets.ModelViewSet):
 
 
 class session(APIView):
+    # tells the frontend who is signed in, if anyone
+    permission_classes = [permissions.AllowAny]
+
     def get(self, request, format=None):
         flags = SiteSettings.objects.values('enable_map_setup').first() or {}
 
@@ -229,10 +233,8 @@ class session(APIView):
 
 
 @api_view(http_method_names=['POST'])
+@permission_classes([permissions.IsAuthenticated])  # DBC22-8073: how unverified users ask for access
 def make_request(request):
-
-    if not request.user.is_authenticated:
-        return Response(status=401)
 
     try:
         request_type = Request.RequestTypes(request.data.get('type'))

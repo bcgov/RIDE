@@ -12,19 +12,7 @@ import store from './store';
 globalThis.store = store;
 import { Provider } from 'react-redux';
 
-import {
-  refreshConditions,
-  refreshDistricts,
-  refreshDistrictBoundaries,
-  refreshDms,
-  refreshOrganizations,
-  refreshRoutes,
-  refreshSegments,
-  refreshServiceAreas,
-  refreshServiceAreaBoundaries,
-  refreshSituations,
-  refreshTrafficImpacts,
-} from './slices';
+import { refreshDms } from './slices';
 
 import "./tailwind.css";
 import "./app.scss";
@@ -52,18 +40,8 @@ export function HydrateFallback() {
 }
 
 // only do client side
+// DBC22-8073: RIDE's own lists load in layout.jsx once the session allows them
 if (typeof window !== 'undefined') {
-  store.dispatch(refreshConditions());
-  store.dispatch(refreshDistricts());
-  store.dispatch(refreshDms());
-  store.dispatch(refreshOrganizations());
-  store.dispatch(refreshRoutes());
-  store.dispatch(refreshServiceAreas());
-  store.dispatch(refreshSegments());
-  store.dispatch(refreshTrafficImpacts());
-  // store.dispatch(refreshSituations());
-  store.dispatch(refreshServiceAreaBoundaries());
-  store.dispatch(refreshDistrictBoundaries());
   store.dispatch(refreshDms());
 }
 
