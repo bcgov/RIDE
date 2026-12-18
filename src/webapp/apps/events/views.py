@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from rest_framework import status
 from rest_framework import viewsets
 from rest_framework.views import APIView
@@ -216,7 +216,13 @@ class RoadConditions(Events):
         # Defer unused fields in list page for performance
         queryset = super().get_queryset()
         if self.action == 'list':
-            return queryset.defer('geometry', 'polygon', 'description', 'ivr')
+            # DBC22-8066: reactivating a segment creates a new event, so cleared
+            # ones pile up.  The page shows one per segment: the active one
+            # ('Active' sorts before 'Inactive'), else the last one cleared: by
+            # last_inactivated, as last_updated moves when an older one is edited.
+            return queryset.defer('geometry', 'polygon', 'description', 'ivr')\
+                .order_by('segment_id', 'status', F('last_inactivated').desc(nulls_last=True), '-last_updated')\
+                .distinct('segment_id')
 
         return queryset
 
@@ -538,12 +544,13 @@ class Closures(APIView):
 
         now = datetime.datetime.now(datetime.timezone.utc)
         # Any incidents, and planned events that have started
+        # DBC22-8066: only the two fields used, not each event's geometry
         for event in Event.current.filter(Q(start_time=None) | Q(start_time__lte=now),
-                                          impacts__contains=[{"closed": True}]):
-            for tlid in event.tlids:
+                                          impacts__contains=[{"closed": True}]).only('id', 'tlids'):
+            for tlid in event.tlids or []:  # nullable
                 if tlid not in urls:
                     urls[tlid] = set()
-                urls[tlid].add(f'{request.scheme}://{request.META['HTTP_HOST']}/api/events/{event.id}')
+                urls[tlid].add(f'{request.scheme}://{request.get_host()}/api/events/{event.id}')
                 tlids.add(tlid)
 
         closures = [{"RESTRICTION_TYPE": "ROAD_CLOSURE",

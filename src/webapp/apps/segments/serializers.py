@@ -20,10 +20,11 @@ class SegmentSerializer(serializers.ModelSerializer):
     @cached_property
     def _segment_to_area(self):
         # Create map with all SAs to avoid N+1 query
+        # DBC22-8066: ids only; whole areas would load every boundary
         mapping = {}
-        for sa in ServiceArea.objects.exclude(parent=None):
-            for segment_id in sa.segments:
-                mapping.setdefault(int(segment_id), sa.id)
+        for area_id, segment_ids in ServiceArea.objects.exclude(parent=None).values_list('id', 'segments'):
+            for segment_id in segment_ids:
+                mapping.setdefault(int(segment_id), area_id)
         return mapping
 
     def get_area(self, obj):

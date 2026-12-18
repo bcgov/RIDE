@@ -80,13 +80,26 @@ class OrganizationAPIView(ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def without_unsent_boundaries(view, queryset):
+    '''
+    DBC22-8066: boundaries are megabytes, and only the boundary actions send
+    them.  Parents and children aren't loaded either: the serializers send
+    only the parent's id.
+    '''
+
+    if view.action in ('boundary', 'boundaries'):
+        return queryset
+
+    return queryset.defer('geometry')
+
+
 # DBC22-8073: read only; areas decide who may edit events, managed in the Django admin
 class ServiceAreaAPIView(ReadOnlyModelViewSet):
     serializer_class = ServiceAreaSerializer
     permission_classes = [IsVerifiedUser]
 
     def get_queryset(self):
-        return ServiceArea.objects.exclude(parent=None).select_related('parent').order_by('sortingOrder')
+        return without_unsent_boundaries(self, ServiceArea.objects.exclude(parent=None).order_by('sortingOrder'))
 
     @action(detail=True)
     def boundary(self, request, pk):
@@ -106,7 +119,7 @@ class DistrictAPIView(ReadOnlyModelViewSet):
     permission_classes = [IsVerifiedUser]
 
     def get_queryset(self):
-        return ServiceArea.objects.filter(parent=None).prefetch_related('children').order_by('sortingOrder')
+        return without_unsent_boundaries(self, ServiceArea.objects.filter(parent=None).order_by('sortingOrder'))
 
     @action(detail=True)
     def boundary(self, request, pk):

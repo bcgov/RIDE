@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from functools import cached_property
 
 from django.contrib.gis.geos import Point
+from django.db.models.manager import BaseManager
 
 from rest_framework import fields, serializers
 from rest_framework.serializers import ModelSerializer
@@ -63,9 +64,12 @@ class NotesListSerializer(fields.ListField):
             if iterable is None:
                 return []
 
-            if hasattr(iterable, 'values_list'):
+            if isinstance(iterable, BaseManager):
                 return list(iterable.values_list('id', flat=True).distinct())
 
+            # DBC22-8066: a queryset's rows are already loaded by the list
+            # serializer, which shares it; asking it for ids again is a second
+            # query, and .distinct() would undo a DISTINCT ON (as on bulk rcs)
             return list({obj.id for obj in iterable})
 
         # Return single ID if not serializing list
@@ -463,8 +467,13 @@ class RcSerializer(EventSerializer):
     def _first_approved_by_id(self):
         instances = self.parent.instance if self.parent is not None else [self.instance]
         events = Event.objects.filter(approved=True, id__in={e.id for e in instances})\
-            .select_related('user').order_by('id', 'version').distinct('id')
+            .select_related('user').only('id', 'created', 'user')\
+            .order_by('id', 'version').distinct('id')
         return {e.id: e for e in events}
+
+    @cached_property
+    def _condition_labels(self):
+        return dict(Condition.objects.values_list('id', 'label'))
 
     def get_first_reported(self, obj):
         first_approved_event = self._first_approved_by_id[obj.id]
@@ -481,17 +490,7 @@ class RcSerializer(EventSerializer):
 
         conditions = obj.get('conditions') or []
         if conditions:
-            condition_ids = [
-                condition for condition in conditions
-                if isinstance(condition, int)
-            ]
-            condition_ids.extend([
-                condition.get('id') for condition in conditions
-                if isinstance(condition, dict) and isinstance(condition.get('id'), int)
-            ])
-            id_to_label = dict(
-                Condition.objects.filter(id__in=condition_ids).values_list('id', 'label')
-            )
+            id_to_label = self._condition_labels
             normalized = []
             for condition in conditions:
                 if isinstance(condition, int):
