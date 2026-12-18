@@ -19,6 +19,7 @@ import { AlertContext, AuthContext, MapContext } from '../../../contexts.js';
 import { g2ll, getDRA, ll2g, selectFeature } from '../helpers.js';
 import { clickedPointStyle, lineStyle2 } from '../styles.js';
 import RoadDataPanel, { nearestLines } from '../RoadDataPanel.jsx';
+import { getArea, getMunicipalityName, getReferences, getRFI, getTimezone } from '../roadData.js';
 import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
 import { getInitialEvent } from '../../../events/forms/index.jsx';
@@ -26,7 +27,7 @@ import { getInitialEvent } from '../../../events/forms/index.jsx';
 import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
 import { getIconAndStroke } from '../../../events/icons/index.js';
 import { get, getPendingNextUpdate, patch } from '../../../shared/helpers.js';
-import { applyPinLocationUpdate } from './Pins';
+import { applyPinLocationUpdate, canSetStartAtCoordinate } from './Pins';
 
 import { refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
@@ -207,7 +208,10 @@ export default function EventsLayer({ event, dispatch }) {
 
   globalThis.event = event;
 
-  // "Get data": DRA segment RIDE picks at a point, with ITN for comparison
+  /* "Get data": the DRA segment RIDE picks at a point, with ITN and the
+   * Ministry road inventory for comparison, the area the point is in, and the
+   * landmarks and crossroads RIDE describes locations from
+   */
   const showRoadData = (coordinate, pixel, targetMap) => {
     const coords = g2ll(coordinate);
     // open the panel on the side away from the clicked point
@@ -217,7 +221,11 @@ export default function EventsLayer({ event, dispatch }) {
     const update = (values) => {
       if (roadDataRequestRef.current === request) { setRoadData((data) => ({ ...data, ...values })); }
     };
-    setRoadData({ coords, side });
+    setRoadData({
+      coords,
+      side,
+      area: getArea(coordinate, targetMap, authRef.current, canSetStartAtCoordinate),
+    });
 
     const pending = getDRA(coordinate, null, targetMap); // clears the previous highlight
 
@@ -242,9 +250,25 @@ export default function EventsLayer({ event, dispatch }) {
     getITN(coordinate)
       .then((data) => {
         console.log('ITN data', data); // every line GBA returned, with all fields
-        update({ itn: nearestLines(data?.features, coords) });
+        update({ itn: nearestLines(data?.features, coords, 100) });
       })
       .catch((error) => update({ itnError: error.message || 'unknown error' }));
+
+    getRFI(coords)
+      .then((data) => update({ rfi: nearestLines(data?.features, coords, 100) }))
+      .catch((error) => update({ rfiError: error.message || 'unknown error' }));
+
+    getMunicipalityName(coords)
+      .then((municipality) => update({ municipality: municipality || 'none' }))
+      .catch((error) => update({ municipality: `lookup failed: ${error.message || 'unknown error'}` }));
+
+    getTimezone(coords)
+      .then((timezone) => update({ timezone: timezone || 'none' }))
+      .catch((error) => update({ timezone: `lookup failed: ${error.message || 'unknown error'}` }));
+
+    getReferences(coords)
+      .then((references) => update({ references }))
+      .catch((error) => update({ referencesError: error.message || 'unknown error' }));
   };
 
   const closeRoadData = () => {
@@ -351,13 +375,6 @@ export default function EventsLayer({ event, dispatch }) {
               map.getView().animate({ center: coordinate, duration: 250, easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
             }
-          }, {
-            label: 'Get data',
-            debugging: true,
-            action: () => {
-              setContextMenu([]);
-              showRoadData(coordinate, pixel, e.map);
-            }
           });
         }
 
@@ -381,6 +398,19 @@ export default function EventsLayer({ event, dispatch }) {
           }
         });
       }
+    }
+
+    // debugging: anywhere on the map, as it also explains why an event can't
+    // be created at a point
+    if (!feature) {
+      items.push({
+        label: 'Get data',
+        debugging: true,
+        action: () => {
+          setContextMenu([]);
+          showRoadData(coordinate, pixel, e.map);
+        }
+      });
     }
 
     if (feature && feature !== map.location) {
