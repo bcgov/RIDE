@@ -84,9 +84,6 @@ REST_FRAMEWORK = {
 
 ROUTE_PLANNER_API_URL = env('ROUTE_PLANNER_API_URL', default='')
 ROUTE_PLANNER_API_KEY = env('ROUTE_PLANNER_API_KEY', default='')
-OPEN511_API_URL = env('OPEN511_API_URL', default='')
-OPEN511_API_KEY = env('OPEN511_API_KEY', default='')
-DISABLE_OPEN511_SYNC = env.bool('DISABLE_OPEN511_SYNC', default=False)
 # Where consumers reach RIDE's own Open511 API (apps.open511), e.g.
 # https://gateway.example or https://gateway.example/open511, when that differs
 # from /api/open511 on the host each request arrives with. Links in responses

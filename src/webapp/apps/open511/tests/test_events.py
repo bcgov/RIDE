@@ -112,13 +112,13 @@ class TestEventShape(TestCase):
         self.assertEqual(served['schedule'], {'intervals': ['2026-07-14T21:44/']})
 
     def test_only_first_subtype_is_served(self):
-        # A planned road maintenance event gets two subtypes in the push payload
+        # get_event_subtypes gives a planned road maintenance event two subtypes
         make_event(event_type=PLANNED_EVENT, situation=self.maintenance_situation())
 
         served = self.client.get(EVENTS_URL).json()['events'][0]
         self.assertEqual(served['event_subtypes'], ['ROAD_MAINTENANCE'])
 
-    def test_ferry_situations_sent_without_a_subtype_are_served_without_one(self):
+    def test_ferry_situations_without_a_subtype_are_served_without_one(self):
         from apps.open511.filters import NO_SUBTYPE_SITUATIONS
         for event_type in (INCIDENT, PLANNED_EVENT):
             make_event(event_type=event_type, situation=NO_SUBTYPE_SITUATIONS[0])
@@ -407,7 +407,7 @@ class TestCoordinates(TestCase):
 
 class TestRoadState(TestCase):
     def test_impact_ids_as_text(self):
-        ''' Impact ids stored as text match, as they do in the push's query '''
+        ''' Impact ids stored as text match, as they do in the database query '''
         from apps.events.open511 import get_road_state
 
         closed = closed_impact()
@@ -420,7 +420,7 @@ class TestRoadState(TestCase):
         self.assertEqual(get_road_state(Event(impacts=[{'id': open_impact().id}]), closed_ids), 'ALL_LANES_OPEN')
 
     def test_impact_ids_as_numbers(self):
-        ''' An id stored as 5.0 matches impact 5, as it does in the push's query '''
+        ''' An id stored as 5.0 matches impact 5, as it does in the database query '''
         from apps.events.open511 import get_road_state
 
         closed = closed_impact()
@@ -433,8 +433,8 @@ class TestRoadState(TestCase):
 class TestTwoPointGeometry(TestCase):
     def test_start_point(self):
         '''
-        A collection of a start and an end point is served (and pushed) as its
-        start point; the push used to fail on it
+        A collection of a start and an end point is served as its start point;
+        get_primary_geometry used to fail on it
         '''
         from django.contrib.gis.geos import GeometryCollection, Point
 
@@ -489,7 +489,7 @@ class TestUnusualEvents(TestCase):
 @patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
 class TestStoredIvr(TestCase):
     def test_last_update_is_this_edit(self):
-        ''' An edit's text ends with its own time, as the push builds it, not the previous edit's '''
+        ''' An edit's text ends with its own time, not the previous edit's '''
         from apps.events.open511 import build_event_description
 
         event = make_event()

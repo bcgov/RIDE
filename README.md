@@ -5,9 +5,9 @@ RIDE is the data entry application behind [DriveBC](https://www.drivebc.ca)
 Transportation and Transit staff and highway maintenance contractors use it to
 record incidents, construction, road conditions and chain-up requirements on
 BC highways. Once an event is approved it shows up on the public DriveBC map,
-which reads events straight from RIDE's API. RIDE also publishes approved
-events to the province's Open511 API, and serves the same Open511 API itself
-under `/api/open511/` for when that one is decommissioned.
+which reads events straight from RIDE's API. RIDE also serves the province's
+Open511 API itself, under `/api/open511/`, to replace the original one when it
+is decommissioned.
 
 RIDE replaces the old DIT application. Some management commands and the login
 adapter still say DIT when they mean data or user accounts imported from it.
@@ -38,9 +38,6 @@ adapter still say DIT when they mean data or user accounts imported from it.
   automatically. Major events and closures from users without the approver
   permission wait as pending until an approver accepts them.
 - A background task clears events when their end time passes.
-- Saving an approved event creates or updates it in the Open511 API in the
-  same transaction. If the sync fails, the save is rolled back and the user
-  sees the validation error.
 - RIDE serves a copy of the Open511 API, in JSON and XML (and KML for
   events), with the same resources, fields and filters.
 - Users belong to organizations, and organizations cover maintenance service
@@ -74,8 +71,8 @@ adapter still say DIT when they mean data or user accounts imported from it.
   DriveBC ──────► │ webapp (gunicorn)    │ ───► │ PostGIS      │
   (reads events)  │ Django + DRF         │      └──────────────┘
                   │ port 8000            │ ───► Keycloak (OIDC)
-                  └──────────┬───────────┘ ───► Open511 API
-                             │                ───► BC Route Planner
+                  └──────────┬───────────┘ ───► BC Route Planner
+                             │
                   ┌──────────▼───────────┐
                   │ tasks (huey)         │ ◄──► Redis
                   │ periodic jobs        │
@@ -93,7 +90,6 @@ adapter still say DIT when they mean data or user accounts imported from it.
 Outside services RIDE talks to:
 
 - Keycloak (BC Gov SSO), for IDIR and BCeID sign-in
-- the Open511 API, to publish approved events
 - the DriveBC DMS API, through nginx, for dynamic message sign panels
 - the BC Route Planner, for route geometries and network segment (TLID) lookups
 - the BC Geocoder and a vector base map, which the browser calls directly
@@ -125,7 +121,7 @@ DriveBC goes the other way. Its backend fetches events from RIDE's
 │   └── webapp/              Django project
 │       ├── apps/
 │       │   ├── events/      Events, notes, traffic impacts, conditions,
-│       │   │                Open511 sync, background tasks
+│       │   │                Open511 text and mappings, background tasks
 │       │   ├── lki/         Landmark Kilometre Inventory and crossroads
 │       │   ├── open511/     The public Open511 API (events, areas, jurisdiction)
 │       │   ├── organizations/ Organizations, districts, service areas
@@ -186,7 +182,6 @@ DriveBC goes the other way. Its backend fetches events from RIDE's
    FRONTEND_BASE_URL=http://localhost:5173/
    ALLOW_LOCAL_ACCOUNTS=True
    SHOW_DEBUG_TOOLBAR=True
-   DISABLE_OPEN511_SYNC=True
 
    DB_NAME=ride
    DB_USER=ride
@@ -320,9 +315,6 @@ defaults to the first superuser) joins two of the organizations, so the area
 and organization filters have something to show. The command prints each
 organization's areas and members as it goes.
 
-The Open511 sync is off while it runs. Pass `--sync` if you want the events
-published.
-
 | Option | What it does |
 |--------|--------------|
 | `-n`, `--count` | Number of events (default 100) |
@@ -333,7 +325,6 @@ published.
 | `--user`, `--submitter` | Who joins the organizations, and, with `--organizations 0`, the non-approver who submits the pending events |
 | `--seed` | Random seed, for repeatable data |
 | `--clear` | First delete every event, every organization, requests to join one and the sample users |
-| `--sync` | Publish the new events to Open511 |
 
 Each sample organization needs service areas that no other organization has.
 If `RIDE_ORGS_STRING` already took most of them, the run stops and says how
@@ -364,11 +355,10 @@ container.
 
 ### Tests
 
-Backend tests use Django's test runner against the PostGIS database. Open511
-publishing and the Route Planner call are skipped under test, and so are the
-LKI landmark and crossroad fixtures, which are large and the tests don't
-need. The migrations skip them whenever the database name starts with
-`test_`.
+Backend tests use Django's test runner against the PostGIS database. The
+Route Planner call is skipped under test, and so are the LKI landmark and
+crossroad fixtures, which are large and the tests don't need. The migrations
+skip them whenever the database name starts with `test_`.
 
 ```bash
 make test
@@ -416,8 +406,6 @@ start script runs.
 | `SHOW_DEBUG_TOOLBAR` | no | Turn on django-debug-toolbar. It's read as text, so any value turns it on, even `False`. Leave it empty to keep it off. Running the tests with it on fails with `KeyError: 'djdt'` |
 | `ENABLE_DEBUG_LOGGING` | no | Write the `debug` logger to `debug.log` |
 | `EVENT_PREFIX` | no | Prefix for generated event IDs. Default `RIDE` |
-| `OPEN511_API_URL`, `OPEN511_API_KEY` | no | Open511 events endpoint that approved events are published to. The sync is skipped, with a warning, when they're unset |
-| `DISABLE_OPEN511_SYNC` | no | Skip publishing altogether. Default `False`, and always skipped under test |
 | `OPEN511_PUBLIC_URL` | no | Where consumers reach RIDE's own Open511 API: an http or https URL with a host, e.g. `https://gateway.example` for a gateway's root. Links in its responses are built from it. Unset, they use each request's host and `/api/open511`. RIDE won't start with a malformed value, such as one without a scheme, with a bad port, or with a query string. See [Behind a gateway](#behind-a-gateway) |
 | `ROUTE_PLANNER_API_URL`, `ROUTE_PLANNER_API_KEY` | no | BC Route Planner, for TLIDs and route geometries. The URL needs a trailing slash |
 | `ACCESS_REQUEST_RECEIVERS` | no | Semicolon-separated recipients for access requests. Default `ride.support@gov.bc.ca` |
@@ -490,34 +478,29 @@ serializer approves a save automatically when the severity is minor, no
 traffic impact is a closure and the event wasn't major or closed before.
 Anything else is only approved right away if an approver submitted it.
 Otherwise it becomes a pending version, which approvers review through
-`/api/events/pending`. Saving an approved version triggers the Open511 sync.
+`/api/events/pending`.
 
-### Open511 sync
+Each save also stores the event's generated description and its IVR (phone
+line) text, which `apps/events/open511.py` builds.
 
-`apps/events/open511.py` builds the Open511 payload, including the generated
-description and the IVR (phone line) text, then POSTs new events or PATCHes
-the fields that changed. Chain-up events aren't published. The
-`ride_open511_sync_successes` and `ride_open511_sync_failures` Prometheus
-counters track how it's going.
-
-DriveBC doesn't read Open511 anymore. Since DBC22-7577 it takes every event,
-chain-ups included, from `/api/events/relevant`. A failed Open511 sync still
-rolls the save back, though, so the sync has to keep working.
+DriveBC takes every event, chain-ups included, from `/api/events/relevant`
+(since DBC22-7577).
 
 ### Open511 API
 
-RIDE also serves the Open511 API itself, under `/api/open511/`, so consumers of
+RIDE serves the Open511 API itself, under `/api/open511/`, so consumers of
 the provincial Open511 API (`api.open511.gov.bc.ca`) can switch to RIDE before
-Open511 is decommissioned. It's in `apps/open511/`, and it mirrors what the
-original API served:
+Open511 is decommissioned. RIDE used to publish each approved event to that
+API. It doesn't anymore, so the original stops getting changes from RIDE. The
+API is in `apps/open511/`, and it mirrors what the original served:
 
 - the same resources: the discovery document, `events`, single events at
   `events/drivebc.ca/<id>`, `areas`, `jurisdiction` and
   `jurisdictiongeography`.
 - the same fields, ids (`drivebc.ca/RIDE-100481`), timestamps and value
   mappings. Events are built by `Open511EventSerializer`, which reuses the
-  mapping helpers in `apps/events/open511.py`, so they match what the sync
-  publishes.
+  mapping helpers in `apps/events/open511.py` that RIDE published events to
+  the original with, so they match what it was sent.
 - JSON by default, and XML with `?format=xml` or an `Accept` header that
   prefers `application/xml` or `text/xml`. `format` wins over `Accept`.
 - KML with `?format=kml` on `events` and single events, laid out byte for
@@ -549,8 +532,8 @@ original API served:
 - CORS for any origin, preflight requests included. `CORS_URLS_REGEX` leaves
   these paths to the view.
 
-It serves the latest approved version of each event, so the same events the
-sync publishes: not chain-ups, nor the placeholders the admin's "Create dummy
+It serves the latest approved version of each event, so the same events RIDE
+published to the original: not chain-ups, nor the placeholders the admin's "Create dummy
 inactive event" action makes to advance the id sequence. It differs from the original in a few ways:
 
 - Bad parameters get HTTP 400 and unknown events 404 with error 1008. The
@@ -582,13 +565,13 @@ inactive event" action makes to advance the id sequence. It differs from the ori
   listed `status=ALL` results by age, archived and active mixed; a `created`
   or `updated` filter also sorted by that field. Mixing those made its pages
   repeat and skip events.
-- `event_subtypes` holds the first subtype RIDE's push sends. For most planned
-  events the push sends the situation's subtype followed by `PLANNED_EVENT`,
+- `event_subtypes` holds the first subtype RIDE sent the original. For most
+  planned events it sent the situation's subtype followed by `PLANNED_EVENT`,
   and the original served either one: in a capture of 158 such events it
   served the first for 107, `PLANNED_EVENT` for 48 and something else for 3,
   with the same situation going both ways. So `event_subtypes` and the
   `event_subtype` filter differ from the original for some planned events.
-  The push sends no subtype for 14 ferry situations (delays, marine traffic,
+  RIDE sent no subtype for 14 ferry situations (delays, marine traffic,
   safety drills and so on), so those events are served with an empty
   `event_subtypes` and match no `event_subtype` value.
 - Archived events from before RIDE aren't available.
@@ -664,7 +647,6 @@ lets government IP ranges reach it.
 |---------|---------|
 | `event <id> [version]` | Show an event with its meta, source and user details |
 | `verify_geometry <id> [--fix]` | Check an event's geometry and repair it |
-| `remove_open511_events <eid>...` | Remove events from Open511 by ID |
 | `seed_data` | Random sample organizations, users, events, road conditions and chain-ups (see [Sample data](#sample-data)) |
 | `reset_events`, `reset_rcs`, `create_rc`, `create_from_json`, `sandbox` | Development helpers for creating, clearing and timing events |
 | `build_route_geometries`, `update_tlids` | Fill in route geometries and network segment IDs from the Route Planner |

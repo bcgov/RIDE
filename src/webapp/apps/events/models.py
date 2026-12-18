@@ -18,7 +18,7 @@ import requests
 
 from apps.events.enums import EventType
 from apps.events.helpers import get_route_projection
-from apps.events.open511 import build_event_description, queue_open511_data_sync
+from apps.events.open511 import build_event_description
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp, Route
 from apps.shared.models import BaseModel, LocationField, OrderedListField, VersionedModel
@@ -86,9 +86,6 @@ TIME_FORMAT = '%-I:%M %p' if os.name != 'nt' else '%#I:%M %p'
 
 def _is_running_tests():
     return "test" in sys.argv or os.getenv("PYTEST_CURRENT_TEST") is not None
-
-def _is_sync_disabled():
-    return _is_running_tests() or settings.DISABLE_OPEN511_SYNC
 
 def _is_notification_disabled():
     ''' DBC22-7326: kill switch for event notification emails; off in tests '''
@@ -360,14 +357,6 @@ class Event(VersionedModel):
             if inserted and not self.deleted and not _is_notification_disabled():
                 QueuedEventNotification.objects.create(event_uuid=self.uuid)
 
-            # Do not sync if chain-up or sync disabled or forced update
-            skip_sync = (_is_sync_disabled()
-                         or self.event_type == EventType.CHAIN_UP
-                         or kwargs.get('force_update'))
-
-            if not skip_sync:
-                queue_open511_data_sync(self)
-
     def _simplify_coords(self):
         # lines ~10m, all coords to 5 places (~1m)
         for field in ('start', 'end'):
@@ -472,18 +461,6 @@ class Event(VersionedModel):
 
         self.tlids = list(tlids)
         self.save(force_update=True)
-
-
-class Open511SyncQueue(models.Model):
-    '''
-    Events queued for syncing to Open511 with huey task.
-    '''
-
-    event_key = models.CharField(max_length=20, unique=True)
-    event = ForeignKey(Event, on_delete=models.CASCADE, related_name='+')
-    previous = ForeignKey(Event, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
-    created = models.DateTimeField(auto_now_add=True)
-    attempts = models.PositiveIntegerField(default=0)
 
 
 class QueuedEventNotification(BaseModel):

@@ -142,10 +142,10 @@ class Open511EventSerializer(serializers.Serializer):
             '+linear_reference_km': 0,
             'schedule': self.get_schedule(event),
             'event_type': event_type,
-            # For most planned events the push sends the situation's subtype, then
-            # PLANNED_EVENT. Open511 served one of them, usually the first, with
-            # no rule we could find, so this serves the first (see the README).
-            # Ferry situations the push sends with no subtype get an empty list
+            # For most planned events RIDE sent Open511 the situation's subtype,
+            # then PLANNED_EVENT. Open511 served one of them, usually the first,
+            # with no rule we could find, so this serves the first (see the
+            # README). Ferry situations, sent with no subtype, get an empty list
             'event_subtypes': get_event_subtypes(event)[:1],
             'severity': get_severity(event.severity),
             'geography': self.get_geography(event),
