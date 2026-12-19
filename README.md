@@ -410,7 +410,8 @@ start script runs.
 | `FRONTEND_BASE_URL` | no | Where to go after login and logout. Default `http://localhost:5173/` |
 | `ALLOW_LOCAL_ACCOUNTS` | no | Allow Django username and password accounts. Default `False` |
 | `SHOW_DEBUG_TOOLBAR` | no | Turn on django-debug-toolbar. It's read as text, so any value turns it on, even `False`. Leave it empty to keep it off. Running the tests with it on fails with `KeyError: 'djdt'` |
-| `ENABLE_DEBUG_LOGGING` | no | Write the `debug` logger to `debug.log` |
+| `LOG_LEVEL` | no | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Default `INFO`, and `CRITICAL` under test. `DEBUG` also logs SQL queries and `request_started` lines. See [Logging](#logging) |
+| `LOG_FORMAT` | no | `json`, one JSON object per line (the default, and what's deployed), or `console` for readable local output |
 | `EVENT_PREFIX` | no | Prefix for generated event IDs. Default `RIDE` |
 | `OPEN511_API_URL`, `OPEN511_API_KEY` | no | Open511 events endpoint that approved events are published to. The sync is skipped, with a warning, when they're unset |
 | `DISABLE_OPEN511_SYNC` | no | Skip publishing altogether. Default `False`, and always skipped under test |
@@ -520,6 +521,65 @@ sign-in, `config/adapter.py` links them to a pre-imported user with a matching
 keeps the ID token so logging out ends the Keycloak session too. Sessions last
 12 hours. The Django admin uses the same sign-in, and when deployed, nginx only
 lets government IP ranges reach it.
+
+### Logging
+
+The webapp and tasks pods write one JSON object per line to stdout, which is
+where OpenShift and the SIEM pick them up. structlog and django-structlog
+produce them, set up in `config/logging.py`. Django's own loggers, gunicorn,
+Huey and anything using the standard `logging` module come out in the same
+shape. nginx writes its access log as JSON too, with the same `request_id`.
+
+Every line has `timestamp`, `level`, `event`, `logger` (the module) and
+`category`. Where they're known, it also has:
+
+| Field | What it is |
+|-------|------------|
+| `component` | `web` or `tasks` |
+| `source` | Where the activity came from: `api`, `admin`, `task` or `command` |
+| `request_id` | nginx's request ID, or a new one when there's no nginx |
+| `correlation_id` | One user action in the frontend. Every API call made within 5 seconds of a click or key press shares it |
+| `user_id`, `user_guid`, `session_id`, `ip` | Who it was: the RIDE user's ID, their IDIR or BCeID GUID, a hash of the session key, and the client's address |
+| `task_id`, `task_name` | Inside a Huey task |
+| `exception` | The traceback, in the same line |
+
+`category` sorts the lines:
+
+| Category | Events |
+|----------|--------|
+| `request` | `request_finished` and `request_failed`, with `route`, `code` (the HTTP status) and `duration_ms`. `request_started` is logged at `DEBUG` only |
+| `auth` | `user_logged_in`, `user_logged_out`, `user_login_failed`, `user_signed_up`, `login_denied_inactive`, `social_login_failed`, `social_account_linked`, `social_account_unlinked`, `access_requested` |
+| `audit` | `record_created`, `record_updated` and `record_deleted` with `model` and `object_id`, `records_*` with a `count` for bulk changes, `relation_changed` for organization, group and permission changes, and `admin_action` for Django admin actions |
+| `task` | `task_started`, `task_finished` (with `duration_ms` and what the task returned), `task_failed`, `task_skipped_locked` |
+| `external` | `external_request` and `external_request_failed` for the Route Planner, Open511, the geocoder and Keycloak, with `service`, `status_code` and `duration_ms`. Email sends log `smtp` lines with counts |
+| `app` | Everything else |
+
+Audit lines say who did what to which record, and nothing about the values.
+Changes made in the Django admin are logged whether or not the model is in the
+audit list in `apps/shared/audit.py`. Queued notifications and Open511 syncs
+keep the `request_id`, `correlation_id` and user of the save that queued them,
+so the tasks pod's lines for that work can be found from the original request.
+
+Never log names, email addresses, phone numbers, passwords, tokens, request
+bodies or headers. Identify people by `user_id` or `user_guid`. As a safety
+net, values under keys like `password`, `token`, `email` or `first_name` are
+replaced with `[redacted]`.
+
+To add a log line, use a short snake_case event name and pass the details as
+keyword arguments, not in the message:
+
+```python
+import structlog
+
+logger = structlog.get_logger(__name__)
+
+logger.info('segment_merged', segment_id=segment.id, merged=len(duplicates))
+```
+
+Use `logger.exception(...)` inside an `except` block to keep the traceback.
+Call other services through `apps.shared.http.call` so the request is logged.
+In tests, `apps.shared.tests.utils.capture()` collects the lines a block of
+code logs.
 
 ### Management commands
 

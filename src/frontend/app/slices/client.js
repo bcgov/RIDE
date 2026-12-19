@@ -1,3 +1,4 @@
+import { apiFetch } from "../shared/correlation";
 import { getCookie } from "../shared/helpers";
 
 export default async function client( endpoint, { body, ...customConfig } = {}) {
@@ -33,7 +34,7 @@ export default async function client( endpoint, { body, ...customConfig } = {}) 
     config.body = JSON.stringify(body);
   }
 
-  const response = await globalThis.fetch(endpoint, config);
+  const response = await apiFetch(endpoint, config);
   let data = await response.text();
   try {
     data = JSON.parse(data);
