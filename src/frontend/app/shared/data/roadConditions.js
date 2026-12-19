@@ -1,4 +1,5 @@
 import { API_HOST } from '../../env.js';
+import { apiFetch } from "../correlation.js";
 import {get, getCookie, post} from "../helpers.js";
 
 
@@ -28,7 +29,7 @@ export function bulkUpdateRcs(segPks, event) {
     segPks: segPks
   }
 
-  return fetch(`${API_HOST}/api/rcs/bulk_update`, {
+  return apiFetch(`${API_HOST}/api/rcs/bulk_update`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

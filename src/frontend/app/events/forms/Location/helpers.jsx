@@ -4,6 +4,7 @@ import { ll2bc } from '../../../components/Map/helpers';
 import { transform_road_abbreviations } from '../../../components/shared/helper';
 
 import { API_HOST } from '../../../env';
+import { apiFetch } from '../../../shared/correlation.js';
 
 
 function getGeoserverParams(layer, cql='', numResults=100) {
@@ -106,7 +107,7 @@ async function getLandmarks(location, subkey, dispatch, search) {
     const coords = location.coords;
     const params = new URLSearchParams({ lat: coords[1], lon: coords[0], });
 
-    const results = await fetch(`${API_HOST}/api/landmarks?${params}`, {'mode': 'cors'}).then((body) => body.json());
+    const results = await apiFetch(`${API_HOST}/api/landmarks?${params}`, {'mode': 'cors'}).then((body) => body.json());
 
     // keep a dict of candidates by their description, replacing them if a
     // candidate has the same description with a shorter distance. The end
@@ -211,7 +212,7 @@ async function getCrossroads(location, subkey, dispatch, search) {
     const coords = location.coords;
     const params = new URLSearchParams({ lat: coords[1], lon: coords[0], });
 
-    const results = await fetch(`${API_HOST}/api/crossroads?${params}`, {'mode': 'cors'}).then((body) => body.json());
+    const results = await apiFetch(`${API_HOST}/api/crossroads?${params}`, {'mode': 'cors'}).then((body) => body.json());
 
     for (const crossroad of results) {
       // filter out crossroads not matching the search term when it's present

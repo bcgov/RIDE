@@ -1,6 +1,7 @@
 import { createAsyncThunk, createEntityAdapter, createSlice } from '@reduxjs/toolkit';
 
 import { API_HOST } from '../env.js';
+import { apiFetch } from '../shared/correlation.js';
 
 const adapter = createEntityAdapter({
   sortComparer: (a, b) => { return b.sortingOrder < a.sortingOrder ? 1 : -1; }
@@ -24,7 +25,7 @@ const refreshThunk = createAsyncThunk(
       await cache.delete(url);
     }
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       method: 'GET',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
