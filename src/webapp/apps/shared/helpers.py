@@ -105,7 +105,7 @@ def get_used_email_images(html):
         if (EMAIL_IMAGES_DIR / f'{cid}.png').is_file():
             images[cid] = f'{cid}.png'
         else:
-            logger.error(f'Email image {cid}.png not found')
+            logger.error('email_image_missing', image=f'{cid}.png')
     return images
 
 

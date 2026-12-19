@@ -5,6 +5,7 @@ import sys
 
 from apps.events.hwy_coords import hwy_coords
 from apps.events.models import RouteGeometry
+from apps.shared import http
 from config import settings
 
 def reverse_ls_routes(ls_routes):
@@ -38,7 +39,8 @@ def build_route_geometries():
                 "points": route,
             }
 
-            response = requests.get(
+            response = http.call(
+                'route_planner', 'GET', requests.get,
                 settings.ROUTE_PLANNER_API_URL + "/directions.json",
                 params=payload,
                 headers={

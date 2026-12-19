@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-import logging
 import os
 import sys
 from time import strftime, strptime
@@ -14,16 +13,18 @@ from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
 import requests
+import structlog
 
 from apps.events.enums import EventType
 from apps.events.helpers import get_route_projection
 from apps.events.open511 import build_event_description, queue_open511_data_sync
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp, Route
+from apps.shared import http, log_context
 from apps.shared.models import BaseModel, LocationField, OrderedListField, VersionedModel
 
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 class EverythingManager(models.Manager):
 
@@ -320,7 +321,7 @@ class Event(VersionedModel):
             # transaction as the save, so a rolled back save never notifies.
             inserted = self.uuid != previous_uuid  # force_update keeps the uuid
             if inserted and not self.deleted and not _is_notification_disabled():
-                QueuedEventNotification.objects.create(event_uuid=self.uuid)
+                QueuedEventNotification.objects.create(event_uuid=self.uuid, log_context=log_context.snapshot())
 
             # Do not sync if chain-up or sync disabled or forced update
             skip_sync = (_is_sync_disabled()
@@ -393,7 +394,8 @@ class Event(VersionedModel):
                 'enable': 'tl',
             }
             try:
-                response = requests.get(
+                response = http.call(
+                    'route_planner', 'GET', requests.get,
                     settings.ROUTE_PLANNER_API_URL + 'route.json',
                     params=payload,
                     headers={'apiKey': settings.ROUTE_PLANNER_API_KEY })
@@ -401,9 +403,8 @@ class Event(VersionedModel):
                     tlids |= set(response.json()['tlids'])
                 else:
                     response.raise_for_status()
-            except Exception as e:
-                logger.error(f'Failed to get route for {self}')
-                logger.error(e)
+            except Exception:
+                logger.exception('event_route_failed', event_id=self.id, version=self.version)
 
         self.tlids = list(tlids)
         self.save(force_update=True)
@@ -419,6 +420,7 @@ class Open511SyncQueue(models.Model):
     previous = ForeignKey(Event, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     created = models.DateTimeField(auto_now_add=True)
     attempts = models.PositiveIntegerField(default=0)
+    log_context = models.JSONField(default=dict, blank=True)  # apps.shared.log_context
 
 
 class QueuedEventNotification(BaseModel):
@@ -431,6 +433,7 @@ class QueuedEventNotification(BaseModel):
     '''
 
     event_uuid = models.UUIDField(unique=True)
+    log_context = models.JSONField(default=dict, blank=True)  # apps.shared.log_context
 
 
 class EventReminderNotification(BaseModel):

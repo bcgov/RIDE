@@ -45,10 +45,23 @@ def drop_skipped(logger, method_name, event_dict):
 
 
 def add_component(logger, method_name, event_dict):
-    ''' web or tasks: which deployment wrote the line '''
+    '''
+    component: web or tasks, the deployment that wrote the line.  category:
+    app unless the line says otherwise (request, auth, audit, task, external)
+    '''
 
     event_dict.setdefault('component', COMPONENT)
+    event_dict.setdefault('category', 'app')
     return event_dict
+
+
+class DropHueyDuplicates:
+    ''' Huey's lines repeated by task_failed and task_skipped_locked (apps.shared.tasks) '''
+
+    MESSAGES = {'Unhandled exception in task %s.', 'Task %s not run, %s.'}
+
+    def filter(self, record):
+        return record.msg not in self.MESSAGES
 
 
 FIRST_KEYS = ('timestamp', 'level', 'event', 'logger', 'category')
@@ -112,6 +125,9 @@ def build_logging(level='INFO', fmt='json'):
         'formatters': {
             'structured': build_formatter(fmt),
         },
+        'filters': {
+            'huey_duplicates': {'()': DropHueyDuplicates},
+        },
         'handlers': {
             'stdout': {
                 'class': 'logging.StreamHandler',
@@ -141,7 +157,7 @@ def build_logging(level='INFO', fmt='json'):
             # task_failed (apps.shared.tasks); its consumer's start up lines
             # are kept.  A handler here also stops run_huey adding its own
             # plain text one
-            'huey': {'handlers': ['stdout'], 'level': quiet, 'propagate': False},
+            'huey': {'handlers': ['stdout'], 'level': quiet, 'propagate': False, 'filters': ['huey_duplicates']},
             'huey.consumer': {'level': level},
             'huey.consumer.Scheduler': {'level': quiet},  # "Enqueueing periodic task" every minute
 

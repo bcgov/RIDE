@@ -4,6 +4,7 @@ import requests
 from django.core.management.base import BaseCommand
 
 from apps.events.enums import Status
+from apps.shared import http
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ class Command(BaseCommand):
             "X-API-KEY": api_key,
         }
 
-        response = requests.patch(api_url, json=event_payload, headers=headers)
+        response = http.call('open511', 'PATCH', requests.patch, api_url, json=event_payload, headers=headers)
         if response.status_code == 200:
             data = response.json()
             if 'success' in data and data['success']:

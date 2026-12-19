@@ -3,6 +3,7 @@ from django.contrib.gis.geos import LineString, Point
 from django.core.management.base import BaseCommand
 
 from apps.segments.models import Segment
+from apps.shared import http
 from config.settings import ROUTE_PLANNER_API_URL, ROUTE_PLANNER_API_KEY
 
 
@@ -42,7 +43,7 @@ class Command(BaseCommand):
                 "roundTrip": "false"
             }
 
-            response = requests.get(url, params=params)
+            response = http.call('route_planner', 'GET', requests.get, url, params=params)
             if response.status_code == 200:
                 data = response.json()
                 if 'route' in data and len(data['route']) > 1:

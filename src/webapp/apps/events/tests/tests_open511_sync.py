@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
+import structlog
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import GeometryCollection, LineString, Point
 from django.test import TestCase, override_settings
@@ -23,6 +24,7 @@ from apps.events.open511 import (
 )
 from apps.events.models import Event, Open511SyncQueue, TrafficImpact
 from apps.organizations.models import ServiceArea
+from apps.shared.tests.utils import capture, events
 
 class TestOpen511Sync(TestCase):
     def setUp(self):
@@ -349,16 +351,27 @@ class TestOpen511Sync(TestCase):
             return self._ok_response()
 
         with override_settings(OPEN511_API_URL="https://open511.example", OPEN511_API_KEY="test-key"):
-            queue_open511_data_sync(failing)
+            # as if saved in a request: the sync's lines carry its ids
+            with structlog.contextvars.bound_contextvars(request_id="request-1", user_id=self.user.pk):
+                queue_open511_data_sync(failing)
             queue_open511_data_sync(passing)
             with patch("apps.events.open511.requests.post", side_effect=post):
-                with self.assertLogs("apps.events.open511", level="WARNING") as logs:
-                    process_open511_queue()
+                with capture() as logs:
+                    result = process_open511_queue()
 
         item = Open511SyncQueue.objects.get()
         assert item.event == failing
         assert item.attempts == 1
-        assert any("refused" in line for line in logs.output)
+        assert result == {"synced": 1, "failed": 1}
+
+        [failed] = events(logs, "open511_sync_failed")
+        assert "refused" in failed["error"]
+        assert (failed["event_id"], failed["request_id"], failed["user_id"]) == (failing.id, "request-1", self.user.pk)
+        [call] = events(logs, "external_request_failed")
+        assert (call["service"], call["url"], call["request_id"]) == ("open511", "https://open511.example", "request-1")
+        [synced] = events(logs, "open511_synced")
+        assert synced["event_id"] == passing.id
+        assert "request_id" not in synced
 
     def test_process_queue_keeps_row_replaced_during_send(self):
         event = self._approved_event()

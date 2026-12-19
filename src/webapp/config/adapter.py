@@ -7,6 +7,7 @@ from django.conf import settings
 import requests
 from django.http import HttpResponseRedirect
 
+from apps.shared import http
 from apps.users.models import RIDEUser
 
 logger = structlog.get_logger(__name__)
@@ -99,7 +100,8 @@ def store_id_token(sender, **kwargs):
     if account:
         token = account.socialtoken_set.first()
 
-        res = requests.post(
+        res = http.call(
+            'keycloak', 'POST', requests.post,
             f'{settings.KEYCLOAK_URL}/protocol/openid-connect/token',
             data={
                 'grant_type': 'refresh_token',

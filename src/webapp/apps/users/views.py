@@ -1,5 +1,3 @@
-import logging
-
 import structlog
 
 from django.conf import settings
@@ -28,7 +26,7 @@ from .models import EmailSubscription, RIDEUser, Request
 from .permissions import IsVerifiedUser
 from .serializers import EmailSubscriptionSerializer, RIDEUserSerializer, RIDEGroupSerializer, SessionUserSerializer
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class RIDEUserAPIView(ModelViewSet):
@@ -261,8 +259,7 @@ def make_request(request):
         access_request = Request.objects.create(user=request.user, request_type=request_type,
                                                 details={ 'organization': organization.id })
 
-    structlog.get_logger(__name__).info('access_requested', category='auth', request_type=request_type.value,
-                                        organization_id=organization.id)
+    logger.info('access_requested', category='auth', request_type=request_type.value, organization_id=organization.id)
 
     # Sent after the request is saved, outside the transaction, so a failed
     # send is still logged (email_log); the request is then removed so the
@@ -270,10 +267,11 @@ def make_request(request):
     try:
         send_access_request_email(request.user, organization)
     except OSError:  # includes smtplib.SMTPException and socket timeouts
-        logger.exception(f'Failed to send the access request email for user {request.user.pk}')
+        logger.exception('access_request_email_failed', category='external', service='smtp')
         access_request.delete()
         return Response(status=503, data={ 'detail': 'Your request could not be sent. Please try again.' })
 
+    logger.info('access_request_email_sent', category='external', service='smtp')
     return Response(status=201)
 
 

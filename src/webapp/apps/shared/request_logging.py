@@ -58,10 +58,7 @@ def _format_request(request):
 def bind_request_metadata(request, logger, log_kwargs, **kwargs):
     request._log_started = time.monotonic()
 
-    context = {
-        'category': 'request',
-        'source': get_source(request),
-    }
+    context = {'source': get_source(request)}
 
     if request.path in SKIPPED_PATHS:
         context['log_skip'] = True
@@ -84,10 +81,12 @@ def bind_request_metadata(request, logger, log_kwargs, **kwargs):
         context['admin_action_selected'] = len(request.POST.getlist('_selected_action'))
 
     structlog.contextvars.bind_contextvars(**context)
+    log_kwargs['category'] = 'request'
     log_kwargs['request'] = _format_request(request)  # without the query string
 
 
 def _finished_metadata(request, log_kwargs):
+    log_kwargs['category'] = 'request'
     log_kwargs['request'] = _format_request(request)
     log_kwargs['method'] = request.method
     log_kwargs['path'] = request.path
