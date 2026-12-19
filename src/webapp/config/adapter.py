@@ -1,3 +1,4 @@
+import structlog
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.socialaccount.models import SocialAccount
@@ -8,6 +9,8 @@ from django.http import HttpResponseRedirect
 
 from apps.users.models import RIDEUser
 
+logger = structlog.get_logger(__name__)
+
 
 class RideAdapter(DefaultAccountAdapter):
     def get_logout_redirect_url(self, request):
@@ -16,6 +19,7 @@ class RideAdapter(DefaultAccountAdapter):
         return url
 
     def respond_user_inactive(self, request, user):
+        logger.warning('login_denied_inactive', category='auth', denied_user_id=user.pk)
         return HttpResponseRedirect(settings.FRONTEND_BASE_URL + '?inactive=true')
 
 
@@ -31,6 +35,13 @@ def get_oidc_claims(sociallogin_or_account):
 
 
 class RideSocialAdapter(DefaultSocialAccountAdapter):
+    def on_authentication_error(self, request, provider, error=None, exception=None, extra_context=None):
+        # e.g. Keycloak refused the code or was unreachable
+        logger.error('social_login_failed', category='auth', provider=getattr(provider, 'id', provider),
+                     error=error, exc_info=exception)
+        return super().on_authentication_error(request, provider, error=error, exception=exception,
+                                               extra_context=extra_context)
+
     def pre_social_login(self, request, sociallogin):
         """
         Overridden hook to lookup import DIT users by idir_username or bceid_username

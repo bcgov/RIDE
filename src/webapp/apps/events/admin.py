@@ -5,6 +5,7 @@ from django.contrib import admin, messages
 from django.db import transaction
 from django.utils import timezone
 
+from ..shared.audit import audit, audit_bulk
 from .enums import NotificationKind, EventType
 from .models import (Condition, Event, EventReminderNotification, Open511SyncQueue, QueuedEventNotification,
                      TrafficImpact, _is_notification_disabled)
@@ -127,6 +128,7 @@ def create_dummy_inactive_event(modeladmin, request, queryset):
             last_updated=now,
         )
     ])
+    audit('created', Event, [event_id], version=0)
     prefix, number = event_id.rsplit('-', 1)
     modeladmin.message_user(
         request,
@@ -147,6 +149,7 @@ def rebuild_rc_polygons(modeladmin, request, queryset):
 
     # bulk_update bypasses save
     Event.objects.bulk_update(events, ['polygon'], batch_size=500)
+    audit_bulk('updated', Event, len(events))
     modeladmin.message_user(
         request,
         f'Rebuilt polygons for {len(events)} live road conditions.',
@@ -163,6 +166,7 @@ def simplify_event_coords(modeladmin, request, queryset):
 
     # bulk_update bypasses save
     Event.objects.bulk_update(events, ['geometry', 'start', 'end', 'polygon'], batch_size=500)
+    audit_bulk('updated', Event, len(events))
     modeladmin.message_user(
         request,
         f'Simplified coordinates for {len(events)} relevant events.',
@@ -307,6 +311,7 @@ class EventReminderNotificationAdmin(admin.ModelAdmin):
 def purge_open511_queue(modeladmin, request, queryset):
     # Ignore selection; Django still requires at least one row checked.
     count, _ = Open511SyncQueue.objects.all().delete()
+    audit_bulk('deleted', Open511SyncQueue, count)
     modeladmin.message_user(
         request,
         f'Purged {count} queued Open511 syncs.',
