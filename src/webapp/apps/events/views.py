@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
+import structlog
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.db.models import F, Q
@@ -29,6 +30,8 @@ from .helpers import get_default_next_update, get_chainup_next_update
 from .models import Note, TrafficImpact
 from .serializers import NoteSerializer, PendingSerializer, PublicEventSerializer, RcSerializer, ChainUpEventSerializer
 from .serializers import TrafficImpactSerializer
+
+logger = structlog.get_logger(__name__)
 
 
 @dataclass
@@ -344,7 +347,7 @@ class RoadConditions(Events):
                         updated_events.append(RcSerializer(event, context={'request': request}).data)
                     else:
                         # Log validation errors for debugging
-                        print(f"Validation errors for segment {seg_pk}: {serializer.errors}")
+                        logger.warning('bulk_rc_invalid', segment=seg_pk, errors=serializer.errors)
                         continue
 
             except Segment.DoesNotExist:
@@ -437,7 +440,7 @@ class ChainUps(Events):
                             toggled_events.append(ChainUpEventSerializer(event, context={'request': request}).data)
                         else:
                             # Log validation errors for debugging
-                            print(f"Validation errors for chainup {chainup_pk}: {serializer.errors}")
+                            logger.warning('bulk_chainup_invalid', chainup=chainup_pk, errors=serializer.errors)
 
                     except ChainUp.DoesNotExist:
                         continue

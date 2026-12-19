@@ -19,4 +19,5 @@ python manage.py createsuperuser \
 echo 'creating superuser done; starting service'
 
 export DJANGO_SETTINGS_MODULE=config.settings
-gunicorn -b 0.0.0.0 --reload config.wsgi 2> /tmp/gunicorn.log
+# logs on stdout (make logs): gunicorn.conf.py
+gunicorn -b 0.0.0.0 --reload config.wsgi --config gunicorn.conf.py

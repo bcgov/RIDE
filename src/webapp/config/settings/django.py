@@ -1,8 +1,12 @@
+import logging
 import os
+import sys
 from pathlib import Path
 import environ
 
 from corsheaders.defaults import default_headers
+
+from config.logging import build_logging, configure_structlog
 
 # Base dir and env
 BASE_DIR = Path(__file__).resolve().parents[4]
@@ -31,7 +35,7 @@ if pod_ip:
     ALLOWED_HOSTS.append(pod_ip)
 CORS_ORIGIN_WHITELIST = env.list('DJANGO_CORS_ORIGIN_WHITELIST')
 CSRF_TRUSTED_ORIGINS = env.list('DJANGO_CORS_ORIGIN_WHITELIST')
-CORS_ALLOW_HEADERS = default_headers + ('contenttype',)
+CORS_ALLOW_HEADERS = default_headers + ('contenttype', 'x-correlation-id')
 CORS_ALLOW_CREDENTIALS = True
 CSRF_COOKIE_SECURE = env.bool('DJANGO_CSRF_COOKIE_SECURE')
 SECURE_SSL_REDIRECT = env.bool('DJANGO_SECURE_SSL_REDIRECT')
@@ -73,6 +77,8 @@ INSTALLED_APPS = [
 
     'debug_toolbar',
 
+    'django_structlog',
+
     # DBC22-7326: log sent emails, as DBC does
     'email_log',
 
@@ -99,6 +105,9 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # binds request_id, user_id and ip for every log line of the request; after
+    # AuthenticationMiddleware for the user
+    'django_structlog.middlewares.RequestMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'debug_toolbar.middleware.DebugToolbarMiddleware',
@@ -193,3 +202,18 @@ EMAIL_HOST = env('DJANGO_EMAIL_HOST')
 EMAIL_PORT = env('DJANGO_EMAIL_PORT')
 EMAIL_TIMEOUT = env.int('DJANGO_EMAIL_TIMEOUT', default=30)  # DBC22-7326: so an SMTP outage can't stall tasks
 DEFAULT_FROM_EMAIL = 'DoNotReply_RIDE@gov.bc.ca'
+
+
+# Logging: JSON lines on stdout (config/logging.py, README.md Logging)
+TESTING = sys.argv[1:2] == ['test']
+LOG_LEVEL = env('LOG_LEVEL', default='CRITICAL' if TESTING else 'INFO')  # tests assert logs instead
+LOG_FORMAT = env('LOG_FORMAT', default='json')  # or console, for reading locally
+LOGGING = build_logging(LOG_LEVEL, LOG_FORMAT)
+configure_structlog()
+
+# nginx sets X-Request-ID for every request (compose/frontend/default.conf), so
+# its access log lines and Django's share the id.  X-Correlation-ID comes from
+# the browser, so apps.shared.request_logging checks it before binding it
+DJANGO_STRUCTLOG_TRUST_UPSTREAM_REQUEST_ID = True
+# request_finished has the same fields and more
+DJANGO_STRUCTLOG_REQUEST_STARTED_LOG_LEVEL = logging.DEBUG

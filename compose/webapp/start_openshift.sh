@@ -20,6 +20,5 @@ echo 'creating superuser done; starting service'
 
 export DJANGO_SETTINGS_MODULE=config.settings
 export HOME=/tmp
-gunicorn -b 0.0.0.0:8000 config.wsgi \
-    --log-file=- \
-    --error-logfile=-
+# logs as JSON on stdout: gunicorn.conf.py
+gunicorn -b 0.0.0.0:8000 config.wsgi --config gunicorn.conf.py
