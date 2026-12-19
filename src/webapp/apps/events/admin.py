@@ -1,5 +1,6 @@
-import logging
 from datetime import timedelta
+
+import structlog
 
 from django.contrib import admin, messages
 from django.db import transaction
@@ -12,7 +13,7 @@ from .models import (Condition, Event, EventReminderNotification, Open511SyncQue
 from .serializers import EventSerializer
 from ..users.models import get_task_user
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class YesNoFilter(admin.SimpleListFilter):
@@ -224,7 +225,7 @@ def _send_test_notifications(modeladmin, request, queryset, kind=None):
         try:
             sent += _send_test_notification(event, kind, request.user) or 0
         except Exception:
-            logger.exception(f'Failed to email a test notification for {event}')
+            logger.exception('test_notification_failed', event_id=event.id, version=event.version)
             failed.append(f'{event.id} v{event.version}')
 
     _report_test_notifications(modeladmin, request, sent, failed)

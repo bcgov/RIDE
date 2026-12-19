@@ -9,6 +9,8 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from apps.shared import http
+
 from . import models, serializers
 
 intersection_types = ['A1', 'A2', 'A3', 'A5', 'A8', ]
@@ -98,7 +100,7 @@ def search(request):
     }
 
     url = 'https://geocoder.api.gov.bc.ca/intersections/near.json'
-    response = requests.get(url, params=params)
+    response = http.call('geocoder', 'GET', requests.get, url, params=params)
     for result in response.json()['features']:
         name = result.get('properties', {}).get('fullAddress', '')
         if term in name.lower():

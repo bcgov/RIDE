@@ -8,7 +8,7 @@ from django.dispatch import receiver
 
 from ..shared.models import BaseModel
 
-log = logging.getLogger()
+log = logging.getLogger(__name__)
 
 
 class RIDEUser(AbstractUser):

@@ -1,5 +1,4 @@
 import json
-import logging
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -8,9 +7,11 @@ from django.contrib.gis.geos import GEOSGeometry
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db.models import F, Q
 from django.template.loader import render_to_string
+import structlog
 from huey import crontab
 from huey.contrib.djhuey import db_periodic_task, lock_task, on_startup, post_execute
 
+from ..shared import log_context
 from ..shared.helpers import attach_email_images, get_used_email_images
 from ..users.models import EmailSubscription, RIDEUser, get_task_user
 from .enums import (
@@ -36,13 +37,13 @@ from .models import Event, EventReminderNotification, QueuedEventNotification, _
 from .open511 import process_open511_queue
 from .serializers import DriveBCChainupSerializer, DriveBCEventSerializer, EventSerializer
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 @db_periodic_task(crontab(minute="*/1"))
 @lock_task('sync-open511')
 def sync_open511_queue():
-    process_open511_queue()
+    return process_open511_queue()
 
 
 @db_periodic_task(crontab(minute="*"))
@@ -63,11 +64,16 @@ def check_end_time():
     cutoff = datetime.now(timezone.utc) + timedelta(minutes=1)
     user = get_task_user()
 
+    cleared = 0
     for event in Event.current.filter(end_time__lte=cutoff, status='Active'):
         event.status = 'Inactive'
         event.user = user
         event.last_inactivated = event.end_time
         event.save()
+        logger.info('event_cleared_at_end_time', event_id=event.id, version=event.version)
+        cleared += 1
+
+    return cleared
 
 
 # --- DBC22-7326: email notifications ---------------------------------------
@@ -139,7 +145,7 @@ def get_notification_status(event):
         return None
 
     if not event.service_area_id:
-        logger.warning(f'No notifications for {event}: no service area')
+        logger.warning('notification_skipped_no_service_area', event_id=event.id, version=event.version)
         return None
 
     prior = Event.objects.filter(id=event.id, version=event.version - 1).first() if event.version else None
@@ -271,7 +277,8 @@ def get_notification_event(event):
     serializer = (DriveBCChainupSerializer if is_chainup else DriveBCEventSerializer)(data=data)
 
     if not serializer.is_valid():
-        logger.warning(f'Error building notification data for {event}: {serializer.errors}')
+        logger.warning('notification_data_invalid', event_id=event.id, version=event.version,
+                       errors=serializer.errors)
         return None
 
     fields = dict(serializer.validated_data) if is_chainup else get_ride_event_data(data, serializer.validated_data)
@@ -294,7 +301,7 @@ def get_notification_event(event):
         try:
             fields['location'] = GEOSGeometry(json.dumps(location), srid=4326)
         except Exception:
-            logger.warning(f'Invalid location for {event}; emailing without length or map position')
+            logger.warning('notification_location_invalid', event_id=event.id, version=event.version)
             fields['location'] = None
 
     notification_event = SimpleNamespace(**fields)
@@ -499,15 +506,19 @@ def send_event_emails(event, template_name, context, recipients):
                 sent += 1
             except Exception:
                 failed = True
-                logger.exception(f'Failed to send {kind} notification for {event.id} to user {user.pk}')
+                logger.exception('notification_email_failed', category='external', service='smtp', kind=kind,
+                                 event_id=getattr(event, 'id', None), recipient_id=user.pk)
     finally:
         try:
             connection.close()
         except Exception:
-            logger.exception('Failed to close the notification SMTP connection')
+            logger.exception('smtp_close_failed', category='external', service='smtp')
 
     # Nothing was sent, so it's safe to retry; partial failures are only
     # logged, so nobody gets an email twice
+    logger.info('notification_emails_sent', category='external', service='smtp', kind=kind,
+                event_id=getattr(event, 'id', None), sent=sent, recipients=len(recipients))
+
     if failed and not sent:
         raise NotificationSendError(f'Could not send {kind} notifications')
 
@@ -566,30 +577,29 @@ def send_queued_event_notifications():
         if not claimed or _is_notification_disabled():
             continue
 
-        # e.g. queued during a long SMTP outage: too late to be useful
-        if queued.created < datetime.now(timezone.utc) - QUEUE_RETRY_LIMIT:
-            logger.error(f'Dropped notifications for event version {queued.event_uuid}, queued at {queued.created}')
-            continue
+        # lines for the version carry the ids of the request that saved it
+        with log_context.restored(queued.log_context, event_uuid=str(queued.event_uuid)):
+            # e.g. queued during a long SMTP outage: too late to be useful
+            if queued.created < datetime.now(timezone.utc) - QUEUE_RETRY_LIMIT:
+                logger.error('notifications_dropped', queued_at=queued.created.isoformat())
+                continue
 
-        try:
-            event = Event.objects.select_related('user', 'service_area', 'segment', 'chainup') \
-                                 .filter(uuid=queued.event_uuid).first()
-            result = event and get_notification_status(event)
-            if result:
-                kind, baseline, phrase = result
-                total += send_event_notification(event, kind, baseline, phrase)
+            try:
+                event = Event.objects.select_related('user', 'service_area', 'segment', 'chainup') \
+                                     .filter(uuid=queued.event_uuid).first()
+                result = event and get_notification_status(event)
+                if result:
+                    kind, baseline, phrase = result
+                    total += send_event_notification(event, kind, baseline, phrase)
 
-        except NotificationSendError:
-            # Nothing was sent, e.g. SMTP is down: try again next run
-            logger.exception(f'Failed to send notifications for event version {queued.event_uuid}')
-            requeue_event_notification(queued)
+            except NotificationSendError:
+                # Nothing was sent, e.g. SMTP is down: try again next run
+                logger.exception('notifications_failed_will_retry')
+                requeue_event_notification(queued)
 
-        except Exception:
-            # e.g. bad data: retrying won't help
-            logger.exception(f'Failed to send notifications for event version {queued.event_uuid}')
-
-    if total:
-        logger.warning(f'Sent {total} event notification emails')
+            except Exception:
+                # e.g. bad data: retrying won't help
+                logger.exception('notifications_failed')
 
     return total
 
@@ -597,7 +607,8 @@ def send_queued_event_notifications():
 def requeue_event_notification(queued):
     ''' Put back a claimed queue row, keeping its age for QUEUE_RETRY_LIMIT '''
 
-    requeued, _ = QueuedEventNotification.objects.get_or_create(event_uuid=queued.event_uuid)
+    requeued, _ = QueuedEventNotification.objects.get_or_create(event_uuid=queued.event_uuid,
+                                                                defaults={'log_context': queued.log_context})
     QueuedEventNotification.objects.filter(pk=requeued.pk).update(created=queued.created)
 
 
@@ -634,10 +645,7 @@ def send_event_reminder_notifications(now=None):
         try:
             total += send_event_reminder(event, now, current_time, reminders)
         except Exception:
-            logger.exception(f'Failed to send reminder notifications for {event}')
-
-    if total:
-        logger.warning(f'Sent {total} event reminder emails')
+            logger.exception('reminder_notifications_failed', event_id=event.id, version=event.version)
 
     return total
 
@@ -689,31 +697,32 @@ def purge_event_reminder_notifications(now):
 
     stale = list(EventReminderNotification.objects.filter(last_sent__lt=now - timedelta(days=7)))
     if not stale:
-        return
+        return {'purged': 0}
 
     current = set(Event.current.filter(
         status='Active', id__in={reminder.event_id for reminder in stale},
     ).values_list('id', 'next_update'))
 
-    EventReminderNotification.objects.filter(pk__in=[
+    purged, _ = EventReminderNotification.objects.filter(pk__in=[
         reminder.pk for reminder in stale
         if (reminder.event_id, reminder.next_update) not in current
     ]).delete()
+    return {'purged': purged}
 
 
 @db_periodic_task(crontab(minute="*"))
 @lock_task('notifications-lock')
 def send_queued_event_notifications_task():
-    send_queued_event_notifications()
+    return {'emails_sent': send_queued_event_notifications()}
 
 
 @db_periodic_task(crontab(minute="*"))
 @lock_task('event-reminders-lock')
 def send_event_reminder_notifications_task():
-    send_event_reminder_notifications()
+    return {'emails_sent': send_event_reminder_notifications()}
 
 
 @db_periodic_task(crontab(hour="3", minute="15"))
 @lock_task('event-reminders-purge-lock')
 def purge_event_reminder_notifications_task():
-    purge_event_reminder_notifications(datetime.now(timezone.utc))
+    return purge_event_reminder_notifications(datetime.now(timezone.utc))

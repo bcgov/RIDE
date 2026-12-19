@@ -20,6 +20,7 @@ Optional env vars:
   RETRY_INTERVAL  - seconds standbys wait between acquire attempts (default: 3)
 """
 
+import json
 import logging
 import os
 import signal
@@ -31,10 +32,28 @@ from datetime import datetime, timezone
 from kubernetes import client, config
 from kubernetes.client.rest import ApiException
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+
+class JSONFormatter(logging.Formatter):
+    """One JSON object per line, like the app's logs (src/webapp/config/logging.py)"""
+
+    def format(self, record):
+        line = {
+            "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat().replace("+00:00", "Z"),
+            "level": record.levelname.lower(),
+            "event": record.getMessage(),
+            "logger": "leader-election",
+            "category": "task",
+            "component": "tasks",
+            "pod": os.environ.get("POD_NAME"),
+        }
+        if record.exc_info:
+            line["exception"] = self.formatException(record.exc_info)
+        return json.dumps(line)
+
+
+handler = logging.StreamHandler(sys.stdout)
+handler.setFormatter(JSONFormatter())
+logging.basicConfig(level=logging.INFO, handlers=[handler])
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------

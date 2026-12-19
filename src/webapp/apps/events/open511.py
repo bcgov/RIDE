@@ -1,20 +1,20 @@
 import datetime
-import logging
 import os
 from zoneinfo import ZoneInfo
 
 from allauth.socialaccount.models import SocialAccount
 from django.conf import settings
 import requests
+import structlog
 from config.adapter import get_oidc_claims
 from prometheus_client import Counter
 from rest_framework.exceptions import ValidationError
 
 from apps.events.enums import EVENT_SUBTYPE_GROUPS, NULL_SUBTYPE_SITUATIONS, Severity, Status, EventType, SITUATION_LOOKUP, EventSubtype
 from apps.events.roads import roads
-from apps.shared import tz_finder
+from apps.shared import http, log_context, tz_finder
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 OPEN511_SYNC_FAILURES = Counter(
     "ride_open511_sync_failures",
     "Number of failed attempts to synchronize events with Open511.",
@@ -615,7 +615,7 @@ def _open511_config():
     api_url = getattr(settings, "OPEN511_API_URL", "")
     api_key = getattr(settings, "OPEN511_API_KEY", "")
     if not api_url or not api_key:
-        logger.warning("missing OPEN511_API_URL or OPEN511_API_KEY")
+        logger.warning('open511_not_configured')
         return None, None
 
     return api_url, api_key
@@ -637,13 +637,15 @@ def queue_open511_data_sync(event):
     if item:
         item.event = event
         item.attempts = 0
-        item.save(update_fields=['event', 'attempts'])
+        item.log_context = log_context.snapshot()
+        item.save(update_fields=['event', 'attempts', 'log_context'])
         return
 
     # Create new row otherwise
     previous = Event.objects.filter(id=event.id, approved=True, version__lt=event.version)\
         .order_by("-version").first()  # POST if previous is None, PATCH otherwise
-    Open511SyncQueue.objects.create(event_key=event.id, event=event, previous=previous)
+    Open511SyncQueue.objects.create(event_key=event.id, event=event, previous=previous,
+                                    log_context=log_context.snapshot())
 
 
 def process_open511_queue():
@@ -652,16 +654,23 @@ def process_open511_queue():
     '''
     from apps.events.models import Open511SyncQueue
 
+    synced = failed = 0
     for item in Open511SyncQueue.objects.select_related('event', 'previous').order_by('created', 'pk'):
-        try:
-            send_open511_data(item.event, item.previous)
+        # lines for the row carry the ids of the request that queued it
+        with log_context.restored(item.log_context, event_id=item.event.id, version=item.event.version):
+            try:
+                send_open511_data(item.event, item.previous)
 
-        # Failed row, increase attempt and stay in queue for next task
-        except Exception as e:
-            item.attempts += 1
-            item.save(update_fields=['attempts'])
-            logger.warning(f'Open511 sync failed for {item.event} (attempt {item.attempts}): {e}')
-            continue
+            # Failed row, increase attempt and stay in queue for next task
+            except Exception as e:
+                item.attempts += 1
+                item.save(update_fields=['attempts'])
+                logger.warning('open511_sync_failed', attempt=item.attempts, error=str(e)[:500])
+                failed += 1
+                continue
+
+            logger.info('open511_synced', method='PATCH' if item.previous else 'POST')
+            synced += 1
 
         # Remove successfully synced row
         Open511SyncQueue.objects.filter(event=item.event).delete()
@@ -669,6 +678,8 @@ def process_open511_queue():
         # A newer version may have been queued while this was running
         # update previous to prevent running wrong post/patch in next sync
         Open511SyncQueue.objects.filter(pk=item.pk).update(previous=item.event)
+
+    return {'synced': synced, 'failed': failed}
 
 
 def send_open511_data(event, previous_approved=None):
@@ -689,10 +700,11 @@ def send_open511_data(event, previous_approved=None):
         "X-API-KEY": api_key,
     }
 
+    method = 'PATCH' if previous_approved else 'POST'
     request_method = requests.patch if previous_approved else requests.post
 
     try:
-        response = request_method(api_url, json=payload, headers=headers, timeout=30)
+        response = http.call('open511', method, request_method, api_url, json=payload, headers=headers, timeout=30)
 
         if response.status_code == 200:
             data = response.json()
@@ -705,15 +717,17 @@ def send_open511_data(event, previous_approved=None):
                 if 'event_validation_errors' in data:
                     errors = list(data['event_validation_errors'].values())[0]
                     for error in errors:
-                        logger.warning(f'validation error while syncing event {event.id} to Open511: {error}')
+                        logger.warning('open511_validation_error', event_id=event.id, error=error)
 
                     raise ValidationError({'open511': errors})
 
             except:
-                logger.warning(response.text)
+                logger.warning('open511_rejected', event_id=event.id, status_code=response.status_code,
+                               response_body=response.text[:500])
                 raise ValidationError({'open511': [response.text]})
 
-        logger.warning(response.text)
+        logger.warning('open511_rejected', event_id=event.id, status_code=response.status_code,
+                       response_body=response.text[:500])
         raise ValidationError({'open511': [response.text]})
     except Exception:
         OPEN511_SYNC_FAILURES.inc()
