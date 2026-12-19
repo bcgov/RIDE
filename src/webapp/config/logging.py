@@ -113,8 +113,12 @@ def build_formatter(fmt):
     }
 
 
-def build_logging(level='INFO', fmt='json'):
-    ''' A dictConfig for Django's LOGGING and gunicorn's logconfig_dict '''
+def build_logging(level='INFO', fmt='json', sql=False):
+    '''
+    A dictConfig for Django's LOGGING and gunicorn's logconfig_dict.  `sql`
+    logs every query, parameters included, at DEBUG level with settings.DEBUG
+    on: names and email addresses too, so it's for local use only
+    '''
 
     level = (level or 'INFO').upper()
     quiet = 'WARNING' if level in ('DEBUG', 'INFO') else level  # never chattier than `level`
@@ -149,8 +153,9 @@ def build_logging(level='INFO', fmt='json'):
             # (which carry the request context), so it's dropped
             'django.request': {'handlers': [], 'level': 'CRITICAL', 'propagate': True},
 
-            # SQL; only logged at DEBUG and when settings.DEBUG is on
-            'django.db.backends': {'handlers': [], 'level': 'DEBUG' if level == 'DEBUG' else 'INFO',
+            # SQL, with its parameters (personal details included): only when
+            # asked for (LOG_SQL), at DEBUG and when settings.DEBUG is on
+            'django.db.backends': {'handlers': [], 'level': 'DEBUG' if sql and level == 'DEBUG' else 'INFO',
                                    'propagate': True},
 
             # Huey's own lines repeat task_started, task_finished and

@@ -209,7 +209,8 @@ DEFAULT_FROM_EMAIL = 'DoNotReply_RIDE@gov.bc.ca'
 TESTING = sys.argv[1:2] == ['test']
 LOG_LEVEL = env('LOG_LEVEL', default='CRITICAL' if TESTING else 'INFO')  # tests assert logs instead
 LOG_FORMAT = env('LOG_FORMAT', default='json')  # or console, for reading locally
-LOGGING = build_logging(LOG_LEVEL, LOG_FORMAT)
+LOG_SQL = env.bool('LOG_SQL', default=False)  # queries with their values, for local use
+LOGGING = build_logging(LOG_LEVEL, LOG_FORMAT, sql=LOG_SQL)
 configure_structlog()
 
 # nginx sets X-Request-ID for every request (compose/frontend/default.conf), so

@@ -1,6 +1,7 @@
 import logging
+import smtplib
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import requests
 import structlog
@@ -13,7 +14,7 @@ from apps.events.models import QueuedEventNotification
 from apps.events.tests.notification_utils import NotificationTestCase
 from apps.shared import http
 from apps.shared.tasks import log_task_finished, log_task_started
-from config.logging import DropHueyDuplicates
+from config.logging import DropHueyDuplicates, build_logging
 from .utils import capture, events
 
 
@@ -117,3 +118,35 @@ class TestNotificationContext(NotificationTestCase):
         assert (sent['request_id'], sent['correlation_id'], sent['sent']) == ('request-1', 'action-1', 1)
         assert sent['event_uuid'] == str(queued.event_uuid)
         assert '@gov.bc.ca' not in str(logs)  # no addresses
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_refused_address_not_logged(self):
+        self.make_event(severity='Major', user=self.approver)
+        refused = smtplib.SMTPRecipientsRefused({'jane.doe@gov.bc.ca': (550, b'5.1.1 <jane.doe@gov.bc.ca> unknown')})
+
+        with capture() as logs, patch('apps.events.tasks.EmailMultiAlternatives.send', side_effect=refused):
+            tasks.send_queued_event_notifications()
+
+        [failed, *_] = events(logs, 'notification_email_failed')
+        assert (failed['log_level'], failed['error_type'], failed['refused']) == ('error', 'SMTPRecipientsRefused', 1)
+        assert 'exc_info' not in failed
+        assert 'jane.doe' not in str(logs)
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_invalid_address_not_logged(self):
+        self.make_event(severity='Major', user=self.approver)
+        invalid = ValueError('Invalid address "Doe, Jane <jane.doe@gov.bc.ca>"')  # as sanitize_address raises
+
+        with capture() as logs, patch('apps.events.tasks.EmailMultiAlternatives.send', side_effect=invalid):
+            tasks.send_queued_event_notifications()
+
+        [failed, *_] = events(logs, 'notification_email_failed')
+        assert (failed['log_level'], failed['error_type']) == ('error', 'ValueError')
+        assert 'exc_info' not in failed
+
+
+class TestSqlLogging(SimpleTestCase):
+    def test_sql_only_when_asked(self):
+        assert build_logging('DEBUG')['loggers']['django.db.backends']['level'] == 'INFO'
+        assert build_logging('DEBUG', sql=True)['loggers']['django.db.backends']['level'] == 'DEBUG'
+        assert build_logging('INFO', sql=True)['loggers']['django.db.backends']['level'] == 'INFO'

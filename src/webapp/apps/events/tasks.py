@@ -12,7 +12,7 @@ from huey import crontab
 from huey.contrib.djhuey import db_periodic_task, lock_task, on_startup, post_execute
 
 from ..shared import log_context
-from ..shared.helpers import attach_email_images, get_used_email_images
+from ..shared.helpers import attach_email_images, describe_smtp_error, get_used_email_images
 from ..users.models import EmailSubscription, RIDEUser, get_task_user
 from .enums import (
     EventDisplayCategory,
@@ -504,10 +504,14 @@ def send_event_emails(event, template_name, context, recipients):
                 attach_email_images(msg, images)
                 msg.send()
                 sent += 1
-            except Exception:
+            except Exception as error:
+                # No traceback: SMTP errors and Django's "Invalid address"
+                # hold the recipient's address.  The email was built above, so
+                # failures here are about sending it
                 failed = True
-                logger.exception('notification_email_failed', category='external', service='smtp', kind=kind,
-                                 event_id=getattr(event, 'id', None), recipient_id=user.pk)
+                logger.error('notification_email_failed', category='external', service='smtp', kind=kind,
+                             event_id=getattr(event, 'id', None), recipient_id=user.pk,
+                             **describe_smtp_error(error))
     finally:
         try:
             connection.close()
