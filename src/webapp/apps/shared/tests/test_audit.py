@@ -1,7 +1,11 @@
 import uuid
+from types import SimpleNamespace
+
+from structlog.contextvars import bound_contextvars
 
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
+from django.contrib.admin import site as admin_site
 from django.contrib.sessions.backends.db import SessionStore
 from django.test import RequestFactory, TestCase
 
@@ -139,6 +143,33 @@ class TestAdminAudit(TestCase):
             ('record_created', 'events.queuedeventnotification', str(queued.pk))]
 
 
+    def test_unaudited_model_deleted_once(self):
+        queued = QueuedEventNotification.objects.create(event_uuid=uuid.uuid4())
+
+        with capture() as logs:
+            response = self.client.post(f'/admin/events/queuedeventnotification/{queued.pk}/delete/',
+                                        {'post': 'yes'})
+
+        assert response.status_code == 302, response.content
+        assert [(log['event'], log['object_id']) for log in self.admin_lines(logs)] == [
+            ('record_deleted', str(queued.pk))]
+
+    def test_social_account_change_logged(self):
+        # signals skip SocialAccount updates (one at every sign in), but not admin's
+        user = User.objects.create(username='idir__someone')
+        account = SocialAccount.objects.create(user=user, provider='idir', uid='sub@azureidir')
+        request = RequestFactory().post('/admin/socialaccount/socialaccount/')
+        request.user = self.admin
+
+        with capture() as logs, bound_contextvars(source='admin', user_id=self.admin.pk):
+            account.user = self.admin
+            account.save()
+            admin_site._registry[SocialAccount].log_change(request, account, [])
+
+        assert [(log['event'], log['model'], log['object_id']) for log in self.admin_lines(logs)] == [
+            ('record_updated', 'socialaccount.socialaccount', str(account.pk))]
+
+
 class TestUsersApiAudit(TestCase):
     def test_create_and_delete(self):
         admin = User.objects.create(username='admin', is_staff=True, is_superuser=True)
@@ -177,6 +208,23 @@ class TestAuthLogging(TestCase):
         assert line['user_id'] == user.pk
         assert line['user_guid'] == 'ABC123GUID'
         assert request.session[USER_GUID_SESSION_KEY] == 'ABC123GUID'
+
+    def test_login_uses_the_account_signed_in_with(self):
+        user = User.objects.create(username='idir__someone')
+        SocialAccount.objects.create(user=user, provider='idir', uid='sub@azureidir',
+                                     extra_data={'userinfo': {'idir_user_guid': 'IDIR-GUID'}})
+        bceid = SocialAccount.objects.create(user=user, provider='bceid', uid='sub@bceid',
+                                             extra_data={'userinfo': {'bceid_user_guid': 'BCEID-GUID'}})
+        request = RequestFactory().get('/accounts/oidc/bceid/login/callback/')
+        request.session = SessionStore()
+        request.session.create()
+
+        with capture() as logs:
+            on_logged_in(sender=User, request=request, user=user, sociallogin=SimpleNamespace(account=bceid))
+
+        [line] = events(logs, 'user_logged_in')
+        assert (line['provider'], line['user_guid']) == ('bceid', 'BCEID-GUID')
+        assert request.session[USER_GUID_SESSION_KEY] == 'BCEID-GUID'
 
     def test_guid_on_later_requests(self):
         user = User.objects.create(username='someone')

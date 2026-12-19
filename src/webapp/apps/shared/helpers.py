@@ -3,8 +3,25 @@ from functools import cache
 from pathlib import Path
 import logging
 import re
+import smtplib
 
 logger = logging.getLogger(__name__)
+
+
+def describe_smtp_error(error):
+    '''
+    A failure to send an email, for the logs in place of its traceback: the
+    messages of smtplib's errors and Django's invalid address errors hold the
+    addresses
+    '''
+
+    details = {'error_type': type(error).__name__}
+    code = getattr(error, 'smtp_code', None)
+    if isinstance(code, int):
+        details['smtp_code'] = code
+    if isinstance(error, smtplib.SMTPRecipientsRefused):
+        details['refused'] = len(error.recipients)
+    return details
 
 ROAD_ABBREVIATIONS = {
     r"\bHwy\b": "Highway",

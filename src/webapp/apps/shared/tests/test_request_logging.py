@@ -1,6 +1,7 @@
 import json
 import logging
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_not_required
 from django.http import HttpResponse
@@ -24,6 +25,19 @@ def boom(request):
 @login_not_required
 def metrics(request):
     return HttpResponse('metrics')
+
+
+class RaisingMiddleware:
+    ''' Fails outside the view, as a session save can when the database is down '''
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.path == '/ok/7':
+            raise RuntimeError('middleware failed')
+        return response
 
 
 urlpatterns = [
@@ -79,6 +93,21 @@ class TestRequestLogging(TestCase):
         assert failed['route'] == 'boom'
         assert failed['exc_info'] is True
         assert not events(logs, 'request_finished')
+
+    def test_traceback_outside_the_view(self):
+        # django-structlog logs exceptions raised in middleware too, so
+        # django.request can stay off
+        self.client.raise_request_exception = False
+        middleware = [*settings.MIDDLEWARE]
+        middleware.insert(middleware.index('django_structlog.middlewares.RequestMiddleware') + 1,
+                          f'{__name__}.RaisingMiddleware')
+
+        with self.settings(MIDDLEWARE=middleware), capture() as logs:
+            response = self.client.get('/ok/7')
+
+        assert response.status_code == 500
+        [failed] = events(logs, 'request_failed')
+        assert failed['exc_info'] is True
 
     def test_metrics_requests_not_logged(self):
         with capture() as logs:

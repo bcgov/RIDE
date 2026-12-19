@@ -410,7 +410,8 @@ start script runs.
 | `FRONTEND_BASE_URL` | no | Where to go after login and logout. Default `http://localhost:5173/` |
 | `ALLOW_LOCAL_ACCOUNTS` | no | Allow Django username and password accounts. Default `False` |
 | `SHOW_DEBUG_TOOLBAR` | no | Turn on django-debug-toolbar. It's read as text, so any value turns it on, even `False`. Leave it empty to keep it off. Running the tests with it on fails with `KeyError: 'djdt'` |
-| `LOG_LEVEL` | no | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Default `INFO`, and `CRITICAL` under test. `DEBUG` also logs SQL queries and `request_started` lines. See [Logging](#logging) |
+| `LOG_LEVEL` | no | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Default `INFO`, and `CRITICAL` under test. `DEBUG` also logs `request_started` lines. See [Logging](#logging) |
+| `LOG_SQL` | no | With `LOG_LEVEL=DEBUG` and `DEBUG=True`, also log every SQL query. Queries include their values, names and email addresses among them, so only turn it on locally. Default `False` |
 | `LOG_FORMAT` | no | `json`, one JSON object per line (the default, and what's deployed), or `console` for readable local output |
 | `EVENT_PREFIX` | no | Prefix for generated event IDs. Default `RIDE` |
 | `OPEN511_API_URL`, `OPEN511_API_KEY` | no | Open511 events endpoint that approved events are published to. The sync is skipped, with a warning, when they're unset |

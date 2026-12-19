@@ -1,3 +1,5 @@
+import smtplib
+
 import structlog
 
 from django.conf import settings
@@ -20,7 +22,7 @@ from rest_framework.response import Response
 from apps.organizations.models import Organization, ServiceArea
 from apps.shared.models import SiteSettings
 
-from apps.shared.helpers import attach_email_images, get_used_email_images
+from apps.shared.helpers import attach_email_images, describe_smtp_error, get_used_email_images
 
 from .models import EmailSubscription, RIDEUser, Request
 from .permissions import IsVerifiedUser
@@ -266,8 +268,13 @@ def make_request(request):
     # user can retry
     try:
         send_access_request_email(request.user, organization)
-    except OSError:  # includes smtplib.SMTPException and socket timeouts
-        logger.exception('access_request_email_failed', category='external', service='smtp')
+    except OSError as error:  # includes smtplib.SMTPException and socket timeouts
+        if isinstance(error, smtplib.SMTPException):
+            # no traceback: its message can hold the recipients' addresses
+            logger.error('access_request_email_failed', category='external', service='smtp',
+                         **describe_smtp_error(error))
+        else:
+            logger.exception('access_request_email_failed', category='external', service='smtp')
         access_request.delete()
         return Response(status=503, data={ 'detail': 'Your request could not be sent. Please try again.' })
 

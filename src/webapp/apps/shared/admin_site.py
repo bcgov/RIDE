@@ -21,7 +21,10 @@ class AuditedModelAdmin:
     ''' Mixed into every ModelAdmin registered with RideAdminSite '''
 
     def _audit(self, action, objects):
-        if model_label(self.model) not in AUDITED_MODELS:
+        # the signals log listed models, except updates to those listed
+        # without them (e.g. a SocialAccount moved to another user)
+        label = model_label(self.model)
+        if label not in AUDITED_MODELS or (action == 'updated' and not AUDITED_MODELS[label]):
             audit(action, self.model, [obj.pk for obj in objects])
 
     def log_addition(self, request, obj, message):
@@ -34,13 +37,10 @@ class AuditedModelAdmin:
         self._audit('updated', [obj])
         return entry
 
-    def log_deletion(self, request, obj, object_repr):
-        entry = super().log_deletion(request, obj, object_repr)
-        self._audit('deleted', [obj])
-        return entry
-
+    # Not log_deletion: Django 5.1+ calls it from log_deletions when it's
+    # overridden, which would log each deletion twice
     def log_deletions(self, request, queryset):
-        # delete selected; called before the rows are deleted
+        # the delete page and delete selected; called before the rows are deleted
         entries = super().log_deletions(request, queryset)
         self._audit('deleted', queryset)
         return entries

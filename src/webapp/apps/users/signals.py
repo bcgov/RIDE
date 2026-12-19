@@ -7,9 +7,9 @@ request's lines carry it (apps.shared.request_logging).
 '''
 
 import structlog
-from allauth.account.signals import user_signed_up
+from allauth.account.signals import user_logged_in, user_signed_up
 from allauth.socialaccount.signals import social_account_added, social_account_removed
-from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
+from django.contrib.auth.signals import user_logged_out, user_login_failed
 
 from apps.shared.request_logging import USER_GUID_SESSION_KEY, hash_session_key
 from config.adapter import get_oidc_claims
@@ -32,8 +32,10 @@ def get_user_guid(account):
     return claims.get('idir_user_guid') or claims.get('bceid_user_guid') or account.uid
 
 
-def on_logged_in(sender, request, user, **kwargs):
-    account = get_social_account(user)
+def on_logged_in(sender, request, user, sociallogin=None, **kwargs):
+    # the account signed in with, not just the first: a user can have both
+    # an IDIR and a BCeID account
+    account = sociallogin.account if sociallogin else get_social_account(user)
     user_guid = get_user_guid(account)
 
     context = {'user_id': user.pk}
@@ -76,6 +78,8 @@ def on_social_account_removed(sender, request, socialaccount, **kwargs):
 
 
 def connect():
+    # allauth's user_logged_in, which names the social account used; every
+    # sign in, the Django admin's included, goes through allauth
     user_logged_in.connect(on_logged_in, dispatch_uid='log-user-logged-in')
     user_logged_out.connect(on_logged_out, dispatch_uid='log-user-logged-out')
     user_login_failed.connect(on_login_failed, dispatch_uid='log-user-login-failed')
