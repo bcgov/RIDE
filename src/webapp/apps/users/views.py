@@ -1,5 +1,7 @@
 import logging
 
+import structlog
+
 from django.conf import settings
 from django.contrib.auth.models import Permission, Group
 from django.contrib.contenttypes.models import ContentType
@@ -258,6 +260,9 @@ def make_request(request):
 
         access_request = Request.objects.create(user=request.user, request_type=request_type,
                                                 details={ 'organization': organization.id })
+
+    structlog.get_logger(__name__).info('access_requested', category='auth', request_type=request_type.value,
+                                        organization_id=organization.id)
 
     # Sent after the request is saved, outside the transaction, so a failed
     # send is still logged (email_log); the request is then removed so the

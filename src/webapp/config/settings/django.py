@@ -90,7 +90,8 @@ INSTALLED_APPS = [
     'apps.segments',
     'apps.shared',
 
-    'django.contrib.admin',
+    # django.contrib.admin, with its changes in the audit log
+    'apps.shared.admin_apps.RideAdminConfig',
 ]
 
 if env.bool('RUNNING_HUEY', default=False):

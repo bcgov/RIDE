@@ -6,4 +6,5 @@ class SharedConfig(AppConfig):
 
     def ready(self):
         # connects the logging receivers
-        from . import request_logging  # noqa: F401
+        from . import audit, request_logging  # noqa: F401
+        audit.connect()
