@@ -130,7 +130,9 @@ export default function Layout() {
     if (!sessionStateKnown && !callingSession) {
       callingSession = true;
 
-      apiFetch(`${API_HOST}/session`, {
+      // not awaited: a request that fails outright is left to the page's
+      // error reporting (shared/errorReporting.js)
+      void apiFetch(`${API_HOST}/session`, {
         headers: { 'Accept': 'application/json' },
         credentials: "include",
       }).then((response) => response.json())

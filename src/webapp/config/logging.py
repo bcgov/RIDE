@@ -52,13 +52,12 @@ def redact(logger, method_name, event_dict):
 SCRUBBED_KEYS = ('exception', 'error', 'stack', 'reason', 'response_body')
 FOREIGN_SCRUBBED_KEYS = (*SCRUBBED_KEYS, 'event')
 
-# The patterns below are tried from the start of a run of characters only, and
-# what they repeat is bounded, so the time they take grows with the text and
-# no faster: an SQL line can hold a geometry's 300,000 hex digits.
+# What the patterns below repeat without a limit follows fixed text ("Key (",
+# "Failing row contains ("), so the time they take grows with the text and no
+# faster: an SQL line can hold a geometry's 300,000 hex digits.  Addresses
+# and query strings, which have no fixed text to start from, are found
+# without a pattern (scrub_addresses, cut_query).
 #
-# An address, with the apostrophe a local part can hold (O'Brien).  The second
-# ending is an address the text was cut short in
-EMAIL_ADDRESS = re.compile(r"(?<![\w.+-])[\w.+-]+(?:'[\w.+-]+){0,3}@(?:[\w-]+(?:\.[\w-]+)+|[\w.-]*\Z)")
 # PostgreSQL's "Key (email)=(someone@example.com) already exists." and
 # "Failing row contains (1, someone@example.com, ...).".  It prints the values
 # as they are, brackets and line breaks included, so they run to the words
@@ -73,18 +72,172 @@ CONFLICTING_KEY = re.compile(r'(conflicts with (?:existing )?key \([^\n]{0,500}?
                              re.DOTALL | re.MULTILINE)
 # A value can end a line with ")." itself, so the row runs to where the
 # DETAIL does: a blank line, the next "CONTEXT:  " or "HINT:  ", or the end
-FAILING_ROW = re.compile(r'(Failing row contains \().*?(?:\)(?=\.(?:\n(?:\n|[A-Z]+:  )|\n?\Z))|\Z)', re.DOTALL)
+FAILING_ROW = re.compile(r'(Failing row contains \().*?(?:\)(?=\.(?:\n\n|\n[A-Z]+: {2}|(?:\n?\Z)))|\Z)', re.DOTALL)
 # "https://user:password@host/": what some URLs carry before the host, and
 # the errors that quote the URL repeat
 URL_CREDENTIALS = re.compile(r'''(?<=://)[^\s/@'"<>]{1,200}@''')
-# "/route.json?point=-123.1,49.2": requests' errors quote the whole URL.  A
-# JavaScript stack's ":line:column" after it is kept, with its bracket.  Not
-# the "?" of a regular expression in a traceback's source line: one after a
-# bracket, or with nothing a query starts with after it ("/?$")
-QUERY_STRING = re.compile(
-    r'''(?<![^\s?'"<>])([^\s?'"<>/]*/[^\s?'"<>]*)(?<!\()\?(?=[\w%&=.~+-])'''
-    r'''[^\s'"<>]*?((?::\d+){1,2}\)?)?(?![^\s'"<>])'''
-)
+# What a URL or an address can't hold: text is split on these to look at one
+# run of characters at a time
+SEPARATORS = re.compile(r'''([\s'"<>]+)''')
+# What a query string starts with, besides a letter, digit or underscore
+QUERY_START = frozenset('%&=.~+-')
+
+
+def _is_word(character):
+    # what \w matches
+    return character == '_' or character.isalnum()
+
+
+def _is_local(character):
+    return character in '.+-' or _is_word(character)
+
+
+def _is_label(character):
+    return character == '-' or _is_word(character)
+
+
+def _local_run(text, end, floor):
+    '''
+    Where the run of local part characters ending at `end` starts.  None when
+    there are none, or when the run began before `floor`, in text already
+    replaced
+    '''
+
+    start = end
+    while start > floor and _is_local(text[start - 1]):
+        start -= 1
+    if start == end or (start > 0 and _is_local(text[start - 1])):
+        return None
+    return start
+
+
+def _address_start(text, at, floor):
+    '''
+    Where the address with its @ at `at` starts: the characters before the @,
+    with up to three more runs joined to them by apostrophes (O'Brien)
+    '''
+
+    start = _local_run(text, at, floor)
+    if start is None:
+        return None
+
+    for _ in range(3):
+        if start - 1 <= floor or text[start - 1] != "'":
+            break
+        joined = _local_run(text, start - 1, floor)
+        if joined is None:
+            break
+        start = joined
+    return start
+
+
+def _address_end(text, start):
+    '''
+    Where the domain starting at `start` ends: labels with a dot between them,
+    or whatever could be part of a domain when it runs to the end of the text,
+    which is an address the text was cut short in.  None when it is neither
+    '''
+
+    length = len(text)
+    end = start
+    while end < length and _is_label(text[end]):
+        end += 1
+
+    dotted = None
+    if end > start:
+        while end + 1 < length and text[end] == '.' and _is_label(text[end + 1]):
+            end += 2
+            while end < length and _is_label(text[end]):
+                end += 1
+            dotted = end
+    if dotted is not None:
+        return dotted
+
+    while end < length and (text[end] == '.' or _is_label(text[end])):
+        end += 1
+    return length if end == length else None
+
+
+def scrub_addresses(text):
+    ''' `text` with its email addresses replaced.  Each @ is looked at once, with the characters around it '''
+
+    parts = []
+    done = 0
+    at = text.find('@')
+    while at >= 0:
+        end = _address_end(text, at + 1)
+        start = _address_start(text, at, done) if end is not None else None
+        if start is not None:
+            parts += [text[done:start], REDACTED]
+            done = end
+        at = text.find('@', max(at + 1, done))
+
+    parts.append(text[done:])
+    return ''.join(parts)
+
+
+def scrub_cut_address(text):
+    '''
+    `text` without the start of an address at its very end ("... jane.doe@g"),
+    for text that was cut to length before it got here
+    '''
+
+    at = text.rfind('@')
+    if at < 0 or not all(character == '.' or _is_label(character) for character in text[at + 1:]):
+        return text
+
+    start = at
+    while start > 0 and _is_local(text[start - 1]):
+        start -= 1
+    return text[:start] + REDACTED if start < at else text
+
+
+def _position(rest):
+    ''' The ":line:column" or ":line" that `rest` ends with, and the bracket after it: a stack frame's '''
+
+    end = len(rest) - 1 if rest.endswith(')') else len(rest)
+    start = end
+    for _ in range(2):
+        digits = start
+        while digits > 0 and rest[digits - 1].isdecimal():
+            digits -= 1
+        if digits == start or digits == 0 or rest[digits - 1] != ':':
+            break
+        start = digits - 1
+    return rest[start:] if start < end else ''
+
+
+def _cut_query(run):
+    '''
+    `run`, which has no space or quote in it, without its query string:
+    "/route.json?point=-123.1,49.2", which requests' errors quote with the
+    whole URL.  A JavaScript stack's ":line:column" after it is kept, with its
+    bracket.  Not the "?" of a regular expression in a traceback's source
+    line: one after a bracket, with no "/" before it, or with nothing a query
+    starts with after it ("/?$")
+    '''
+
+    start = 0
+    while True:
+        mark = run.find('?', start)
+        if mark < 0:
+            return run
+        path = run[start:mark]
+        after = run[mark + 1:mark + 2]
+        if '/' in path and not path.endswith('(') and after and (after in QUERY_START or _is_word(after)):
+            return run[:mark] + _position(run[mark + 1:])
+        start = mark + 1
+
+
+def cut_queries(text):
+    ''' `text` with the query strings cut from its URLs '''
+
+    runs = SEPARATORS.split(text)
+    # every second one is what was between two runs
+    for index in range(0, len(runs), 2):
+        if '?' in runs[index]:
+            runs[index] = _cut_query(runs[index])
+    return ''.join(runs)
 
 
 def scrub_text(text):
@@ -96,10 +249,10 @@ def scrub_text(text):
     if 'Failing row contains (' in text:
         text = FAILING_ROW.sub(rf'\g<1>{REDACTED})', text)
     if '?' in text:
-        text = QUERY_STRING.sub(r'\g<1>\g<2>', text)
+        text = cut_queries(text)
     if '@' in text:
         text = URL_CREDENTIALS.sub('', text)
-        text = EMAIL_ADDRESS.sub(REDACTED, text)
+        text = scrub_addresses(text)
     return text
 
 
