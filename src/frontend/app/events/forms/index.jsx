@@ -386,9 +386,10 @@ export class EventForm extends Component {
     }
 
     if (Object.keys(err).length === 0) {
+      const url = event.id ? `${API_HOST}/api/events/${event.id}` : `${API_HOST}/api/events`;
       // not awaited: a request that fails outright is left to the page's
       // error reporting (shared/errorReporting.js)
-      void apiFetch(`${API_HOST}/api/events${ event.id ? `/${event.id}` : '' }`, {
+      void apiFetch(url, {
         method: event.id ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',

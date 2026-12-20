@@ -194,15 +194,21 @@ class TestContainerHandler(ContainerStdout, SimpleTestCase):
             logging.getLogger('apps.events').exception('Could not save')
 
         audit, huey, failed = self.container_lines()
-        assert audit['event'] == 'record_deleted' and audit['category'] == 'audit' and audit['source'] == 'command'
-        assert audit['level'] == 'info' and audit['logger'] == __name__ and audit['object_id'] == '7'
-        assert huey['event'] == 'Huey consumer started with 1 thread' and huey['logger'] == 'huey.consumer'
+        assert audit['event'] == 'record_deleted'
+        assert audit['category'] == 'audit'
+        assert audit['source'] == 'command'
+        assert audit['level'] == 'info'
+        assert audit['logger'] == __name__
+        assert audit['object_id'] == '7'
+        assert huey['event'] == 'Huey consumer started with 1 thread'
+        assert huey['logger'] == 'huey.consumer'
         assert f'Key (email)=({REDACTED}) already exists.' in failed['exception']
         assert 'jane' not in Path(self.path).read_text()
 
         # the terminal still gets its own format
         printed = terminal.getvalue()
-        assert 'record_deleted' in printed and 'Could not save' in printed
+        assert 'record_deleted' in printed
+        assert 'Could not save' in printed
         assert not printed.lstrip().startswith('{')
 
 
@@ -233,7 +239,8 @@ class TestProcessFailed(ContainerStdout, SimpleTestCase):
     def test_one_json_line(self):
         printed = self.hooked(ValueError("invalid literal for int() with base 10: 'abc'"))
 
-        assert printed.count('\n') == 1 and printed.endswith('\n')
+        assert printed.count('\n') == 1
+        assert printed.endswith('\n')
         line = json.loads(printed)
         assert line['event'] == 'process_failed'
         assert line['level'] == 'critical'
@@ -275,7 +282,8 @@ class TestProcessFailed(ContainerStdout, SimpleTestCase):
             stdout, stderr = self.streams(ValueError('boom'), detached=True)
 
         assert json.loads(stderr)['event'] == 'process_failed'
-        assert stdout == '' and Path(self.path).read_text() == ''
+        assert stdout == ''
+        assert Path(self.path).read_text() == ''
 
     def test_container_that_cannot_be_written(self):
         with patch.object(log_config, 'CONTAINER_STDOUT', self.folder.name):
@@ -333,8 +341,10 @@ class TestExitOnFailure(ContainerStdout, SimpleTestCase):
         assert exited.exception.code == 3
         assert printed.getvalue().count('\n') == 1
         line = json.loads(printed.getvalue())
-        assert line['event'] == 'process_failed' and line['level'] == 'critical'
-        assert 'ValueError' in line['exception'] and 'jane' not in line['exception']
+        assert line['event'] == 'process_failed'
+        assert line['level'] == 'critical'
+        assert 'ValueError' in line['exception']
+        assert 'jane' not in line['exception']
         # starts at the caller's line
         assert 'in exit_on_failure' not in line['exception']
         assert 'in test_logs_then_exits' in line['exception']
@@ -388,7 +398,8 @@ class TestCommandLog(SimpleTestCase):
         assert started['category'] == finished['category'] == 'command'
         assert started['log_level'] == finished['log_level'] == 'info'
         assert 'duration_ms' not in started
-        assert isinstance(finished['duration_ms'], float) and finished['duration_ms'] >= 0
+        assert isinstance(finished['duration_ms'], float)
+        assert finished['duration_ms'] >= 0
 
     def test_arguments_never_logged(self):
         argv = ['manage.py', 'createsuperuser', '--noinput', '--username', 'jdoe', '--email', 'jane.doe@gov.bc.ca']
@@ -397,7 +408,8 @@ class TestCommandLog(SimpleTestCase):
                 log.started()
 
         assert structlog.contextvars.get_contextvars() == {'command': 'createsuperuser'}
-        assert 'jane' not in str(logs) and 'jdoe' not in str(logs)
+        assert 'jane' not in str(logs)
+        assert 'jdoe' not in str(logs)
 
     def test_error_message_never_logged(self):
         # it quotes the arguments
@@ -423,7 +435,8 @@ class TestCommandLog(SimpleTestCase):
 
         failed, = events(logs, 'command_failed')
         assert (failed['log_level'], failed['error_type'], failed['exit_code']) == ('error', 'CommandError', 3)
-        assert 'exc_info' not in failed and 'jdoe' not in str(logs)
+        assert 'exc_info' not in failed
+        assert 'jdoe' not in str(logs)
         # the operator still gets the traceback they asked for, and the status
         assert default.call_args.args[0] is CommandError
         assert exited.exception.code == 3
@@ -479,13 +492,15 @@ class TestCommandLog(SimpleTestCase):
 
         assert exited.exception.code == 1
         failed, = events(logs, 'command_failed')
-        assert failed['log_level'] == 'error' and failed['category'] == 'command'
+        assert failed['log_level'] == 'error'
+        assert failed['category'] == 'command'
         assert failed['command'] == 'migrate'
         assert failed['exit_code'] == 1
         assert failed['duration_ms'] >= 0
         # the kind of error, without its message or traceback
         assert failed['error_type'] == 'CommandError'
-        assert 'exc_info' not in failed and 'Conflicting' not in str(failed)
+        assert 'exc_info' not in failed
+        assert 'Conflicting' not in str(failed)
         assert events(logs, 'command_finished') == []
 
     def test_exit_with_a_status(self):
@@ -499,7 +514,8 @@ class TestCommandLog(SimpleTestCase):
             assert failed['exit_code'] == logged
             # no error behind it: the status may be the command's answer to a question
             assert failed['log_level'] == 'warning'
-            assert 'exc_info' not in failed and 'error_type' not in failed
+            assert 'exc_info' not in failed
+            assert 'error_type' not in failed
             assert 'usage' not in str(failed)
 
     def test_autoreload_restart_is_finished(self):
@@ -510,8 +526,10 @@ class TestCommandLog(SimpleTestCase):
                 sys.exit(3)
 
         started, finished = logs
-        assert finished['event'] == 'command_finished' and finished['log_level'] == 'info'
-        assert finished['reloading'] is True and finished['duration_ms'] >= 0
+        assert finished['event'] == 'command_finished'
+        assert finished['log_level'] == 'info'
+        assert finished['reloading'] is True
+        assert finished['duration_ms'] >= 0
         assert 'exit_code' not in finished
 
     def test_exit_3_elsewhere_is_a_failure(self):
@@ -522,7 +540,8 @@ class TestCommandLog(SimpleTestCase):
                 sys.exit(3)
 
         failed, = events(logs, 'command_failed')
-        assert failed['exit_code'] == 3 and 'reloading' not in failed
+        assert failed['exit_code'] == 3
+        assert 'reloading' not in failed
 
     def test_exception_logged_once(self):
         self.errors_logged(True)
@@ -537,7 +556,8 @@ class TestCommandLog(SimpleTestCase):
         assert exited.exception.code == 1
         failed, = events(logs, 'command_failed')
         assert failed['exc_info'] is error
-        assert failed['log_level'] == 'error' and 'exit_code' not in failed
+        assert failed['log_level'] == 'error'
+        assert 'exit_code' not in failed
         assert failed['duration_ms'] >= 0
 
     def test_exception_left_to_the_excepthook_when_errors_are_not_logged(self):
@@ -593,7 +613,8 @@ class TestManage(SimpleTestCase):
         output = (result.stdout + result.stderr).splitlines()
         assert [text for text in output if not text.startswith('{')] == []
         line, = self.logged(result)
-        assert line['event'] == 'process_failed' and line['level'] == 'critical'
+        assert line['event'] == 'process_failed'
+        assert line['level'] == 'critical'
         assert line['command'] == 'check'
         assert "ValueError: invalid literal for int() with base 10: 'abc'" in line['exception']
 
@@ -602,7 +623,8 @@ class TestManage(SimpleTestCase):
 
         assert result.returncode == 0, result.stdout + result.stderr
         started, finished = self.logged(result)
-        assert started['event'] == 'command_started' and finished['event'] == 'command_finished'
+        assert started['event'] == 'command_started'
+        assert finished['event'] == 'command_finished'
         assert started['command'] == finished['command'] == 'check'
         assert started['category'] == finished['category'] == 'command'
         assert started['logger'] == 'manage'
@@ -614,11 +636,14 @@ class TestManage(SimpleTestCase):
         assert result.returncode == 1
         started, failed = self.logged(result)
         assert started['event'] == 'command_started'
-        assert failed['event'] == 'command_failed' and failed['level'] == 'error'
-        assert failed['exit_code'] == 1 and failed['command'] == 'check'
+        assert failed['event'] == 'command_failed'
+        assert failed['level'] == 'error'
+        assert failed['exit_code'] == 1
+        assert failed['command'] == 'check'
         assert failed['error_type'] == 'CommandError'
         # Django says which tag on stderr; the log doesn't repeat what was typed
-        assert 'exception' not in failed and 'no-such-tag' not in str(self.logged(result))
+        assert 'exception' not in failed
+        assert 'no-such-tag' not in str(self.logged(result))
         assert 'no-such-tag' in result.stderr
 
     def test_name_that_is_not_a_command(self):
@@ -627,8 +652,10 @@ class TestManage(SimpleTestCase):
         assert result.returncode == 1
         started, failed = self.logged(result)
         assert started['event'] == 'command_started'
-        assert failed['event'] == 'command_failed' and failed['error_type'] == 'KeyError'
-        assert 'command' not in started and 'command' not in failed
+        assert failed['event'] == 'command_failed'
+        assert failed['error_type'] == 'KeyError'
+        assert 'command' not in started
+        assert 'command' not in failed
         assert 'jdoe_typed' not in str(self.logged(result))
 
     def test_exit_status_as_an_answer(self):
@@ -636,8 +663,10 @@ class TestManage(SimpleTestCase):
 
         assert result.returncode == 1
         started, failed = self.logged(result)
-        assert failed['event'] == 'command_failed' and failed['level'] == 'warning'
-        assert failed['exit_code'] == 1 and 'error_type' not in failed
+        assert failed['event'] == 'command_failed'
+        assert failed['level'] == 'warning'
+        assert failed['exit_code'] == 1
+        assert 'error_type' not in failed
 
     def by_hand(self, *args, copy='true'):
         '''
@@ -683,7 +712,8 @@ class TestManage(SimpleTestCase):
     def test_failed_start_of_a_command_the_container_runs(self):
         result = self.as_the_containers_command('check', DB_PORT='abc')
 
-        assert result.returncode == 1 and result.stdout == ''
+        assert result.returncode == 1
+        assert result.stdout == ''
         line, = self.logged(result, 'stderr')
         assert line['event'] == 'process_failed'
 
@@ -736,7 +766,8 @@ class TestMigrationsApplied(TestCase):
 
         [line] = events(logs, 'migrations_applied')
         assert line['migrations'] == ['events.0042_event_detour', 'users.0017_user_title']
-        assert line['category'] == 'command' and line['log_level'] == 'info'
+        assert line['category'] == 'command'
+        assert line['log_level'] == 'info'
         assert 'reverted' not in line
 
     def test_migrations_taken_back(self):

@@ -53,7 +53,8 @@ class TestRestored(SimpleTestCase):
         assert {key: inside[f'origin_{key}'] for key in QUEUED} == QUEUED
         assert (inside['admin_action'], inside['event_id']) == ('sync_open511_queue_now', 'RIDE-1')
         assert {key: after[key] for key in request} == request
-        assert not [key for key in after if key.startswith('origin_')] and 'event_id' not in after
+        assert not [key for key in after if key.startswith('origin_')]
+        assert 'event_id' not in after
 
     def test_request_without_a_user(self):
         # only the request's id decides; ids it doesn't have aren't filled in
@@ -65,7 +66,8 @@ class TestRestored(SimpleTestCase):
 
         [inside] = logs
         assert inside['request_id'] == 'req-anonymous'
-        assert 'user_id' not in inside and 'correlation_id' not in inside
+        assert 'user_id' not in inside
+        assert 'correlation_id' not in inside
         assert inside['origin_user_id'] == 61
 
     def test_row_queued_by_a_task(self):
@@ -78,7 +80,8 @@ class TestRestored(SimpleTestCase):
                 logger.info('in a request')
 
         assert [log['origin_task_id'] for log in logs] == ['task-0', 'task-0']
-        assert 'request_id' not in logs[0] and logs[1]['request_id'] == 'req-admin'
+        assert 'request_id' not in logs[0]
+        assert logs[1]['request_id'] == 'req-admin'
 
     def test_row_without_ids(self):
         # rows queued before the ids were stored, or by a command
@@ -100,14 +103,16 @@ class TestRestored(SimpleTestCase):
 
         [inside] = logs
         assert (inside['event'], inside['event_id'], inside['version']) == ('inside', 'RIDE-1', 2)
-        assert inside['request_id'] == 'req-user' and 'note' not in inside
+        assert inside['request_id'] == 'req-user'
+        assert 'note' not in inside
 
     def test_row_that_is_not_a_dict(self):
         for carried in ([], ['request_id'], 'text', 5, True):
             with capture() as logs, log_context.restored(carried, event_id='RIDE-1'):
                 logger.info('inside')
 
-            assert logs[0]['event_id'] == 'RIDE-1' and 'request_id' not in logs[0], carried
+            assert logs[0]['event_id'] == 'RIDE-1', carried
+            assert 'request_id' not in logs[0], carried
 
         assert get_contextvars() == {}
 
@@ -115,4 +120,5 @@ class TestRestored(SimpleTestCase):
         with capture() as logs, log_context.restored({'request_id': None, 'user_id': 61}):
             logger.info('inside')
 
-        assert 'request_id' not in logs[0] and logs[0]['user_id'] == 61
+        assert 'request_id' not in logs[0]
+        assert logs[0]['user_id'] == 61

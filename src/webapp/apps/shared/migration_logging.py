@@ -9,11 +9,12 @@ import structlog
 logger = structlog.get_logger(__name__)
 
 
-def log_migrations(sender, plan=None, **kwargs):
+def log_migrations(plan=None, **kwargs):
     '''
     post_migrate: migrations_applied with the migrations of the run's plan,
     and the ones it took back as `reverted`.  Nothing when there was nothing
-    to do.  `flush` sends the signal without a plan
+    to do.  `flush` sends the signal without a plan.  Django passes the
+    sender and the rest by keyword
     '''
 
     if not plan:

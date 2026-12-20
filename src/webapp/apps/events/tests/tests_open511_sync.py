@@ -389,7 +389,8 @@ class TestOpen511Sync(TestCase):
         [failed] = events(logs, "open511_sync_failed")
         assert "refused" in failed["error"]
         assert (failed["log_level"], failed["attempt"], failed["reason"]) == ("warning", 1, "ConnectionError")
-        assert "exc_info" not in failed and "status_code" not in failed
+        assert "exc_info" not in failed
+        assert "status_code" not in failed
         assert (failed["event_id"], failed["request_id"], failed["user_id"]) == (failing.id, "request-1", self.user.pk)
         [call] = events(logs, "external_request_failed")
         assert (call["service"], call["url"], call["request_id"]) == ("open511", "https://open511.example", "request-1")
@@ -422,8 +423,10 @@ class TestOpen511Sync(TestCase):
         assert (call["event"], call["log_level"], call["status_code"]) == ("external_request", "error", 500)
         assert (failed["event"], failed["log_level"]) == ("open511_sync_failed", "warning")
         assert (failed["attempt"], failed["reason"], failed["status_code"]) == (1, "rejected", 500)
-        assert failed["response_body"].startswith("Internal Server Error") and len(failed["response_body"]) == 500
-        assert "error" not in failed and "ErrorDetail" not in str(logs)
+        assert failed["response_body"].startswith("Internal Server Error")
+        assert len(failed["response_body"]) == 500
+        assert "error" not in failed
+        assert "ErrorDetail" not in str(logs)
 
     def test_validation_rejection_lists_the_errors(self):
         response = Mock(status_code=200, text='{"success": false, "event_validation_errors": {}}')
@@ -464,13 +467,15 @@ class TestOpen511Sync(TestCase):
     def test_long_response_body_is_scrubbed_before_it_is_cut(self):
         call, failed = self._fail_queued_sync(Mock(status_code=500, text=self.CUT_ADDRESS))
 
-        assert failed["reason"] == "rejected" and len(failed["response_body"]) <= 500
+        assert failed["reason"] == "rejected"
+        assert len(failed["response_body"]) <= 500
         assert "jane.doe" not in failed["response_body"]
 
     def test_long_error_is_scrubbed_before_it_is_cut(self):
         call, failed = self._fail_queued_sync(side_effect=ConnectionError(self.CUT_ADDRESS))
 
-        assert failed["reason"] == "ConnectionError" and len(failed["error"]) <= 500
+        assert failed["reason"] == "ConnectionError"
+        assert len(failed["error"]) <= 500
         assert "jane.doe" not in failed["error"]
         assert (call["event"], len(call["error"]) <= 500) == ("external_request_failed", True)
         assert "jane.doe" not in call["error"]
@@ -490,7 +495,8 @@ class TestOpen511Sync(TestCase):
 
         assert (call["event"], call["log_level"], call["status_code"]) == ("external_request", "info", 200)
         assert (failed["reason"], failed["status_code"], failed["response_body"]) == ("rejected", 200, page)
-        assert "exc_info" not in failed and "error" not in failed
+        assert "exc_info" not in failed
+        assert "error" not in failed
 
     def test_json_answer_that_is_not_an_object_gives_the_body(self):
         call, failed = self._fail_queued_sync(self._response("null"))

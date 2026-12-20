@@ -6,7 +6,6 @@ import logging.config
 import sys
 import threading
 import time
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import huey.consumer
@@ -193,8 +192,11 @@ class TestScrub(SimpleTestCase):
         text = self.scrubbed("Max retries exceeded for url: https://svc_user:s3cret@open511.example/api/events "
                              "and redis://:hunter2@redis:6379/0, then https://plain.example/a@b/c")
 
-        assert 'https://open511.example/api/events' in text and 'redis://redis:6379/0' in text
-        assert 'svc_user' not in text and 's3cret' not in text and 'hunter2' not in text
+        assert 'https://open511.example/api/events' in text
+        assert 'redis://redis:6379/0' in text
+        assert 'svc_user' not in text
+        assert 's3cret' not in text
+        assert 'hunter2' not in text
         assert text.endswith('https://plain.example/a@b/c')  # after the host: not credentials
 
     def test_query_strings(self):
@@ -206,7 +208,8 @@ class TestScrub(SimpleTestCase):
 
         assert 'url: /truck/route.json (Caused by ConnectTimeoutError)' in text
         assert text.endswith('for url: https://geocoder.example/near.json')
-        assert 'secret-key' not in text and '123.1' not in text
+        assert 'secret-key' not in text
+        assert '123.1' not in text
 
     def test_javascript_stack_keeps_its_positions(self):
         # script URLs have a query string under the Vite dev server
@@ -469,7 +472,8 @@ class TestUnloggedRequestFailures(SimpleTestCase):
         # gunicorn's logging config and then Django's each add the filter
         record = self.record(error=self.error)
 
-        assert self.keep(record) and UnloggedRequestFailures().filter(record)
+        assert self.keep(record)
+        assert UnloggedRequestFailures().filter(record)
         assert record.getMessage() == 'request_failed'
         assert record.fields['path'] == '/api/events'
 
@@ -672,7 +676,7 @@ class TestHueyOutage(LoggedLines, SimpleTestCase):
 
         [limit] = logging.getLogger('huey.consumer.Worker').filters
         started = limit.clock()
-        with patch.object(limit, 'clock', lambda: started + limit.interval):
+        with patch.object(limit, 'clock', return_value=started + limit.interval):
             self.fail('huey.consumer.Worker', 'Error reading from queue')
 
         first, second = self.lines('Error reading from queue')
