@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
+import structlog
 from django.core import mail
+from structlog.testing import capture_logs
 
 from apps.events import tasks
 from apps.events.enums import NotificationKind as KIND
@@ -111,6 +113,20 @@ class TestEventReminders(NotificationTestCase):
 
         with patch('apps.events.tasks.send_event_notification', side_effect=flaky):
             self.assertEqual(self.run_at(NOW), [f'({working.id}) Overdue minor incident in 01 - South Island'])
+
+    def test_failed_send_does_not_log_the_recipients_address(self):
+        event = self.make_event(next_update=NOW - MINUTE)
+        invalid = ValueError('Invalid address "jane.doe@@gov.bc.ca"')  # as sanitize_address raises
+
+        # with the traceback as text, as it is written to the log
+        with capture_logs(processors=[structlog.processors.format_exc_info]) as logs, \
+                patch('apps.events.tasks.EmailMultiAlternatives.send', side_effect=invalid):
+            self.assertEqual(self.run_at(NOW), [])
+
+        [failed] = [log for log in logs if log['event'] == 'reminder_notifications_failed']
+        self.assertEqual(failed['event_id'], event.id)
+        self.assertIn('NotificationSendError', failed['exception'])
+        self.assertNotIn('jane.doe', str(logs))
 
     def test_passed_next_update_is_overdue_not_due_soon(self):
         event = self.make_event(next_update=NOW + timedelta(seconds=30))

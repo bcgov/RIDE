@@ -23,6 +23,7 @@ from apps.events.models import Event
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, Route, ChainUp
 from apps.segments.serializers import SegmentSerializer, RouteSerializer, ChainUpSerializer
+from apps.shared.audit import audit_bulk
 from apps.users.permissions import IsSuperuser, IsVerifiedUser
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,12 @@ class ChainUpAPIView(ModelViewSet):
             raise ValidationError({'detail': 'Chain-up can not be changed when active'})
 
         return events
+
+    def repoint_events(self, events, chainup):
+        # update() skips the signals the audit log listens to
+        count = events.update(chainup=chainup)
+        if count:
+            audit_bulk('updated', Event, count)
 
     def check_location(self, point, exclude_id=None):
         # snapped pins rarely match to the float, so treat within 10m as the same spot
@@ -157,7 +164,7 @@ class ChainUpAPIView(ModelViewSet):
             extra = {'route': segment.route, **self.line_along(point, segment)}
 
         chainup = serializer.save(user=self.request.user, **extra)
-        events.update(chainup=chainup)
+        self.repoint_events(events, chainup)
 
     @transaction.atomic
     def perform_destroy(self, instance):
@@ -166,7 +173,7 @@ class ChainUpAPIView(ModelViewSet):
         instance.user = self.request.user
         instance.delete()  # soft-delete: new version with deleted=True
 
-        events.update(chainup=instance)
+        self.repoint_events(events, instance)
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
@@ -180,7 +187,7 @@ class ChainUpAPIView(ModelViewSet):
         chainup.user = request.user
         chainup.save()
 
-        events.update(chainup=chainup)
+        self.repoint_events(events, chainup)
         return Response(self.get_serializer(chainup).data)
 
 

@@ -1,13 +1,12 @@
-import logging
-
 import requests
+import structlog
 from django.core.management.base import BaseCommand
 
 from apps.events.enums import Status
 from apps.shared import http
 from config import settings
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class Command(BaseCommand):
@@ -48,7 +47,7 @@ class Command(BaseCommand):
                 if 'event_validation_errors' in data:
                     errors = list(data['event_validation_errors'].values())[0]
                     for error in errors:
-                        logger.warning(f'validation error while syncing events to Open511: {error}')
+                        logger.warning('open511_removal_rejected', error=error)
 
-            except:
-                logger.warning(f"unknown error while syncing events to Open511")
+            except Exception:
+                logger.exception('open511_removal_response_unreadable')

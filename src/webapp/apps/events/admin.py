@@ -327,7 +327,7 @@ def sync_open511_queue_now(modeladmin, request, queryset):
 
     # Ignore selection; same lock as the periodic task so rows aren't sent twice
     try:
-        sync_open511_queue.call_local()
+        sync_open511_queue.call_local(manual=True)
 
     except TaskLockedException:
         modeladmin.message_user(request, 'Open511 sync already running, try again shortly.', level=messages.WARNING)

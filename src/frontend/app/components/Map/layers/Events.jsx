@@ -588,7 +588,7 @@ export default function EventsLayer({ event, dispatch }) {
 
     storeDispatch(refreshEvents());
     const interval = setInterval(
-      () => storeDispatch(refreshEvents()),
+      () => storeDispatch(refreshEvents({ background: true })),
       Number(EVENT_POLLING_REFRESH) || 10000,
     );
 

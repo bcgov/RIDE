@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   isRouteErrorResponse,
   Links,
@@ -13,6 +13,7 @@ globalThis.store = store;
 import { Provider } from 'react-redux';
 
 import { refreshDms } from './slices';
+import { installErrorReporting, reportError } from './shared/errorReporting.js';
 
 import "./tailwind.css";
 import "./app.scss";
@@ -42,6 +43,7 @@ export function HydrateFallback() {
 // only do client side
 // DBC22-8073: RIDE's own lists load in layout.jsx once the session allows them
 if (typeof window !== 'undefined') {
+  installErrorReporting();  // first, to catch errors from the start
   store.dispatch(refreshDms());
 }
 
@@ -54,6 +56,13 @@ export default function App() {
 }
 
 export function ErrorBoundary({ error }) {
+  // a 404 or other route response isn't a fault in the code
+  useEffect(() => {
+    if (!isRouteErrorResponse(error)) {
+      reportError('boundary', error);
+    }
+  }, [error]);
+
   let message = "Oops!";
   let details = "An unexpected error occurred.";
   let stack;

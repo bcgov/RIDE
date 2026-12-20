@@ -56,6 +56,14 @@ handler.setFormatter(JSONFormatter())
 logging.basicConfig(level=logging.INFO, handlers=[handler])
 logger = logging.getLogger(__name__)
 
+
+def _log_uncaught(exc_type, exc, tb):
+    """A crash (POD_NAME not set, say) as one JSON line, not a bare traceback"""
+    logger.critical("process_failed", exc_info=(exc_type, exc, tb))
+
+
+sys.excepthook = _log_uncaught
+
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------

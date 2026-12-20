@@ -1,11 +1,12 @@
 from email.mime.image import MIMEImage
 from functools import cache
 from pathlib import Path
-import logging
 import re
 import smtplib
 
-logger = logging.getLogger(__name__)
+import structlog
+
+logger = structlog.get_logger(__name__)
 
 
 def describe_smtp_error(error):

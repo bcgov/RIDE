@@ -1,4 +1,5 @@
 import structlog
+from allauth.socialaccount import app_settings
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.socialaccount.models import SocialAccount
@@ -8,6 +9,7 @@ import requests
 from django.http import HttpResponseRedirect
 
 from apps.shared import http
+from apps.shared.request_logging import get_user_agent
 from apps.users.models import RIDEUser
 
 logger = structlog.get_logger(__name__)
@@ -36,10 +38,31 @@ def get_oidc_claims(sociallogin_or_account):
 
 
 class RideSocialAdapter(DefaultSocialAccountAdapter):
+    def get_requests_session(self):
+        '''
+        The session allauth makes its own calls with: Keycloak's OpenID
+        configuration, the token exchange, userinfo and signing keys.  They
+        are logged like RIDE's other calls to services, so a sign in that
+        fails because Keycloak is down or answering errors says so.
+        '''
+
+        session = super().get_requests_session()
+        send = session.request
+
+        def request(method, url, **kwargs):
+            # allauth's timeout, which http.call's longer default would replace
+            kwargs.setdefault('timeout', app_settings.REQUESTS_TIMEOUT)
+            return http.call('keycloak', str(method).upper(), lambda url, **kwargs: send(method, url, **kwargs),
+                             url, **kwargs)
+
+        # get(), post() and the rest all go through request()
+        session.request = request
+        return session
+
     def on_authentication_error(self, request, provider, error=None, exception=None, extra_context=None):
         # e.g. Keycloak refused the code or was unreachable
         logger.error('social_login_failed', category='auth', provider=getattr(provider, 'id', provider),
-                     error=error, exc_info=exception)
+                     error=error, user_agent=get_user_agent(request), exc_info=exception)
         return super().on_authentication_error(request, provider, error=error, exception=exception,
                                                extra_context=extra_context)
 
