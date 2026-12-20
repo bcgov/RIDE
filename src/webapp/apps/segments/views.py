@@ -75,9 +75,7 @@ class ChainUpAPIView(ModelViewSet):
 
     def repoint_events(self, events, chainup):
         # update() skips the signals the audit log listens to
-        count = events.update(chainup=chainup)
-        if count:
-            audit_bulk('updated', Event, count)
+        audit_bulk('updated', Event, events.update(chainup=chainup))
 
     def check_location(self, point, exclude_id=None):
         # snapped pins rarely match to the float, so treat within 10m as the same spot
