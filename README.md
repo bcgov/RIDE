@@ -224,8 +224,7 @@ DriveBC goes the other way. Its backend fetches events from RIDE's
    The webapp waits for Postgres, runs migrations, collects static files and
    creates the superuser from the `DJANGO_SUPERUSER_*` variables, then starts
    gunicorn with auto-reload. The frontend runs the Vite dev server with hot
-   reloading. `make logs` follows the output, though gunicorn writes its own
-   log to `/tmp/gunicorn.log` inside the webapp container.
+   reloading. `make logs` follows the output, gunicorn's included.
 
 3. Run `make` on its own to list the other targets. The ones you'll use most:
 
@@ -410,9 +409,10 @@ start script runs.
 | `FRONTEND_BASE_URL` | no | Where to go after login and logout. Default `http://localhost:5173/` |
 | `ALLOW_LOCAL_ACCOUNTS` | no | Allow Django username and password accounts. Default `False` |
 | `SHOW_DEBUG_TOOLBAR` | no | Turn on django-debug-toolbar. It's read as text, so any value turns it on, even `False`. Leave it empty to keep it off. Running the tests with it on fails with `KeyError: 'djdt'` |
-| `LOG_LEVEL` | no | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Default `INFO`, and `CRITICAL` under test. `DEBUG` also logs `request_started` lines. See [Logging](#logging) |
+| `LOG_LEVEL` | no | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Default `INFO`, and `CRITICAL` under test. A value that isn't a logging level stops the process at startup. `DEBUG` also logs `request_started` and `task_started` lines, the map's polls, task runs that did nothing, and the repeated Open511 failures, notification retries and locked-task skips between their `error` lines. See [Logging](#logging) |
 | `LOG_SQL` | no | With `LOG_LEVEL=DEBUG` and `DEBUG=True`, also log every SQL query. Queries include their values, names and email addresses among them, so only turn it on locally. Default `False` |
 | `LOG_FORMAT` | no | `json`, one JSON object per line (the default, and what's deployed), or `console` for readable local output |
+| `LOG_TO_CONTAINER` | no | `false` stops a command run by hand (`oc exec`, `oc rsh`, `docker exec`) copying its log lines to the container's stdout. They still go to the command's stderr. Default `true`. `manage.py test` turns it off unless it's set to something |
 | `EVENT_PREFIX` | no | Prefix for generated event IDs. Default `RIDE` |
 | `OPEN511_API_URL`, `OPEN511_API_KEY` | no | Open511 events endpoint that approved events are published to. The sync is skipped, with a warning, when they're unset |
 | `DISABLE_OPEN511_SYNC` | no | Skip publishing altogether. Default `False`, and always skipped under test |
@@ -529,7 +529,9 @@ The webapp and tasks pods write one JSON object per line to stdout, which is
 where OpenShift and the SIEM pick them up. structlog and django-structlog
 produce them, set up in `config/logging.py`. Django's own loggers, gunicorn,
 Huey and anything using the standard `logging` module come out in the same
-shape. nginx writes its access log as JSON too, with the same `request_id`.
+shape. So do the container's entrypoint, the start scripts and the tasks pod's
+leader election. nginx writes its access log as JSON too, with the same
+`request_id`.
 
 Every line has `timestamp`, `level`, `event`, `logger` (the module) and
 `category`. Where they're known, it also has:
@@ -538,33 +540,152 @@ Every line has `timestamp`, `level`, `event`, `logger` (the module) and
 |-------|------------|
 | `component` | `web` or `tasks` |
 | `source` | Where the activity came from: `api`, `admin`, `task` or `command` |
-| `request_id` | nginx's request ID, or a new one when there's no nginx |
-| `correlation_id` | One user action in the frontend. Every API call made within 5 seconds of a click or key press shares it |
+| `request_id` | nginx's request ID when it's 8 to 64 letters, digits or hyphens, otherwise a new UUID. It's set, with `ip`, before anything can refuse the request |
+| `correlation_id` | One user action in the frontend. Every API call made within 5 seconds of a click or key press shares it. Polls don't carry it |
 | `user_id`, `user_guid`, `session_id`, `ip` | Who it was: the RIDE user's ID, their IDIR or BCeID GUID, a hash of the session key, and the client's address |
+| `origin_request_id`, `origin_correlation_id`, `origin_user_id`, `origin_user_guid` | The request and user that queued the work, when it's done inside another request |
 | `task_id`, `task_name` | Inside a Huey task |
+| `command` | The `manage.py` command being run, when it's one Django knows. The name only: arguments can hold email addresses |
+| `admin_action`, `admin_action_selected` | On every line of a Django admin action's request: the action's name and how many rows were ticked |
 | `exception` | The traceback, in the same line |
 
 `category` sorts the lines:
 
 | Category | Events |
 |----------|--------|
-| `request` | `request_finished` and `request_failed`, with `route`, `code` (the HTTP status) and `duration_ms`. `request_started` is logged at `DEBUG` only |
-| `auth` | `user_logged_in`, `user_logged_out`, `user_login_failed`, `user_signed_up`, `login_denied_inactive`, `social_login_failed`, `social_account_linked`, `social_account_unlinked`, `access_requested` |
-| `audit` | `record_created`, `record_updated` and `record_deleted` with `model` and `object_id`, `records_*` with a `count` for bulk changes, `relation_changed` for organization, group and permission changes, and `admin_action` for Django admin actions |
-| `task` | `task_started`, `task_finished` (with `duration_ms` and what the task returned), `task_failed`, `task_skipped_locked` |
-| `external` | `external_request` and `external_request_failed` for the Route Planner, Open511, the geocoder and Keycloak, with `service`, `status_code` and `duration_ms`. Email sends log `smtp` lines with counts |
+| `request` | `request_finished` and `request_failed`, with `method`, `path` (no query string), `route`, `code` (the HTTP status) and `duration_ms`: `warning` for 4xx, `error` for 5xx. `request_started` is logged at `DEBUG` only. `disallowed_host` is a `warning` for a Host header that isn't allowed, with the `host` and no traceback. `request_aborted` is an `error` with `error_type`: the worker was stopped in the middle of the request, as gunicorn does at its timeout. gunicorn's own line has the traceback. The user agent is on nginx's access line for the same `request_id`, not here |
+| `auth` | `user_logged_in`, `user_logged_out`, `user_login_failed`, `user_signed_up`, `login_denied_inactive`, `social_login_failed`, `social_account_linked`, `social_account_unlinked`, `access_requested`. Sign ins and failed sign ins carry the `user_agent` |
+| `audit` | `record_created`, `record_updated` and `record_deleted` with `model` and `object_id`, `records_*` with a `count` for bulk changes, `relation_changed` for organization, group and permission changes, a group's own permissions included, and `admin_action` for a Django admin action that has run, with `select_across`. `relation_changed` lists the `related_ids` that were added, removed or cleared, and isn't logged when nothing changed. A save that means more than an edit logs a second line: `event_approved`, `event_cleared` or `event_reactivated` with the `version`, and `user_deactivated`, `user_reactivated`, `user_staff_granted`, `user_staff_revoked`, `user_superuser_granted` or `user_superuser_revoked` |
+| `task` | `task_started` (at `DEBUG`), `task_finished` (with `duration_ms` and what the task returned, as `result`), `task_failed`, and `task_skipped_locked` with `consecutive_skips` |
+| `external` | `external_request` and `external_request_failed` for the Route Planner, Open511, the geocoder and Keycloak, with `service`, `method`, `url` (no query string, and no user name or password), `status_code` and `duration_ms`: `error` when the call fails or the service answers 5xx, `warning` for 4xx. The calls allauth makes to Keycloak at sign in are included. Email sends log lines with `service` set to `smtp` and counts. `notifications_failed_will_retry`, for a queued notification that will be tried again, has the cause's `error_type`, its `smtp_code` when there is one, `waiting_min` (minutes since it was queued) and no traceback |
+| `client` | `client_error`, a `warning`: a JavaScript error the frontend reported, with `kind` (`error`, `unhandledrejection` or `boundary`), `error` (the message), `stack` and `page` (the path only, and only when it starts with `/`). All three are scrubbed before they're cut to length |
+| `command` | `command_started`, then `command_finished` or `command_failed`, with `duration_ms`, for every command `manage.py` runs. A command that raises has the traceback. One that exits with a status, or raises Django's `CommandError` under `--traceback`, has its `exit_code` and the `error_type` behind it, never the message, which can quote what was typed: an `error` when an exception is behind the exit, a `warning` for a bare status. `runserver` restarting after a file change is `command_finished` with `reloading`. `migrations_applied` lists the `migrations` a `migrate` run applied, and any it `reverted` |
 | `app` | Everything else |
+
+Requests that get a 4xx or 5xx from Django REST Framework say why:
+`reason` and `reason_code`, or `invalid_fields`, which lists each failed field
+with its error codes. Field messages and submitted values are never logged. At
+most 20 fields are listed, and `invalid_fields_omitted` counts the rest. The
+framework's own sentences are cut where they would repeat the request: a parse
+error or a CSRF failure keeps the text before the detail (`JSON parse error`,
+`CSRF Failed: Referer checking failed`), and an unsupported media type has
+only its `reason_code`. The request line keeps the user who sent the request
+when they're signed out by the end of it.
+
+Two kinds of request are logged lower than usual, so they don't bury the
+rest. The map's poll of `/api/events/internal`, which the frontend marks with
+`X-Background: 1`, is logged at `DEBUG` when it's a GET or HEAD with a status
+below 400. The header only changes the level on that path
+(`BACKGROUND_PATHS` in `apps/shared/request_logging.py`), so it can't hide
+other reads. A request that sends it has `background` on its line, and on
+nginx's access line. A 401 or 403 for a GET or HEAD from someone who isn't
+signed in is `info`.
+
+A 500 that django-structlog couldn't log itself still leaves a
+`request_failed` line, from the `django.request` logger, with only `code`,
+`method` and `path`. One example is the database being down while the user is
+loaded. Requests for `/metrics` aren't logged unless they fail.
+
+Most runs of the tasks scheduled every minute find nothing to do. Their
+`task_finished` line is at `DEBUG` when the result is 0 or only zeros, such as
+`{'emails_sent': 0}`, and `info` otherwise, including when the result can't be
+summarized. `task_skipped_locked` means the last run still holds the task's
+lock. It's a `warning` for the first 4 skips in a row, an `error` on the 5th
+and every 15th after it, and `DEBUG` in between, since a lock held that long
+is probably stuck. The count starts again when the task runs or the worker
+restarts.
+
+A queued Open511 row is retried every minute. Each failed attempt logs one
+`open511_sync_failed` with `attempt` and `reason`: `validation` with Open511's
+`errors`, `rejected` with the `response_body`, both with the `status_code`, or
+the exception's class name with `error`. It's a `warning` for attempts 1 to 4,
+an `error` on the 5th and every 60th after it, and `DEBUG` in between, along
+with that attempt's `external_request` line when the call failed. A 200 that
+isn't JSON is `rejected`. Run from the admin action "Sync all queued Open511
+rows", a failed attempt is never below `warning`. `open511_synced` says when a
+row went through. A row found with `OPEN511_API_URL` or `OPEN511_API_KEY` no
+longer set is dropped with `open511_sync_skipped`, a `warning`: nothing was
+sent. The task's result counts `synced`, `failed` and `skipped`.
+
+A queued notification that can't be sent, because SMTP is down, is tried again
+every minute for a day. `notifications_failed_will_retry` is an `error` for
+the first 5 minutes a version has waited and for the first attempt in each
+hour of waiting after that, and `DEBUG` in between. `notifications_dropped` is the `error` when the day is up.
+
+`notification_skipped` says why a queued event version sent no email, in
+`reason`: `event_not_found`, `notifications_disabled`, `deleted`,
+`no_service_area` (a `warning`), `not_notifiable`, `no_recipients` or
+`invalid_data`.
+
+Without Redis, Huey repeats the same errors every second. `Error reading from
+queue`, `Error reading schedule.` and `Error enqueueing periodic task` are each
+written once a minute at most, with `suppressed` (how many were dropped since
+the last one), `error_type` and `error` in place of the traceback.
 
 Audit lines say who did what to which record, and nothing about the values.
 Changes made in the Django admin are logged whether or not the model is in the
-audit list in `apps/shared/audit.py`. Queued notifications and Open511 syncs
-keep the `request_id`, `correlation_id` and user of the save that queued them,
-so the tasks pod's lines for that work can be found from the original request.
+audit list in `apps/shared/audit.py`. `event_cleared` and `event_reactivated`
+compare an approved version with the last approved one, so a clear that needs
+approval is logged when it's approved, with `event_approved`, and not when
+it's asked for. `event_approved` means an approved version was saved over one
+waiting for approval: an approver accepting the change or turning down a
+request to clear, or the end time task clearing the event (`source` is
+`task`). The event and user lines come from model signals, so
+`QuerySet.update()` and bulk writes don't log them, and the event lines are
+left out when a fixture is loaded. `relation_lookup_failed` is an `error`
+when the audit couldn't read what a remove or clear was about to take out,
+with the `instance_id` it was for (the related record's when `reverse` is
+true); the change itself still goes ahead.
+
+Queued notifications and Open511 syncs keep the `request_id`, `correlation_id`
+and user of the save that queued them, so the tasks pod's lines for that work
+can be found from the original request. When the work is done inside another
+request instead, such as the admin action "Sync all queued Open511 rows", the
+lines keep that request's IDs and carry the queuing request's as `origin_*`.
+
+The frontend reports uncaught errors, unhandled promise rejections and what
+the route error boundary catches to `POST /api/client-errors`, which logs
+`client_error`. It sends each message once per page load and 10 at most, and
+stops for the rest of the page load once a report is answered 401 or 403. The
+endpoint needs a signed-in user and takes 20 a minute from each, counted per
+worker process.
+
+A process that can't start writes one `process_failed` line, at `critical`,
+with the traceback: bad settings, an unknown `LOG_LEVEL`, gunicorn failing to
+load its config or the app, or the leader election crashing. With
+`LOG_FORMAT=console`, `manage.py` and gunicorn print Python's own traceback
+instead, and so does a mistake typed at the `manage.py shell` prompt. The
+start script logs `superuser_exists` and `starting_service`; `migrate`,
+`collectstatic` and `createsuperuser` log as commands. Under Docker Compose
+the image's entrypoint also logs `waiting_for_postgres` (a `warning` with the
+`error` after 30 seconds) and `postgres_available`, on stderr. The pods'
+deployments replace the entrypoint, so their logs don't have those two.
+
+A `manage.py` command other than a service (`run_huey`, `runserver`) logs to
+stderr, so its stdout holds only the command's own output and can be piped or
+saved: `docker compose run --rm webapp python manage.py dumpdata > dump.json`.
+The start scripts send their commands' stderr to stdout, with the rest of the
+container's log.
+
+A command run by hand with `oc exec`, `oc rsh` or `docker exec` writes to the
+operator's terminal, not the container's stdout. Its log lines go to stderr
+too, and they're copied to the container's stdout as well (`/proc/1/fd/1`), as JSON
+whatever `LOG_FORMAT` says, so they reach the SIEM. Without permission to
+write there, they stay on the terminal.
+`LOG_TO_CONTAINER=false` turns the copy off and nothing else: the lines still
+go to stderr. `manage.py test` turns it off by default and logs no command
+lines.
 
 Never log names, email addresses, phone numbers, passwords, tokens, request
 bodies or headers. Identify people by `user_id` or `user_guid`. As a safety
 net, values under keys like `password`, `token`, `email` or `first_name` are
-replaced with `[redacted]`.
+replaced with `[redacted]`. Free text is scrubbed under `exception`, `error`,
+`stack`, `reason` and `response_body`, and in the message of lines from the
+standard `logging` module: email addresses and the values in PostgreSQL's
+`Key (...)=(...)` and `Failing row contains (...)` become `[redacted]`, and
+query strings are cut from URLs, keeping a stack frame's line and column. Text
+that's cut to length is scrubbed first. Text under any other key isn't
+scrubbed, and `LOG_FORMAT=console` prints tracebacks as they are.
 
 To add a log line, use a short snake_case event name and pass the details as
 keyword arguments, not in the message:
@@ -628,6 +749,7 @@ approver or an admin.
 | `/api/districts`, `/api/service_areas`, `/api/organizations` | Organization data |
 | `/api/users`, `/api/groups` | User and group management. Needs an admin |
 | `POST /api/users/request` | Ask to join an organization, which emails `ACCESS_REQUEST_RECEIVERS`. Needs a signed-in user |
+| `POST /api/client-errors` | The frontend's JavaScript error reports, written to the log (see [Logging](#logging)). Needs a signed-in user |
 | `/accounts/oidc/idir/login/`, `/accounts/oidc/bceid/login/`, `/accounts/logout/` | allauth login and logout |
 | `GET /metrics` | Prometheus metrics (no login) |
 

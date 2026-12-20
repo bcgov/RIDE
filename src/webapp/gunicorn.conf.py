@@ -11,6 +11,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from config.logging import build_logging  # noqa: E402
+from config.logging import build_logging, exit_on_failure, log_process_failures  # noqa: E402
 
-logconfig_dict = build_logging(os.environ.get('LOG_LEVEL', 'INFO'), os.environ.get('LOG_FORMAT', 'json'))
+# A start that fails is one JSON line (process_failed), not a traceback.
+# gunicorn prints what goes wrong in this file itself, hence the second guard
+log_process_failures()
+
+with exit_on_failure():
+    logconfig_dict = build_logging(os.environ.get('LOG_LEVEL', 'INFO'), os.environ.get('LOG_FORMAT', 'json'))

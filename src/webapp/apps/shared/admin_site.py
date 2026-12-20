@@ -11,6 +11,7 @@ object's name or the change message, which can hold personal details.
 
 import structlog
 from django.contrib import admin
+from django.http import HttpResponseRedirect
 
 from .audit import AUDITED_MODELS, audit, model_label
 
@@ -46,13 +47,21 @@ class AuditedModelAdmin:
         return entries
 
     def response_action(self, request, queryset):
-        # e.g. "Rebuild polygons": the request's lines carry admin_action, and
-        # this line says it ran
+        # e.g. "Rebuild polygons": this line says it ran.  Its name and how
+        # many rows were ticked are on every line of the request, this one
+        # included, as admin_action and admin_action_selected
+        # (apps.shared.request_logging)
         response = super().response_action(request, queryset)
+
+        # None: no action was chosen or no row ticked, and nothing was called.
+        # An action that returns nothing has run, and Django redirects to the
+        # list; one that returns its own response, e.g. an export's file, has
+        # run too.  Django's delete selected is the exception: it answers with
+        # a page, to confirm or to say it cannot delete, until it has deleted
         action = request.POST.get('action')
-        if action and response is not None:
+        if action and response is not None and (
+                action != 'delete_selected' or isinstance(response, HttpResponseRedirect)):
             logger.info('admin_action', category='audit', source='admin', model=model_label(self.model),
-                        action=action, selected=len(request.POST.getlist('_selected_action')),
                         select_across=request.POST.get('select_across') == '1')
         return response
 

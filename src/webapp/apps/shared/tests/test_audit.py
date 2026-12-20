@@ -1,16 +1,25 @@
 import uuid
 from types import SimpleNamespace
+from unittest import mock
 
 from structlog.contextvars import bound_contextvars
 
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
-from django.contrib.admin import site as admin_site
+from django.contrib.auth.models import Group, Permission
+from django.contrib.admin import ModelAdmin, site as admin_site
 from django.contrib.sessions.backends.db import SessionStore
+from django.core import serializers
+from django.db import connection, transaction
+from django.http import HttpResponse
 from django.test import RequestFactory, TestCase
+from django.test.utils import CaptureQueriesContext
 
-from apps.events.models import Note, QueuedEventNotification
+from apps.events.enums import EventType
+from apps.events.models import Event, Note, QueuedEventNotification
 from apps.organizations.models import Organization
+from apps.segments.models import ChainUp
+from apps.shared.admin_site import AuditedModelAdmin
 from apps.shared.request_logging import USER_GUID_SESSION_KEY
 from apps.users.signals import on_logged_in
 from .utils import capture, events
@@ -20,6 +29,10 @@ User = get_user_model()
 
 def audit_lines(logs):
     return [log for log in logs if log.get('category') == 'audit']
+
+
+def names(logs):
+    return [log['event'] for log in audit_lines(logs)]
 
 
 class TestModelAudit(TestCase):
@@ -70,15 +83,367 @@ class TestModelAudit(TestCase):
         assert changes == [
             (str(self.user.pk), 'add', [str(org.pk)]),
             (str(other.pk), 'add', [str(org.pk)]),
-            (str(self.user.pk), 'clear', []),
+            (str(self.user.pk), 'clear', [str(org.pk)]),
         ]
         assert {log['field'] for log in events(logs, 'relation_changed')} == {'organizations'}
+
+    def relation_changes(self, logs):
+        return [(log['object_id'], log['change'], log['related_ids']) for log in events(logs, 'relation_changed')]
+
+    def test_relation_left_as_it_was_not_logged(self):
+        org, elsewhere = Organization.objects.create(name='Org A'), Organization.objects.create(name='Org B')
+        other = User.objects.create(username='other')
+        self.user.organizations.add(org)
+
+        with capture() as logs:
+            self.user.organizations.add(org)  # already in it
+            self.user.organizations.remove(elsewhere)  # never was in it
+            other.organizations.clear()  # in none
+            # and from the organization's side
+            org.users.add(self.user)
+            org.users.remove(other)
+            elsewhere.users.clear()
+
+        assert audit_lines(logs) == []
+        assert list(self.user.organizations.all()) == [org]
+
+    def test_remove_logs_only_what_was_related(self):
+        org, elsewhere = Organization.objects.create(name='Org A'), Organization.objects.create(name='Org B')
+        other = User.objects.create(username='other')
+        self.user.organizations.add(org)
+
+        with capture() as logs:
+            self.user.organizations.remove(org, elsewhere)
+        assert self.relation_changes(logs) == [(str(self.user.pk), 'remove', [str(org.pk)])]
+
+        self.user.organizations.add(org)
+        with capture() as logs:
+            org.users.remove(self.user, other)  # reverse side
+        assert self.relation_changes(logs) == [(str(self.user.pk), 'remove', [str(org.pk)])]
+
+    def test_one_query_for_what_is_removed(self):
+        org = Organization.objects.create(name='Org A')
+        self.user.organizations.set([org, Organization.objects.create(name='Org B')])
+
+        with CaptureQueriesContext(connection) as queries:
+            self.user.organizations.remove(org)
+            self.user.organizations.clear()
+
+        # the ids, from the relation's own table
+        selects = [q['sql'] for q in queries if q['sql'].startswith('SELECT')]
+        assert len(selects) == 2
+        for sql in selects:
+            assert sql.startswith('SELECT "users_rideuser_organizations"."organization_id"') and 'JOIN' not in sql
+
+    def test_failed_lookup_does_not_stop_the_remove(self):
+        org = Organization.objects.create(name='Org A')
+        self.user.organizations.add(org)
+
+        def failing_query(*args, **kwargs):
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT 1 FROM no_such_table')
+
+        with capture() as logs, mock.patch('apps.shared.audit.related_ids_stored', failing_query):
+            self.user.organizations.remove(org)
+
+        # the transaction is still usable, and the line says what was asked for
+        assert not self.user.organizations.exists()
+        assert self.relation_changes(logs) == [(str(self.user.pk), 'remove', [str(org.pk)])]
+        [failed] = events(logs, 'relation_lookup_failed')
+        assert (failed['log_level'], failed['category'], failed['model'], failed['field'], failed['change']) == \
+            ('error', 'audit', 'users.rideuser', 'organizations', 'remove')
+        assert (failed['instance_id'], failed['reverse'], failed['source']) == (str(self.user.pk), False, 'command')
+
+    def test_failed_lookup_for_a_clear_names_the_record(self):
+        # a clear has no ids to fall back on, so the line says whose it was
+        org = Organization.objects.create(name='Org A')
+        self.user.organizations.add(org)
+
+        def failing_query(*args, **kwargs):
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT 1 FROM no_such_table')
+
+        with capture() as logs, mock.patch('apps.shared.audit.related_ids_stored', failing_query):
+            self.user.organizations.clear()
+            self.user.organizations.add(org)
+            org.users.clear()
+
+        assert not self.user.organizations.exists()
+        by_user, by_org = events(logs, 'relation_lookup_failed')
+        assert (by_user['change'], by_user['instance_id'], by_user['reverse']) == ('clear', str(self.user.pk), False)
+        assert (by_org['change'], by_org['instance_id'], by_org['reverse']) == ('clear', str(org.pk), True)
+        assert [change for _, change, _ in self.relation_changes(logs)] == ['add']
+
+    def test_no_lookup_in_a_broken_transaction(self):
+        org = Organization.objects.create(name='Org A')
+        self.user.organizations.add(org)
+
+        # Django's own error for the delete, and nothing from the audit: a
+        # lookup would have failed first and said so
+        with capture() as logs:
+            with self.assertRaises(transaction.TransactionManagementError), transaction.atomic():
+                transaction.set_rollback(True)
+                self.user.organizations.remove(org)
+
+        assert logs == []
+        assert list(self.user.organizations.all()) == [org]
+
+    def test_organization_cleared_from_its_side(self):
+        org = Organization.objects.create(name='Org A')
+        other = User.objects.create(username='other')
+        org.users.set([self.user, other])
+
+        with capture() as logs:
+            org.users.clear()
+
+        assert [(log['object_id'], log['change'], log['related_ids'])
+                for log in events(logs, 'relation_changed')] == [
+            (str(self.user.pk), 'clear', [str(org.pk)]),
+            (str(other.pk), 'clear', [str(org.pk)]),
+        ]
+
+    def test_group_permissions(self):
+        group = Group.objects.create(name='Editors')
+        first, second = Permission.objects.order_by('pk')[:2]
+
+        with capture() as logs:
+            group.permissions.add(first)
+            second.group_set.add(group)  # reverse side
+            group.permissions.remove(first)
+            second.group_set.clear()
+
+        lines = events(logs, 'relation_changed')
+        assert [(log['change'], log['related_ids']) for log in lines] == [
+            ('add', [str(first.pk)]),
+            ('add', [str(second.pk)]),
+            ('remove', [str(first.pk)]),
+            ('clear', [str(second.pk)]),
+        ]
+        assert {(log['model'], log['object_id'], log['field']) for log in lines} == {
+            ('auth.group', str(group.pk), 'permissions')}
 
     def test_unaudited_models_not_logged(self):
         with capture() as logs:
             QueuedEventNotification.objects.create(event_uuid=uuid.uuid4())
 
         assert audit_lines(logs) == []
+
+
+class TestEventActions(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(username='author')
+
+    def create(self, **fields):
+        return Event.objects.create(id='RIDE-1', user=self.user, event_type=EventType.INCIDENT, **fields)
+
+    def save(self, event, **fields):
+        for name, value in fields.items():
+            setattr(event, name, value)
+        with capture() as logs:
+            event.save()
+        return [(log['event'], log['version']) for log in audit_lines(logs)]
+
+    def test_pending_change_approved(self):
+        event = self.create(approved=True)
+
+        assert self.save(event, approved=False, additional='changed') == [('record_updated', 1)]
+        assert self.save(event, approved=True) == [('record_updated', 2), ('event_approved', 2)]
+        # approved before and after: an ordinary edit
+        assert self.save(event, additional='again') == [('record_updated', 3)]
+
+    def test_new_event_logs_created_only(self):
+        with capture() as logs:
+            self.create(approved=True, status='Inactive')
+
+        assert names(logs) == ['record_created']
+
+    def test_cleared_and_reactivated(self):
+        event = self.create(approved=True)
+
+        assert self.save(event, status='Inactive') == [('record_updated', 1), ('event_cleared', 1)]
+        assert self.save(event, additional='still cleared') == [('record_updated', 2)]
+        assert self.save(event, status='Active') == [('record_updated', 3), ('event_reactivated', 3)]
+
+    def test_pending_clear_logged_when_approved(self):
+        event = self.create(approved=True)
+
+        # asked for, but still published as active
+        assert self.save(event, status='Inactive', approved=False) == [('record_updated', 1)]
+        assert self.save(event, approved=True) == [
+            ('record_updated', 2), ('event_approved', 2), ('event_cleared', 2)]
+
+    def test_pending_clear_turned_down(self):
+        event = self.create(approved=True)
+        self.save(event, status='Inactive', approved=False)
+
+        # it was never cleared, so it isn't reactivated
+        assert self.save(event, status='Active', approved=True) == [('record_updated', 2), ('event_approved', 2)]
+
+    def test_pending_reactivation_logged_when_approved(self):
+        event = self.create(approved=True, status='Inactive')
+
+        assert self.save(event, status='Active', approved=False) == [('record_updated', 1)]
+        assert self.save(event, approved=True) == [
+            ('record_updated', 2), ('event_approved', 2), ('event_reactivated', 2)]
+
+    def test_cleared_over_a_pending_change(self):
+        # as the end time task does, from the approved version
+        event = self.create(approved=True)
+        self.save(event, approved=False, additional='changed')
+        published = Event.current.get(id='RIDE-1')
+
+        assert self.save(published, status='Inactive') == [
+            ('record_updated', 2), ('event_approved', 2), ('event_cleared', 2)]
+
+    def test_first_approval(self):
+        event = self.create()
+
+        assert self.save(event, additional='changed') == [('record_updated', 1)]
+        assert self.save(event, approved=True) == [('record_updated', 2), ('event_approved', 2)]
+
+    def test_lines_match_the_record_lines(self):
+        event = self.create()
+
+        with capture() as logs, bound_contextvars(source='api', user_id=self.user.pk):
+            event.approved = True
+            event.status = 'Inactive'
+            event.save()
+
+        assert names(logs) == ['record_updated', 'event_approved', 'event_cleared']
+        for line in audit_lines(logs):
+            assert (line['model'], line['object_id'], line['version'], line['source'], line['user_id']) == \
+                ('events.event', 'RIDE-1', 1, 'api', self.user.pk)
+            assert 'status' not in line and 'approved' not in line
+
+    def test_deleting_logs_deleted_only(self):
+        event = self.create(approved=True)
+        self.save(event, approved=False, additional='changed')
+        approved = Event.objects.get(id='RIDE-1', version=0)
+
+        with capture() as logs:
+            approved.delete()
+
+        assert names(logs) == ['record_deleted']
+
+    def test_one_query_for_the_version_before(self):
+        def lookups(queries):
+            # the two fields compared, not the whole row
+            return [q['sql'] for q in queries if q['sql'].startswith('SELECT "events_event"."approved"')]
+
+        # none for a new event, or for a version waiting for approval
+        with CaptureQueriesContext(connection) as queries:
+            event = self.create()
+            self.save(event, additional='changed')
+        assert lookups(queries) == []
+
+        with CaptureQueriesContext(connection) as queries:
+            self.save(event, approved=True)
+            self.save(event, status='Inactive')
+        assert len(lookups(queries)) == 2
+
+
+class TestFixtures(TestCase):
+    def load(self, fixture):
+        with capture() as logs:
+            for row in serializers.deserialize('json', fixture):
+                row.save()
+        return audit_lines(logs)
+
+    def test_event_versions_log_record_lines_only(self):
+        user = User.objects.create(username='author')
+        event = Event.objects.create(id='RIDE-1', user=user, event_type=EventType.INCIDENT, approved=True)
+        for changes in ({'approved': False}, {'approved': True}, {'status': 'Inactive'}):
+            for name, value in changes.items():
+                setattr(event, name, value)
+            event.save()
+        versions = Event.objects.filter(id='RIDE-1')
+        fixture = serializers.serialize('json', versions.order_by('version'))
+        versions.delete()
+
+        # loaded in this order an approval and a clear would be named, and in
+        # another order neither
+        with CaptureQueriesContext(connection) as queries:
+            lines = self.load(fixture)
+
+        assert [(log['event'], log['version']) for log in lines] == [
+            ('record_created', 0), ('record_updated', 1), ('record_updated', 2), ('record_updated', 3)]
+        assert [q['sql'] for q in queries if q['sql'].startswith('SELECT "events_event"."approved"')] == []
+
+    def test_user_flags_still_logged(self):
+        # compared with the stored user, whatever order rows load in
+        user = User.objects.create(username='someone')
+        user.is_superuser = True
+        fixture = serializers.serialize('json', [user])
+
+        assert [log['event'] for log in self.load(fixture)] == ['record_updated', 'user_superuser_granted']
+
+
+class TestUserFlags(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(username='someone', first_name='Private')
+
+    def save(self, user=None, update_fields=None, **flags):
+        user = user or self.user
+        for name, value in flags.items():
+            setattr(user, name, value)
+        with capture() as logs:
+            user.save(update_fields=update_fields)
+        assert {(log['model'], log['object_id'], log['source']) for log in audit_lines(logs)} <= {
+            ('users.rideuser', str(user.pk), 'command')}
+        return names(logs)
+
+    def test_deactivated_and_reactivated(self):
+        assert self.save(is_active=False) == ['record_updated', 'user_deactivated']
+        assert self.save() == ['record_updated']
+        assert self.save(is_active=True) == ['record_updated', 'user_reactivated']
+
+    def test_staff_and_superuser(self):
+        assert self.save(is_staff=True) == ['record_updated', 'user_staff_granted']
+        assert self.save(is_superuser=True) == ['record_updated', 'user_superuser_granted']
+        assert self.save(is_staff=False, is_superuser=False) == [
+            'record_updated', 'user_staff_revoked', 'user_superuser_revoked']
+
+    def test_compared_with_the_stored_user(self):
+        # another copy of the user, e.g. a form's, not the one changed before
+        self.save(is_staff=True)
+        again = User.objects.get(pk=self.user.pk)
+
+        assert self.save(again, is_staff=True) == ['record_updated']
+        assert self.save(again, is_staff=False) == ['record_updated', 'user_staff_revoked']
+
+    def test_created_staff_or_superuser_is_granted(self):
+        with capture() as logs:
+            User.objects.create(username='admin', is_staff=True, is_superuser=True)
+
+        assert names(logs) == ['record_created', 'user_staff_granted', 'user_superuser_granted']
+
+    def test_created_inactive_logs_nothing_more(self):
+        with capture() as logs:
+            User.objects.create(username='imported', is_active=False)
+
+        assert names(logs) == ['record_created']
+
+    def test_only_saved_flags_count(self):
+        self.user.is_staff = True
+
+        assert self.save(update_fields=['last_login']) == []
+        assert self.save(update_fields=['first_name']) == ['record_updated']
+        assert self.save(update_fields=['is_staff']) == ['record_updated', 'user_staff_granted']
+
+    def test_lines_hold_no_field_values(self):
+        with capture() as logs:
+            self.user.is_active = False
+            self.user.save()
+
+        [line] = events(logs, 'user_deactivated')
+        assert set(line) == {'event', 'log_level', 'category', 'component', 'source', 'model', 'object_id'}
+        assert 'Private' not in str(logs)
+
+    def test_sign_in_runs_no_extra_query(self):
+        with CaptureQueriesContext(connection) as queries:
+            self.user.save(update_fields=['last_login'])
+
+        assert len(queries) == 1
 
 
 class TestAdminAudit(TestCase):
@@ -127,10 +492,95 @@ class TestAdminAudit(TestCase):
         lines = self.admin_lines(logs)
         assert sorted(log['object_id'] for log in events(lines, 'record_deleted')) == \
             sorted(str(user.pk) for user in users)
+        # the action's name and how many rows were ticked come from the
+        # request's context, once
         [action] = events(lines, 'admin_action')
-        assert action['action'] == 'delete_selected'
-        assert action['selected'] == 3
+        assert (action['model'], action['admin_action'], action['admin_action_selected']) == \
+            ('users.rideuser', 'delete_selected', 3)
+        assert action['select_across'] is False
+        assert 'action' not in action and 'selected' not in action
         assert {log['admin_action'] for log in logs if 'admin_action' in log} == {'delete_selected'}
+
+    def test_delete_selected_not_confirmed(self):
+        users = [User.objects.create(username=f'user-{i}') for i in range(3)]
+
+        # the page asking "Are you sure?": nothing has run yet
+        with capture() as logs:
+            response = self.client.post('/admin/users/rideuser/', {
+                'action': 'delete_selected', '_selected_action': [user.pk for user in users],
+            })
+
+        assert response.status_code == 200
+        assert User.objects.filter(pk__in=[user.pk for user in users]).count() == 3
+        assert audit_lines(logs) == []
+
+    def test_delete_selected_refused(self):
+        # a user with an event can't be deleted, confirmed or not
+        user = User.objects.create(username='author')
+        Event.objects.create(id='RIDE-1', user=user, event_type=EventType.INCIDENT)
+
+        with capture() as logs:
+            response = self.client.post('/admin/users/rideuser/', {
+                'action': 'delete_selected', '_selected_action': [user.pk], 'post': 'yes',
+            })
+
+        assert response.status_code == 200
+        assert User.objects.filter(pk=user.pk).exists()
+        assert audit_lines(logs) == []
+
+    def test_action_with_its_own_response(self):
+        # e.g. an export: it has run, though Django has no redirect to send
+        def export(modeladmin, request, queryset):
+            return HttpResponse('id', content_type='text/csv')
+
+        model_admin = type('ExportAdmin', (AuditedModelAdmin, ModelAdmin), {'actions': [export]})(User, admin_site)
+        request = RequestFactory().post('/admin/users/rideuser/',
+                                        {'action': 'export', '_selected_action': [self.admin.pk]})
+        request.user = self.admin
+
+        with capture() as logs:
+            response = model_admin.response_action(request, User.objects.all())
+
+        assert response.content == b'id'
+        [line] = events(logs, 'admin_action')
+        assert (line['category'], line['source'], line['model']) == ('audit', 'admin', 'users.rideuser')
+
+    def test_no_action_chosen_or_nothing_ticked(self):
+        with capture() as logs:
+            self.client.post('/admin/users/rideuser/', {'action': 'delete_selected', 'post': 'yes'})
+            self.client.post('/admin/users/rideuser/', {'action': '', '_selected_action': [self.admin.pk]})
+
+        assert audit_lines(logs) == []
+
+    def test_user_deactivated_and_made_staff(self):
+        user = User.objects.create(username='someone')
+        form = {'username': 'someone', 'date_joined_0': '2026-01-01', 'date_joined_1': '00:00:00',
+                'is_staff': 'on'}
+
+        with capture() as logs:
+            response = self.client.post(f'/admin/users/rideuser/{user.pk}/change/', form)
+
+        assert response.status_code == 302, response.content
+        assert [(log['event'], log['object_id']) for log in self.admin_lines(logs)] == [
+            ('record_updated', str(user.pk)),
+            ('user_deactivated', str(user.pk)),
+            ('user_staff_granted', str(user.pk)),
+        ]
+
+    def test_group_permissions_changed(self):
+        group = Group.objects.create(name='Editors')
+        kept, removed, added = Permission.objects.order_by('pk')[:3]
+        group.permissions.set([kept, removed])
+
+        with capture() as logs:
+            response = self.client.post(f'/admin/auth/group/{group.pk}/change/',
+                                        {'name': 'Editors', 'permissions': [kept.pk, added.pk]})
+
+        assert response.status_code == 302, response.content
+        changes = {(log['change'], *log['related_ids']) for log in events(self.admin_lines(logs), 'relation_changed')}
+        assert changes == {('remove', str(removed.pk)), ('add', str(added.pk))}
+        assert {(log['model'], log['object_id'], log['field'])
+                for log in events(logs, 'relation_changed')} == {('auth.group', str(group.pk), 'permissions')}
 
     def test_unaudited_model_changes_logged_once(self):
         with capture() as logs:
@@ -189,13 +639,107 @@ class TestUsersApiAudit(TestCase):
             ('record_deleted', str(user_id), 'api', admin.pk),
         ]
 
+    def patch(self, user, data):
+        with capture() as logs:
+            response = self.client.patch(f'/api/users/{user.pk}', data, content_type='application/json')
+        assert response.status_code == 200, response.content
+
+        lines = audit_lines(logs)
+        assert {(log['model'], log['object_id'], log['source'], log['user_id']) for log in lines} == {
+            ('users.rideuser', str(user.pk), 'api', self.admin.pk)}
+        return lines
+
+    def test_update(self):
+        self.admin = User.objects.create(username='admin', is_staff=True, is_superuser=True)
+        self.client.force_login(self.admin)
+        user = User.objects.create(username='someone')
+        org = Organization.objects.create(name='Org A')
+        user.organizations.add(org)
+
+        # the Users screen sends is_approver with every edit; not an approver
+        # before or after, so no permission was taken away
+        assert [log['event'] for log in self.patch(user, {'is_approver': False})] == ['record_updated']
+
+        # the approver permission is a relation: one record_updated, from the
+        # serializer's save
+        lines = self.patch(user, {'is_approver': True})
+        assert [log['event'] for log in lines] == ['relation_changed', 'record_updated']
+        assert (lines[0]['field'], lines[0]['change']) == ('user_permissions', 'add')
+        assert user.is_approver
+        assert [log['event'] for log in self.patch(user, {'is_approver': True})] == ['record_updated']
+
+        lines = self.patch(user, {'is_approver': False})
+        assert [log['event'] for log in lines] == ['relation_changed', 'record_updated']
+        assert lines[0]['change'] == 'remove'
+        assert not User.objects.get(pk=user.pk).is_approver
+
+        # staff follows superuser
+        assert [log['event'] for log in self.patch(user, {'is_superuser': True})] == [
+            'record_updated', 'user_staff_granted', 'user_superuser_granted']
+        # the view also takes an inactive user out of their organizations
+        lines = self.patch(user, {'is_active': False})
+        assert [log['event'] for log in lines] == ['record_updated', 'user_deactivated', 'relation_changed']
+        assert (lines[2]['field'], lines[2]['change'], lines[2]['related_ids']) == (
+            'organizations', 'clear', [str(org.pk)])
+        # and has none left to be taken out of at the next edit
+        assert [log['event'] for log in self.patch(user, {'first_name': 'Changed'})] == ['record_updated']
+        assert [log['event'] for log in self.patch(user, {'is_active': True})] == [
+            'record_updated', 'user_reactivated']
+
+
+class TestChainUpAudit(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username='admin', password='pw')
+        self.client.force_login(self.admin)
+        self.chainup = ChainUp.current.first()  # loaded by segments migration fixture
+
+    def add_events(self, count):
+        Event.objects.bulk_create([
+            Event(id=f'RIDE-{number}', user=self.admin, event_type=EventType.CHAIN_UP, status='Inactive',
+                  approved=True, latest=True, chainup=self.chainup)
+            for number in range(count)
+        ])
+
+    def moved_events(self, logs):
+        lines = [log for log in events(logs, 'records_updated') if log['model'] == 'events.event']
+        return [(log['category'], log['count'], log['source'], log['user_id']) for log in lines]
+
+    def test_events_moved_to_the_new_version(self):
+        self.add_events(2)
+        url = f'/api/chainups/{self.chainup.uuid}'
+
+        with capture() as logs:
+            response = self.client.patch(url, {'name': 'Renamed'}, content_type='application/json')
+        assert response.status_code == 200, response.content
+        assert self.moved_events(logs) == [('audit', 2, 'api', self.admin.pk)]
+
+        latest = ChainUp.current.get(id=self.chainup.id)
+        with capture() as logs:
+            response = self.client.delete(f'/api/chainups/{latest.uuid}')
+        assert response.status_code == 204, response.content
+        assert self.moved_events(logs) == [('audit', 2, 'api', self.admin.pk)]
+
+        with capture() as logs:
+            response = self.client.post(f'{url}/restore')
+        assert response.status_code == 200, response.content
+        assert self.moved_events(logs) == [('audit', 2, 'api', self.admin.pk)]
+
+    def test_no_line_without_events(self):
+        with capture() as logs:
+            response = self.client.patch(f'/api/chainups/{self.chainup.uuid}', {'name': 'Renamed'},
+                                         content_type='application/json')
+
+        assert response.status_code == 200, response.content
+        assert events(logs, 'records_updated') == []
+        assert [log['event'] for log in audit_lines(logs)] == ['record_updated']
+
 
 class TestAuthLogging(TestCase):
     def test_login_stores_guid(self):
         user = User.objects.create(username='idir__someone')
         SocialAccount.objects.create(user=user, provider='idir', uid='sub@azureidir',
                                      extra_data={'userinfo': {'idir_user_guid': 'ABC123GUID'}})
-        request = RequestFactory().get('/accounts/oidc/idir/login/callback/')
+        request = RequestFactory().get('/accounts/oidc/idir/login/callback/', headers={'user-agent': 'test-agent'})
         request.session = SessionStore()
         request.session.create()
 
@@ -207,6 +751,7 @@ class TestAuthLogging(TestCase):
         assert line['provider'] == 'idir'
         assert line['user_id'] == user.pk
         assert line['user_guid'] == 'ABC123GUID'
+        assert line['user_agent'] == 'test-agent'
         assert request.session[USER_GUID_SESSION_KEY] == 'ABC123GUID'
 
     def test_login_uses_the_account_signed_in_with(self):

@@ -1,4 +1,5 @@
 import re
+import traceback
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -328,6 +329,31 @@ class TestNotificationQueue(NotificationTestCase):
         self.assertEqual(QueuedEventNotification.objects.count(), 1)
 
         self.assertEqual(tasks.send_queued_event_notifications(), 1)
+
+    def test_send_error_does_not_carry_the_recipients_address(self):
+        event = self.make_event(severity='Major', user=self.approver)
+        invalid = ValueError('Invalid address "jane.doe@@gov.bc.ca"')  # as sanitize_address raises
+
+        with patch('apps.events.tasks.EmailMultiAlternatives.send', side_effect=invalid):
+            with self.assertRaises(tasks.NotificationSendError) as raised:
+                tasks.send_event_notification(event, KIND.NEW)
+
+        # what a caller logging the error with its traceback would print
+        error = raised.exception
+        self.assertIsNone(error.__cause__)
+        self.assertIsNone(error.__context__)
+        self.assertNotIn('jane.doe', ''.join(traceback.format_exception(error)))
+        self.assertEqual(error.details, {'error_type': 'ValueError'})
+
+    def test_connect_error_keeps_its_cause(self):
+        event = self.make_event(severity='Major', user=self.approver)
+
+        with patch('django.core.mail.backends.locmem.EmailBackend.open', side_effect=ConnectionRefusedError):
+            with self.assertRaises(tasks.NotificationSendError) as raised:
+                tasks.send_event_notification(event, KIND.NEW)
+
+        self.assertIsInstance(raised.exception.__cause__, ConnectionRefusedError)
+        self.assertEqual(raised.exception.details, {'error_type': 'ConnectionRefusedError'})
 
     def test_versions_older_than_retry_limit_are_dropped(self):
         self.make_event(severity='Major', user=self.approver)

@@ -97,11 +97,11 @@ class RIDEUserAPIView(ModelViewSet):
         )
 
         if is_approver is not None:
+            # no save needed: add and remove write the relation themselves
             if is_approver:
                 user.user_permissions.add(perm)
             else:
                 user.user_permissions.remove(perm)
-            user.save()
 
         response = super().update(request, *args, **kwargs)
         user.refresh_from_db()

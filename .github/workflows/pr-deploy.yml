@@ -234,7 +234,7 @@ jobs:
         RIDE_ADMIN_IDIRS: ${{ vars.PR_ADMIN_IDIRS }}
       run: |
         WEBAPP="deploy/pr-${PR}-ride-webapp"
-        if oc exec "$WEBAPP" -- sh -c '. /vault/secrets/secrets.env && python manage.py shell -c "import sys; from apps.users.models import RIDEUser; sys.exit(0 if RIDEUser.objects.filter(username__startswith=\"sample_\").exists() else 1)"'; then
+        if oc exec "$WEBAPP" -- sh -c '. /vault/secrets/secrets.env && LOG_TO_CONTAINER=false python manage.py shell -c "import sys; from apps.users.models import RIDEUser; sys.exit(0 if RIDEUser.objects.filter(username__startswith=\"sample_\").exists() else 1)"'; then
           echo "Already seeded"; exit 0
         fi
         oc exec "$WEBAPP" -- sh -c ". /vault/secrets/secrets.env && RIDE_ADMIN_IDIRS='${RIDE_ADMIN_IDIRS}' python manage.py seed_data --clear --seed ${PR}"

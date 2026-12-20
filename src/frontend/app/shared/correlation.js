@@ -3,9 +3,11 @@
 // makes share it (src/webapp/apps/shared/request_logging.py).
 //
 // An action is a time window, not a trace: requests starting within
-// ACTION_WINDOW_MS of the last interaction carry its id, so a poll that
-// happens to start then shares it too.  The header goes only to RIDE's own
-// API paths, never to the geocoder, router, DriveBC or other services.
+// ACTION_WINDOW_MS of the last interaction carry its id.  Polls are the
+// exception: they're made with `background: true`, and get X-Background
+// instead, so the backend can keep them out of its request log and a poll
+// doesn't borrow a click's id.  Both headers go only to RIDE's own API paths,
+// never to the geocoder, router, DriveBC or other services.
 
 import { API_HOST } from '../env.js';
 
@@ -62,14 +64,23 @@ export function currentActionId(url) {
   return null;
 }
 
-// fetch(), adding X-Correlation-ID for RIDE's API during a user action
-export function apiFetch(url, options = {}) {
-  const id = currentActionId(url);
-  if (!id) {
+// fetch(), adding X-Correlation-ID for RIDE's API during a user action, or
+// X-Background for a poll.  `background` isn't one of fetch's options, so it
+// stops here
+export function apiFetch(url, { background = false, ...options } = {}) {
+  let header;
+  if (background) {
+    header = isRideApi(url) ? ['X-Background', '1'] : null;
+  } else {
+    const id = currentActionId(url);
+    header = id ? ['X-Correlation-ID', id] : null;
+  }
+
+  if (!header) {
     return globalThis.fetch(url, options);
   }
 
   const headers = new Headers(options.headers || {});
-  headers.set('X-Correlation-ID', id);
+  headers.set(...header);
   return globalThis.fetch(url, { ...options, headers });
 }
