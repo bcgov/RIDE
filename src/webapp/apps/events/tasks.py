@@ -592,11 +592,18 @@ def deliver_event_notification(event, kind, baseline=None, phrase=None, recipien
     set_notification_fields(notification_event, previous, kind, published, link_event)
     if recipients is None:
         recipients = get_notification_subscriptions(event, kind, notification_event)
-    if not recipients:
-        return 0, 'no_recipients'
 
+    # with nobody to send to, nothing is built or sent
     sent = send_event_emails(notification_event, 'event_updated', {'phrase': phrase}, recipients)
-    return sent, None if sent else 'notifications_disabled'
+    return sent, get_unsent_reason(sent, recipients)
+
+
+def get_unsent_reason(sent, recipients):
+    ''' Why no email went out for a version that had one to send; None if some did '''
+
+    if sent:
+        return None
+    return 'notifications_disabled' if recipients else 'no_recipients'
 
 
 def get_skip_reason(event):
@@ -661,9 +668,7 @@ def send_queued_event_notifications():
                 sent, reason = send_queued_version(event, details)
                 total += sent
                 if not sent:
-                    # an event outside every service area can't notify anyone
-                    level = logging.WARNING if reason == 'no_service_area' else logging.INFO
-                    logger.log(level, 'notification_skipped', reason=reason, **details)
+                    logger.log(get_skip_level(reason), 'notification_skipped', reason=reason, **details)
 
             except NotificationSendError as error:
                 # Nothing was sent, e.g. SMTP is down: try again next run.  No
@@ -683,6 +688,13 @@ def send_queued_event_notifications():
                 logger.exception('notifications_failed', **details)
 
     return total
+
+
+def get_skip_level(reason):
+    ''' The level a version with no email sent is logged at '''
+
+    # an event outside every service area can't notify anyone
+    return logging.WARNING if reason == 'no_service_area' else logging.INFO
 
 
 def get_minutes_waiting(queued, until=None):

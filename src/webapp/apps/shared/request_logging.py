@@ -100,6 +100,24 @@ def signed_out(request):
             and structlog.contextvars.get_contextvars().get('user_id') is None)
 
 
+def _leaf_codes(errors, path, found):
+    ''' The codes of the errors at one field path, added to `found` '''
+
+    for error in errors if isinstance(errors, (list, tuple)) else [errors]:
+        if not isinstance(error, str):
+            continue
+        code = getattr(error, 'code', None)
+        if code is None:
+            # a plain string a view wrote.  Deeper down it's more likely
+            # the data sent back with the errors than an error
+            if len(path) > 1:
+                continue
+            code = 'invalid'
+        codes = found.setdefault('.'.join(path)[:100] or 'non_field_errors', [])
+        if str(code) not in codes:
+            codes.append(str(code))
+
+
 def _collect_codes(errors, path, found):
     ''' Flatten DRF's nested errors into {field path: [error codes]} '''
 
@@ -113,19 +131,41 @@ def _collect_codes(errors, path, found):
             _collect_codes(item, [*path, str(index)], found)
 
     else:
-        for error in errors if isinstance(errors, (list, tuple)) else [errors]:
-            if not isinstance(error, str):
-                continue
-            code = getattr(error, 'code', None)
-            if code is None:
-                # a plain string a view wrote.  Deeper down it's more likely
-                # the data sent back with the errors than an error
-                if len(path) > 1:
-                    continue
-                code = 'invalid'
-            codes = found.setdefault('.'.join(path)[:100] or 'non_field_errors', [])
-            if str(code) not in codes:
-                codes.append(str(code))
+        _leaf_codes(errors, path, found)
+
+
+def _stated_reason(data):
+    '''
+    reason and reason_code from a body's top level detail, error or code.
+    Some of DRF's own reasons quote what was sent, and are cut where they
+    start to
+    '''
+
+    details = {}
+    if not isinstance(data, dict):
+        return details
+
+    detail, error, code = [value if isinstance(value, str) else None
+                           for value in (data.get('detail'), data.get('error'), data.get('code'))]
+    reason = detail or error
+    # DRF's code for its own refusals; RIDE's views put theirs in error or code
+    drf_code = getattr(reason, 'code', None)
+    reason_code = drf_code or (error if detail else None) or code
+
+    # Some of DRF's sentences repeat the request: keep the fixed start of
+    # those, and nothing of the one that is all Content-Type (its code
+    # says as much)
+    if drf_code == 'unsupported_media_type':
+        reason = None
+    elif drf_code == 'parse_error' or (reason and reason.startswith('CSRF Failed')):
+        reason = QUOTED_PART.split(reason, maxsplit=1)[0]
+
+    if reason:
+        # scrubbed whole: an address cut in two is no longer recognised
+        details['reason'] = scrub_text(reason)[:REASON_LENGTH]
+    if reason_code:
+        details['reason_code'] = str(reason_code)[:REASON_LENGTH]
+    return details
 
 
 def describe_refusal(data):
@@ -133,32 +173,10 @@ def describe_refusal(data):
     Why a DRF response refused the request, from its body: reason and
     reason_code for a top level detail, error or code, otherwise
     invalid_fields.  Codes only for fields: their messages quote what was
-    sent.  So do some of DRF's own reasons, which are cut where they start to
+    sent
     '''
 
-    details = {}
-
-    if isinstance(data, dict):
-        detail, error, code = [value if isinstance(value, str) else None
-                               for value in (data.get('detail'), data.get('error'), data.get('code'))]
-        reason = detail or error
-        # DRF's code for its own refusals; RIDE's views put theirs in error or code
-        drf_code = getattr(reason, 'code', None)
-        reason_code = drf_code or (error if detail else None) or code
-
-        # Some of DRF's sentences repeat the request: keep the fixed start of
-        # those, and nothing of the one that is all Content-Type (its code
-        # says as much)
-        if drf_code == 'unsupported_media_type':
-            reason = None
-        elif drf_code == 'parse_error' or (reason and reason.startswith('CSRF Failed')):
-            reason = QUOTED_PART.split(reason, maxsplit=1)[0]
-
-        if reason:
-            # scrubbed whole: an address cut in two is no longer recognised
-            details['reason'] = scrub_text(reason)[:REASON_LENGTH]
-        if reason_code:
-            details['reason_code'] = str(reason_code)[:REASON_LENGTH]
+    details = _stated_reason(data)
 
     if not details and isinstance(data, (dict, list, tuple)):
         fields = {}

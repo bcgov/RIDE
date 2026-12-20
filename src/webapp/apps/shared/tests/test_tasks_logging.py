@@ -46,7 +46,8 @@ class TestHttpCall(SimpleTestCase):
                 http.call('open511', 'POST', Mock(side_effect=error), url)
 
         assert [line['url'] for line in logs] == ['https://open511.example:8443/api/events'] * 2
-        assert 'svc_user' not in str(logs) and 's3cret' not in str(logs)
+        assert 'svc_user' not in str(logs)
+        assert 's3cret' not in str(logs)
 
     def test_urls_described(self):
         for url, described in (('https://router.example/route.json?a=1', 'https://router.example/route.json'),

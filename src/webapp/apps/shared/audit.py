@@ -112,6 +112,22 @@ def audit_bulk(action, model, count):
     )
 
 
+def versioned_action(instance):
+    ''' What a newly inserted version of a record did to it '''
+
+    if instance.deleted:
+        return 'deleted'
+    return 'created' if instance.version == 0 else 'updated'
+
+
+def saved_action(instance, created):
+    ''' What saving a record that keeps no versions did to it '''
+
+    if created:
+        return 'created'
+    return 'deleted' if getattr(instance, 'deleted', False) is True else 'updated'
+
+
 def on_save(sender, instance, created, update_fields=None, **kwargs):
     label = model_label(sender)
 
@@ -120,7 +136,7 @@ def on_save(sender, instance, created, update_fields=None, **kwargs):
         # derived fields (e.g. an event's TLIDs)
         if not created:
             return
-        action = 'deleted' if instance.deleted else 'created' if instance.version == 0 else 'updated'
+        action = versioned_action(instance)
         audit(action, sender, [instance.id], version=instance.version)
         # not for a fixture: its versions load in any order, and comparing
         # one with whichever are already there names things that didn't happen
@@ -134,8 +150,7 @@ def on_save(sender, instance, created, update_fields=None, **kwargs):
         if update_fields and set(update_fields) <= IGNORED_UPDATE_FIELDS.get(label, set()):
             return
 
-    action = 'created' if created else 'deleted' if getattr(instance, 'deleted', False) is True else 'updated'
-    audit(action, sender, [instance.pk])
+    audit(saved_action(instance, created), sender, [instance.pk])
     if label == 'users.rideuser':
         audit_user_flags(sender, instance, created, update_fields)
 

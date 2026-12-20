@@ -54,6 +54,25 @@ class TestModelAudit(TestCase):
         assert {log['object_id'] for log in audit_lines(logs)} == {'N-1'}
         assert {log['source'] for log in audit_lines(logs)} == {'command'}
 
+    def test_saving_a_version_again_not_logged(self):
+        # force_update fills derived fields (e.g. TLIDs) in the version there is
+        event = Event.objects.create(id='RIDE-1', user=self.user, event_type=EventType.INCIDENT)
+        event.tlids = [1]
+        with capture() as logs:
+            event.save(force_update=True)
+
+        assert not audit_lines(logs)
+
+    def test_soft_delete_without_versions(self):
+        organization = Organization.objects.create(name='Org A')
+        organization.deleted = True
+        with capture() as logs:
+            organization.save()
+
+        assert [(log['event'], log['model']) for log in audit_lines(logs)] == [
+            ('record_deleted', 'organizations.organization'),
+        ]
+
     def test_lines_hold_no_field_values(self):
         with capture() as logs:
             user = User.objects.create(username='someone', first_name='Private', email='private@example.com')
@@ -61,7 +80,9 @@ class TestModelAudit(TestCase):
             user.save()
 
         assert [log['event'] for log in audit_lines(logs)] == ['record_created', 'record_updated']
-        assert 'Private' not in str(logs) and 'private@' not in str(logs) and 'Person' not in str(logs)
+        assert 'Private' not in str(logs)
+        assert 'private@' not in str(logs)
+        assert 'Person' not in str(logs)
 
     def test_last_login_not_logged(self):
         with capture() as logs:
@@ -133,7 +154,8 @@ class TestModelAudit(TestCase):
         selects = [q['sql'] for q in queries if q['sql'].startswith('SELECT')]
         assert len(selects) == 2
         for sql in selects:
-            assert sql.startswith('SELECT "users_rideuser_organizations"."organization_id"') and 'JOIN' not in sql
+            assert sql.startswith('SELECT "users_rideuser_organizations"."organization_id"')
+            assert 'JOIN' not in sql
 
     def test_failed_lookup_does_not_stop_the_remove(self):
         org = Organization.objects.create(name='Org A')
@@ -313,7 +335,8 @@ class TestEventActions(TestCase):
         for line in audit_lines(logs):
             assert (line['model'], line['object_id'], line['version'], line['source'], line['user_id']) == \
                 ('events.event', 'RIDE-1', 1, 'api', self.user.pk)
-            assert 'status' not in line and 'approved' not in line
+            assert 'status' not in line
+            assert 'approved' not in line
 
     def test_deleting_logs_deleted_only(self):
         event = self.create(approved=True)
@@ -498,7 +521,8 @@ class TestAdminAudit(TestCase):
         assert (action['model'], action['admin_action'], action['admin_action_selected']) == \
             ('users.rideuser', 'delete_selected', 3)
         assert action['select_across'] is False
-        assert 'action' not in action and 'selected' not in action
+        assert 'action' not in action
+        assert 'selected' not in action
         assert {log['admin_action'] for log in logs if 'admin_action' in log} == {'delete_selected'}
 
     def test_delete_selected_not_confirmed(self):

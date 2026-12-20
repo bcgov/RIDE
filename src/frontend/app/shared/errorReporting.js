@@ -23,7 +23,7 @@ const MAX_STACK = 4320;
 const MAX_REPORTS = 10;
 
 // The browser saying a layout pass ran long, not a fault in RIDE
-const IGNORED = /^ResizeObserver loop/;
+const IGNORED_START = 'ResizeObserver loop';
 
 const reported = new Set();
 let installed = false;
@@ -57,7 +57,7 @@ export function reportError(kind, reason) {
   try {
     const { message, stack } = describe(reason);
     const text = String(message || 'Unknown error').slice(0, MAX_MESSAGE);
-    if (refused || IGNORED.test(text) || reported.has(text) || reported.size >= MAX_REPORTS) {
+    if (refused || text.startsWith(IGNORED_START) || reported.has(text) || reported.size >= MAX_REPORTS) {
       return;
     }
     reported.add(text);

@@ -72,7 +72,7 @@ CONFLICTING_KEY = re.compile(r'(conflicts with (?:existing )?key \([^\n]{0,500}?
                              re.DOTALL | re.MULTILINE)
 # A value can end a line with ")." itself, so the row runs to where the
 # DETAIL does: a blank line, the next "CONTEXT:  " or "HINT:  ", or the end
-FAILING_ROW = re.compile(r'(Failing row contains \().*?(?:\)(?=\.(?:\n\n|\n[A-Z]+: {2}|(?:\n?\Z)))|\Z)', re.DOTALL)
+FAILING_ROW = re.compile(r'(Failing row contains \().*?(?:\)(?=\.(?:\n\n|\n[A-Z]+: {2}|\n\Z|\Z))|\Z)', re.DOTALL)
 # "https://user:password@host/": what some URLs carry before the host, and
 # the errors that quote the URL repeat
 URL_CREDENTIALS = re.compile(r'''(?<=://)[^\s/@'"<>]{1,200}@''')
@@ -792,8 +792,29 @@ class CommandLog:
         return self
 
     def __exit__(self, exc_type, error, traceback):
-        if self.started_at is None:
-            return False  # Django never got to the command: process_failed says why
+        # nothing to say if Django never got to the command: process_failed
+        # says why
+        if self.started_at is not None:
+            self._log_outcome(exc_type, error, traceback)
+        return False
+
+    def _log_exit(self, error, details):
+        ''' A command that ended with sys.exit() and a failing status '''
+
+        # sys.exit('message') is status 1
+        details['exit_code'] = error.code if isinstance(error.code, int) else 1
+        # Django prints a CommandError and exits in its place: the error
+        # is the exit's context.  Only its class is logged, since the
+        # message quotes what was typed: a username, say
+        cause = error.__context__
+        if cause is not None:
+            self.logger.error('command_failed', error_type=type(cause).__name__, **details)
+        else:
+            # no error behind it: the status may be the command's answer
+            self.logger.warning('command_failed', **details)
+
+    def _log_outcome(self, exc_type, error, traceback):
+        ''' command_finished or command_failed, from how the command ended '''
 
         details = {'category': 'command', 'duration_ms': round((time.monotonic() - self.started_at) * 1000, 1)}
         exited = isinstance(error, SystemExit)
@@ -805,17 +826,7 @@ class CommandLog:
             # changes, and starts it again
             self.logger.info('command_finished', reloading=True, **details)
         elif exited:
-            # sys.exit('message') is status 1
-            details['exit_code'] = error.code if isinstance(error.code, int) else 1
-            # Django prints a CommandError and exits in its place: the error
-            # is the exit's context.  Only its class is logged, since the
-            # message quotes what was typed: a username, say
-            cause = error.__context__
-            if cause is not None:
-                self.logger.error('command_failed', error_type=type(cause).__name__, **details)
-            else:
-                # no error behind it: the status may be the command's answer
-                self.logger.warning('command_failed', **details)
+            self._log_exit(error, details)
         elif any(cls.__name__ == 'CommandError' for cls in type(error).__mro__):
             # --traceback: Django raises the CommandError and doesn't exit in
             # its place.  Logged the same way, without its message, and the
@@ -830,4 +841,3 @@ class CommandLog:
                 # Said once: exit as Python does for an uncaught exception,
                 # without log_uncaught writing it again
                 sys.exit(1)
-        return False
