@@ -67,12 +67,23 @@ KEY_VALUES = re.compile(
     r'(?:\)(?= (?:already exists|is not present|is still referenced|conflicts with|is duplicated))|\Z)',
     re.DOTALL,
 )
+#
+# SonarCloud says the lazy .*? in the two below only ever matches nothing
+# (python:S6019), taking the \Z after it for an anchor that always holds.  It
+# runs to the closing bracket, or to the end of text that was cut short:
+# test_failing_row and test_both_keys_of_a_conflict fail if it doesn't.
+#
 # "... conflicts with existing key (room, during)=(4, [1,5))."
-CONFLICTING_KEY = re.compile(r'(conflicts with (?:existing )?key \([^\n]{0,500}?\)=\().*?(?:\)(?=\.$)|\Z)',
-                             re.DOTALL | re.MULTILINE)
+CONFLICTING_KEY = re.compile(
+    r'(conflicts with (?:existing )?key \([^\n]{0,500}?\)=\().*?(?:\)(?=\.$)|\Z)',  # NOSONAR
+    re.DOTALL | re.MULTILINE,
+)
 # A value can end a line with ")." itself, so the row runs to where the
 # DETAIL does: a blank line, the next "CONTEXT:  " or "HINT:  ", or the end
-FAILING_ROW = re.compile(r'(Failing row contains \().*?(?:\)(?=\.(?:\n\n|\n[A-Z]+: {2}|\n\Z|\Z))|\Z)', re.DOTALL)
+FAILING_ROW = re.compile(
+    r'(Failing row contains \().*?(?:\)(?=\.(?:\n\n|\n[A-Z]+: {2}|\n\Z|\Z))|\Z)',  # NOSONAR
+    re.DOTALL,
+)
 # "https://user:password@host/": what some URLs carry before the host, and
 # the errors that quote the URL repeat
 URL_CREDENTIALS = re.compile(r'''(?<=://)[^\s/@'"<>]{1,200}@''')
