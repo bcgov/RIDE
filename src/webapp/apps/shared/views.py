@@ -8,15 +8,13 @@ stack and the page's path, each scrubbed of email addresses and query strings
 (config.logging.scrub_text) and cut to length; nothing else sent is logged.
 '''
 
-import re
-
 import structlog
 from rest_framework import permissions
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
-from config.logging import REDACTED, scrub_text
+from config.logging import scrub_cut_address, scrub_text
 
 logger = structlog.get_logger(__name__)
 
@@ -28,9 +26,6 @@ MAX_PAGE = 200
 # The longest an email address can be.  This much past a limit is scrubbed
 # too, so an address lying across the limit is still whole when it's looked for
 ADDRESS_LENGTH = 320
-# The start of an address at the very end of the text.  The frontend cuts what
-# it sends too (a little past these lengths), and so might any other client
-CUT_ADDRESS = re.compile(r'(?<![\w.+-])[\w.+-]+@[\w.-]*\Z')
 
 
 class ClientErrorThrottle(UserRateThrottle):
@@ -54,7 +49,9 @@ def _text(value, limit):
     if not isinstance(value, str):
         return ''
     text = scrub_text(value.strip()[:limit + ADDRESS_LENGTH])
-    return CUT_ADDRESS.sub(REDACTED, text)[:limit]
+    # the frontend cuts what it sends too (a little past these lengths), and
+    # so might any other client: an address can be cut short at the very end
+    return scrub_cut_address(text)[:limit]
 
 
 def _path(value):

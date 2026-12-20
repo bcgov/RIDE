@@ -16,13 +16,22 @@ const API_PATHS = /^\/(api|session|accounts)(\/|$)/;
 
 let actionId = null;
 let actionAt = 0;
+let actionCount = 0;
 let installed = false;
 
 function newId() {
-  if (globalThis.crypto?.randomUUID) {
-    return globalThis.crypto.randomUUID();
+  const crypto = globalThis.crypto;
+  // randomUUID is only there on HTTPS and localhost
+  if (crypto?.randomUUID) {
+    return crypto.randomUUID();
   }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  if (crypto?.getRandomValues) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+  // No Web Crypto at all: the id only has to tell this page's actions apart
+  actionCount += 1;
+  return `${Date.now().toString(36)}-${actionCount.toString(36).padStart(4, '0')}`;
 }
 
 export function startAction() {

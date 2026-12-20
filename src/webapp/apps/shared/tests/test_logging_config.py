@@ -20,7 +20,7 @@ from django.urls import path
 
 from config.logging import (
     HUEY_OUTAGE_MESSAGES, MAX_HOST_LENGTH, REDACTED, DisallowedHosts, RateLimit, UnloggedRequestFailures,
-    build_formatter, build_logging, drop_skipped, scrub, scrub_text,
+    build_formatter, build_logging, drop_skipped, scrub, scrub_cut_address, scrub_text,
 )
 
 UNIQUE_EMAIL = ('duplicate key value violates unique constraint "users_user_email_key"\n'
@@ -161,6 +161,25 @@ class TestScrub(SimpleTestCase):
             f'DETAIL:  Failing row contains ({REDACTED})'
         assert scrub_text('DETAIL:  Key (email)=(john.smith@gov') == f'DETAIL:  Key (email)=({REDACTED})'
         assert scrub_text('DETAIL:  Key (first)=(Jane\nDo') == f'DETAIL:  Key (first)=({REDACTED})'
+
+    def test_address_cut_short_at_the_end(self):
+        for text, scrubbed in (
+            ('report from jane.doe@g', f'report from {REDACTED}'),
+            ('report from jane.doe@', f'report from {REDACTED}'),
+            # what is left of a second address after the first was replaced
+            (f'{REDACTED}+jane@', f'{REDACTED}{REDACTED}'),
+            ('jane.doe@gov.bc.ca said no', 'jane.doe@gov.bc.ca said no'),  # not at the end: scrub_text's
+            ('no address here', 'no address here'),
+            ('ends with @', 'ends with @'),
+            ('', ''),
+        ):
+            assert scrub_cut_address(text) == scrubbed, text
+
+    def test_addresses_one_after_another(self):
+        assert scrub_text('a@b.ca, c@d.ca;e@f.ca') == f'{REDACTED}, {REDACTED};{REDACTED}'
+        # more apostrophes than a name has: the last four parts are the address
+        assert scrub_text("a'b'c'd'e@x.ca") == f"a'{REDACTED}"
+        assert scrub_text('@x.ca and x@ y.ca') == '@x.ca and x@ y.ca'
 
     def test_scrubbing_twice_changes_nothing(self):
         # callers that cut the text scrub it first, and the formatter does again
