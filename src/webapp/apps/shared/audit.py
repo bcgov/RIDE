@@ -12,9 +12,12 @@ cleared or reactivated (audit_event_changes), and a user deactivated,
 reactivated, or given or losing staff or superuser.
 
 Signals don't fire for QuerySet.update() or bulk_create()/bulk_update(); code
-doing those for a user calls audit() or audit_bulk() itself.  The named lines
-come from the signals only, so a QuerySet.update() of a user's flags or an
-event's status logs none.
+doing those to an audited model calls audit() or audit_bulk() itself: the
+admin's actions, the API's chain up reassignment and the management commands
+(which migrations call too).  Not the updates a save makes to its own earlier
+versions (latest, latest_approved), which its own line covers.  The named
+lines come from the signals only, so a QuerySet.update() of a user's flags or
+an event's status logs none.
 '''
 
 import structlog
@@ -101,8 +104,10 @@ def audit(action, model, object_ids, **extra):
 
 
 def audit_bulk(action, model, count):
-    ''' For QuerySet.update(), delete() and bulk_*(), which skip the signals '''
+    ''' For QuerySet.update(), delete() and bulk_*(), which skip the signals.  Nothing when none changed '''
 
+    if not count:
+        return
     logger.info(
         f'records_{action}',
         category='audit',

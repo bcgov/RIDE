@@ -4,12 +4,15 @@ from unittest import mock
 
 from structlog.contextvars import bound_contextvars
 
+from allauth.account.signals import user_signed_up
 from allauth.socialaccount.models import SocialAccount
-from django.contrib.auth import get_user_model
+from allauth.socialaccount.signals import social_account_added, social_account_removed
+from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.admin import ModelAdmin, site as admin_site
 from django.contrib.sessions.backends.db import SessionStore
 from django.core import serializers
+from django.core.management import call_command
 from django.db import connection, transaction
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase
@@ -17,11 +20,13 @@ from django.test.utils import CaptureQueriesContext
 
 from apps.events.enums import EventType
 from apps.events.models import Event, Note, QueuedEventNotification
-from apps.organizations.models import Organization
-from apps.segments.models import ChainUp
+from apps.organizations.models import Organization, ServiceArea
+from apps.segments.enums import Direction
+from apps.segments.models import ChainUp, Segment
 from apps.shared.admin_site import AuditedModelAdmin
 from apps.shared.request_logging import USER_GUID_SESSION_KEY
 from apps.users.signals import on_logged_in
+from config.adapter import RideAdapter, RideSocialAdapter
 from .utils import capture, events
 
 User = get_user_model()
@@ -816,3 +821,146 @@ class TestAuthLogging(TestCase):
 
         [line] = events(logs, 'user_logged_out')
         assert line['logged_out_user_id'] == user.pk
+
+    def request(self):
+        request = RequestFactory().post('/accounts/login/', HTTP_USER_AGENT='test-agent')
+        request.session = SessionStore()
+        return request
+
+    def test_failed_sign_in(self):
+        User.objects.create_user(username='someone', password='right-password')
+
+        with capture() as logs:
+            assert authenticate(self.request(), username='someone', password='wrong-password') is None
+
+        [line] = events(logs, 'user_login_failed')
+        assert line['log_level'] == 'warning'
+        assert line['category'] == 'auth'
+        assert line['user_agent'] == 'test-agent'
+        # the credentials tried are personal details
+        assert 'someone' not in str(logs)
+        assert 'password' not in str(logs)
+
+    def test_inactive_user_turned_away(self):
+        user = User.objects.create(username='someone', is_active=False)
+
+        with capture() as logs:
+            response = RideAdapter().respond_user_inactive(self.request(), user)
+
+        assert response.status_code == 302
+        [line] = events(logs, 'login_denied_inactive')
+        assert line['log_level'] == 'warning'
+        assert line['category'] == 'auth'
+        assert line['denied_user_id'] == user.pk
+
+    def test_keycloak_sign_in_failed(self):
+        with capture() as logs:
+            RideSocialAdapter().on_authentication_error(
+                self.request(), SimpleNamespace(id='idir'), error='unknown', exception=ConnectionError('refused'))
+
+        [line] = events(logs, 'social_login_failed')
+        assert line['log_level'] == 'error'
+        assert line['category'] == 'auth'
+        assert line['provider'] == 'idir'
+        assert line['error'] == 'unknown'
+        assert line['user_agent'] == 'test-agent'
+        assert isinstance(line['exc_info'], ConnectionError)
+
+    def test_sign_up(self):
+        local = User.objects.create(username='local')
+        keycloak = User.objects.create(username='idir__someone')
+
+        with capture() as logs:
+            user_signed_up.send(sender=User, request=self.request(), user=local)
+            user_signed_up.send(sender=User, request=self.request(), user=keycloak,
+                                sociallogin=SimpleNamespace(account=SimpleNamespace(provider='idir')))
+
+        assert [(line['category'], line['new_user_id'], line['provider'])
+                for line in events(logs, 'user_signed_up')] == [('auth', local.pk, 'local'), ('auth', keycloak.pk, 'idir')]
+        assert 'idir__someone' not in str(logs)
+
+    def test_social_account_linked_and_unlinked(self):
+        user = User.objects.create(username='idir__someone')
+        account = SocialAccount.objects.create(user=user, provider='idir', uid='sub@azureidir')
+
+        with capture() as logs:
+            social_account_added.send(sender=SocialAccount, request=self.request(),
+                                      sociallogin=SimpleNamespace(user=user, account=account))
+            social_account_removed.send(sender=SocialAccount, request=self.request(), socialaccount=account)
+
+        [linked] = events(logs, 'social_account_linked')
+        assert (linked['category'], linked['linked_user_id'], linked['provider']) == ('auth', user.pk, 'idir')
+        [unlinked] = events(logs, 'social_account_unlinked')
+        assert (unlinked['category'], unlinked['unlinked_user_id'], unlinked['provider']) == ('auth', user.pk, 'idir')
+        assert 'sub@azureidir' not in str([linked, unlinked])
+
+    def test_access_requested(self):
+        user = User.objects.create(username='someone', email='someone@example.com')
+        organization = Organization.objects.create(name='Org A')
+        self.client.force_login(user)
+
+        with capture() as logs, mock.patch('apps.users.views.send_access_request_email'):
+            response = self.client.post('/api/users/request',
+                                        {'type': 'ADD_TO_ORGANIZATION', 'organization': organization.id},
+                                        content_type='application/json')
+
+        assert response.status_code == 201, response.content
+        [line] = events(logs, 'access_requested')
+        assert line['log_level'] == 'info'
+        assert line['category'] == 'auth'
+        assert line['request_type'] == 'ADD_TO_ORGANIZATION'
+        assert line['organization_id'] == organization.id
+        assert line['user_id'] == user.pk
+        assert 'someone@example.com' not in str(logs)
+
+
+class TestCommandAudit(TestCase):
+    ''' Commands that change records with QuerySet.update(), which skips the signals '''
+
+    def bulk_lines(self, logs):
+        return [(line['model'], line['count'], line['source']) for line in events(logs, 'records_updated')]
+
+    def test_fix_area_names(self):
+        ServiceArea.objects.create(id=900, name='Bulkley-Stikine', sortingOrder=900)
+
+        with capture() as logs:
+            call_command('fix_area_names')
+        assert self.bulk_lines(logs) == [('organizations.servicearea', 1, 'command')]
+
+        # nothing left to change: nothing logged
+        with capture() as logs:
+            call_command('fix_area_names')
+        assert events(logs, 'records_updated') == []
+
+    def test_update_segments(self):
+        with capture() as logs:
+            call_command('update_segments')
+
+        assert self.bulk_lines(logs) == [('segments.segment', Segment.objects.count(), 'command')]
+
+    def test_update_segment_names(self):
+        with capture() as logs:
+            call_command('update_segment_names')
+
+        assert self.bulk_lines(logs) == [
+            ('segments.segment', Segment.objects.count(), 'command'),
+            ('segments.chainup', ChainUp.objects.count(), 'command'),
+        ]
+
+    def test_update_chainup_directions(self):
+        expected = sum(ChainUp.objects.filter(name__icontains=direction.label).count() for direction in Direction)
+
+        with capture() as logs:
+            call_command('update_chainup_directions')
+
+        assert self.bulk_lines(logs) == [('segments.chainup', expected, 'command')]
+
+    def test_auto_clearing_end_time(self):
+        user = User.objects.create(username='author')
+        # Event.current is the latest approved version
+        Event.objects.create(id='RIDE-1', user=user, event_type=EventType.INCIDENT, approved=True)
+
+        with capture() as logs:
+            call_command('test_auto_clearing', end='RIDE-1')
+
+        assert self.bulk_lines(logs) == [('events.event', 1, 'command')]
