@@ -8,13 +8,9 @@
 // over, so each message is sent once per page load, and no more than
 // MAX_REPORTS in all.
 //
-// The endpoint needs a signed-in user.  Once it answers a report 401 or 403
-// it would refuse the rest too, so no more are sent for this page load;
-// signing in loads the page again.
+// The endpoint needs a signed-in user (see reporting.js).
 
-import { API_HOST } from '../env.js';
-import { apiFetch } from './correlation.js';
-import { getCookie } from './helpers.js';
+import { sendReport } from './reporting.js';
 
 // The server logs 500 and 4000 characters.  It is sent a little more, so an
 // email address lying across the cut is whole when the server scrubs it
@@ -27,7 +23,6 @@ const IGNORED_START = 'ResizeObserver loop';
 
 const reported = new Set();
 let installed = false;
-let refused = false;  // a report came back 401 or 403
 
 function pathOf(url) {
   try {
@@ -57,29 +52,16 @@ export function reportError(kind, reason) {
   try {
     const { message, stack } = describe(reason);
     const text = String(message || 'Unknown error').slice(0, MAX_MESSAGE);
-    if (refused || text.startsWith(IGNORED_START) || reported.has(text) || reported.size >= MAX_REPORTS) {
+    if (text.startsWith(IGNORED_START) || reported.has(text) || reported.size >= MAX_REPORTS) {
       return;
     }
     reported.add(text);
 
-    apiFetch(`${API_HOST}/api/client-errors`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': getCookie('csrftoken'),
-      },
-      credentials: 'include',
-      keepalive: true,  // so a report still goes out when the page is closing
-      body: JSON.stringify({
-        kind,
-        message: text,
-        stack: String(stack || '').slice(0, MAX_STACK),
-        page: globalThis.location.pathname,
-      }),
-    }).then((response) => {
-      if (response.status === 401 || response.status === 403) {
-        refused = true;
-      }
+    sendReport('/api/client-errors', {
+      kind,
+      message: text,
+      stack: String(stack || '').slice(0, MAX_STACK),
+      page: globalThis.location.pathname,
     }).catch(() => {});
   } catch {
     // an error here would be reported too, and loop

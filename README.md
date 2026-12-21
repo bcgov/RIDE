@@ -539,9 +539,9 @@ Every line has `timestamp`, `level`, `event`, `logger` (the module) and
 | Field | What it is |
 |-------|------------|
 | `component` | `web` or `tasks` |
-| `source` | Where the activity came from: `api`, `admin`, `task` or `command` |
+| `source` | Where the activity came from: `api`, `admin`, `task` or `command`. `browser` for calls to other services that the browser made and reported |
 | `request_id` | nginx's request ID when it's 8 to 64 letters, digits or hyphens, otherwise a new UUID. It's set, with `ip`, before anything can refuse the request |
-| `correlation_id` | One user action in the frontend. Every API call made within 5 seconds of a click or key press shares it. Polls don't carry it |
+| `correlation_id` | One user action in the frontend. Every API call made within 5 seconds of a click or key press shares it. Polls don't carry it. On a call the browser made to another service it's the last action in the 30 seconds before the call, so it's approximate |
 | `user_id`, `user_guid`, `session_id`, `ip` | Who it was: the RIDE user's ID, their IDIR or BCeID GUID, a hash of the session key, and the client's address |
 | `origin_request_id`, `origin_correlation_id`, `origin_user_id`, `origin_user_guid` | The request and user that queued the work, when it's done inside another request |
 | `task_id`, `task_name` | Inside a Huey task |
@@ -557,7 +557,7 @@ Every line has `timestamp`, `level`, `event`, `logger` (the module) and
 | `auth` | `user_logged_in`, `user_logged_out`, `user_login_failed`, `user_signed_up`, `login_denied_inactive`, `social_login_failed`, `social_account_linked`, `social_account_unlinked`, `access_requested`. Sign ins and failed sign ins carry the `user_agent` |
 | `audit` | `record_created`, `record_updated` and `record_deleted` with `model` and `object_id`, `records_*` with a `count` for bulk changes (the Django admin's actions, the chain up reassignment and the management commands; none when nothing changed), `relation_changed` for organization, group and permission changes, a group's own permissions included, and `admin_action` for a Django admin action that has run, with `select_across`. `relation_changed` lists the `related_ids` that were added, removed or cleared, and isn't logged when nothing changed. A save that means more than an edit logs a second line: `event_approved`, `event_cleared` or `event_reactivated` with the `version`, and `user_deactivated`, `user_reactivated`, `user_staff_granted`, `user_staff_revoked`, `user_superuser_granted` or `user_superuser_revoked` |
 | `task` | `task_started` (at `DEBUG`), `task_finished` (with `duration_ms` and what the task returned, as `result`), `task_failed`, and `task_skipped_locked` with `consecutive_skips` |
-| `external` | `external_request` and `external_request_failed` for the Route Planner, Open511, the geocoder and Keycloak, with `service`, `method`, `url` (no query string, and no user name or password), `status_code` and `duration_ms`: `error` when the call fails or the service answers 5xx, `warning` for 4xx. The calls allauth makes to Keycloak at sign in are included. Email sends log lines with `service` set to `smtp` and counts. `notifications_failed_will_retry`, for a queued notification that will be tried again, has the cause's `error_type`, its `smtp_code` when there is one, `waiting_min` (minutes since it was queued) and no traceback |
+| `external` | `external_request` and `external_request_failed` for the Route Planner, Open511, the geocoder and Keycloak, with `service`, `method`, `url` (no query string, and no user name or password), `status_code` and `duration_ms`: `error` when the call fails or the service answers 5xx, `warning` for 4xx. The calls allauth makes to Keycloak at sign in are included. Email sends log lines with `service` set to `smtp` and counts. `notifications_failed_will_retry`, for a queued notification that will be tried again, has the cause's `error_type`, its `smtp_code` when there is one, `waiting_min` (minutes since it was queued) and no traceback. Calls the browser makes itself are here too, with `source` set to `browser`: see below |
 | `client` | `client_error`, a `warning`: a JavaScript error the frontend reported, with `kind` (`error`, `unhandledrejection` or `boundary`), `error` (the message), `stack` and `page` (the path only, and only when it starts with `/`). All three are scrubbed before they're cut to length |
 | `command` | `command_started`, then `command_finished` or `command_failed`, with `duration_ms`, for every command `manage.py` runs. A command that raises has the traceback. One that exits with a status, or raises Django's `CommandError` under `--traceback`, has its `exit_code` and the `error_type` behind it, never the message, which can quote what was typed: an `error` when an exception is behind the exit, a `warning` for a bare status. `runserver` restarting after a file change is `command_finished` with `reloading`. `migrations_applied` lists the `migrations` a `migrate` run applied, and any it `reverted` |
 | `app` | Everything else |
@@ -572,14 +572,15 @@ error or a CSRF failure keeps the text before the detail (`JSON parse error`,
 only its `reason_code`. The request line keeps the user who sent the request
 when they're signed out by the end of it.
 
-Two kinds of request are logged lower than usual, so they don't bury the
+Three kinds of request are logged lower than usual, so they don't bury the
 rest. The map's poll of `/api/events/internal`, which the frontend marks with
 `X-Background: 1`, is logged at `DEBUG` when it's a GET or HEAD with a status
 below 400. The header only changes the level on that path
 (`BACKGROUND_PATHS` in `apps/shared/request_logging.py`), so it can't hide
 other reads. A request that sends it has `background` on its line, and on
 nginx's access line. A 401 or 403 for a GET or HEAD from someone who isn't
-signed in is `info`.
+signed in is `info`. A report of the browser's calls that was accepted
+(`REPORT_PATHS`) is `DEBUG`, since the lines it was sent to write are there.
 
 A 500 that django-structlog couldn't log itself still leaves a
 `request_failed` line, from the `django.request` logger, with only `code`,
@@ -649,6 +650,32 @@ the route error boundary catches to `POST /api/client-errors`, which logs
 stops for the rest of the page load once a report is answered 401 or 403. The
 endpoint needs a signed-in user and takes 20 a minute from each, counted per
 worker process.
+
+The browser calls some services itself: the Route Planner when a route is
+drawn, the geocoder, GeoBC's WFS, BCGNWS, the routable locations service,
+DriveBC's signs and the map's style. It reports those calls to
+`POST /api/external-calls` every 10 seconds, and when the page is hidden or
+closed, and they're logged like the backend's own, with `source` set to
+`browser`. They're the browser's word, so an alert may want to leave them out.
+
+- Placing one pin can make over a hundred calls, so matching ones (the same
+  service, URL, answer and action) in a report share a line: `count`,
+  `duration_ms` (the average, until the answer starts to arrive),
+  `max_duration_ms` and `called_at`, when the first was made.
+- The levels are the backend's: `info`, `warning` for 4xx and `error` for 5xx
+  or no answer (`external_request_failed`, `error_type` `NetworkError`). Two
+  are `warning`s of their own: no answer while the browser is offline
+  (`Offline`), and an answer in XML or HTML where JSON was expected
+  (`UnexpectedContent`), which is how GeoServer can report an error with a 200.
+- Not reported: calls made while signed out, calls cut off by leaving the
+  page, what the map library loads itself (tiles and sprites), and polls of
+  DriveBC's signs that worked. Where RIDE is deployed, nginx's access log has
+  each of those polls. A page also stops reporting once a report is answered
+  401 or 403, until it's loaded again.
+- The endpoint needs a signed-in user and takes 30 reports a minute from each,
+  counted per worker process, of 20 groups each. `external_calls_omitted`, a
+  `warning`, counts the calls that didn't fit (`dropped`) and the groups that
+  couldn't be read (`invalid`).
 
 A process that can't start writes one `process_failed` line, at `critical`,
 with the traceback: bad settings, an unknown `LOG_LEVEL`, gunicorn failing to
@@ -749,6 +776,7 @@ approver or an admin.
 | `/api/districts`, `/api/service_areas`, `/api/organizations` | Organization data |
 | `/api/users`, `/api/groups` | User and group management. Needs an admin |
 | `POST /api/users/request` | Ask to join an organization, which emails `ACCESS_REQUEST_RECEIVERS`. Needs a signed-in user |
+| `POST /api/external-calls` | The frontend's reports of the calls it made to other services, written to the log (see [Logging](#logging)). Needs a signed-in user |
 | `POST /api/client-errors` | The frontend's JavaScript error reports, written to the log (see [Logging](#logging)). Needs a signed-in user |
 | `/accounts/oidc/idir/login/`, `/accounts/oidc/bceid/login/`, `/accounts/logout/` | allauth login and logout |
 | `GET /metrics` | Prometheus metrics (no login) |

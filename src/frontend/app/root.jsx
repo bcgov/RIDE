@@ -14,6 +14,7 @@ import { Provider } from 'react-redux';
 
 import { refreshDms } from './slices';
 import { installErrorReporting, reportError } from './shared/errorReporting.js';
+import { installCallReporting } from './shared/externalCalls.js';
 
 import "./tailwind.css";
 import "./app.scss";
@@ -44,6 +45,7 @@ export function HydrateFallback() {
 // DBC22-8073: RIDE's own lists load in layout.jsx once the session allows them
 if (typeof window !== 'undefined') {
   installErrorReporting();  // first, to catch errors from the start
+  installCallReporting();
   store.dispatch(refreshDms());
 }
 

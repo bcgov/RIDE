@@ -3,6 +3,10 @@ Calls to other services (Keycloak, the Route Planner, the geocoder, Open511)
 in the log, category external: which service, how long it took and what it
 answered, so a failure names the service that failed.
 
+The browser calls some services itself (the Route Planner when a route is
+drawn, say) and reports those calls to RIDE: log_browser_call writes the same
+lines for them, with source browser (apps.shared.views).
+
 Lines have the host and path only: never the query string, headers or body,
 which can hold keys and tokens.
 '''
@@ -36,6 +40,46 @@ def describe(url):
     return f'{parts.scheme}://{host}{f":{port}" if port else ""}{parts.path}'
 
 
+def status_level(status, quiet=False):
+    '''
+    The level for what a service answered.  5xx: the service failed, so
+    alerts on errors catch it.  4xx: usually what RIDE sent, and the caller
+    decides what that means
+    '''
+
+    if status is None or status < 400:
+        return logging.INFO
+    if quiet:
+        return logging.DEBUG
+    return logging.ERROR if status >= 500 else logging.WARNING
+
+
+def log_browser_call(service, method, url, correlation_id, status=None, error_type=None, **details):
+    '''
+    Log calls the browser made, as it reported them: `count` matching calls in
+    one line.  `status` is None when there was no answer, and `error_type`
+    says why.  An answer below 400 can have an `error_type` too:
+    UnexpectedContent, when it isn't what was asked for.
+
+    `correlation_id` is the action the calls were for.  It's always set, None
+    included: the report's own is for whatever the user did last.
+    '''
+
+    if status is None:
+        # the user's connection, not the service
+        level = logging.WARNING if error_type == 'Offline' else logging.ERROR
+        name = 'external_request_failed'
+    else:
+        level = max(status_level(status), logging.WARNING if error_type else logging.INFO)
+        name = 'external_request'
+        details['status_code'] = status
+    if error_type:
+        details['error_type'] = error_type
+
+    logger.log(level, name, category='external', source='browser', service=service, method=method, url=url,
+               correlation_id=correlation_id, **details)
+
+
 def call(service, method, send, url, quiet=False, **kwargs):
     '''
     Return send(url, **kwargs), e.g. requests.post, logging the call.
@@ -64,16 +108,6 @@ def call(service, method, send, url, quiet=False, **kwargs):
 
     status = getattr(response, 'status_code', None)
     status = status if isinstance(status, int) else None
-    # 5xx: the service failed, so alerts on errors catch it.  4xx: usually
-    # what RIDE sent, and the caller decides what that means
-    if status is None or status < 400:
-        level = logging.INFO
-    elif quiet:
-        level = logging.DEBUG
-    elif status >= 500:
-        level = logging.ERROR
-    else:
-        level = logging.WARNING
-    logger.log(level, 'external_request', **details, status_code=status,
+    logger.log(status_level(status, quiet), 'external_request', **details, status_code=status,
                duration_ms=round((time.monotonic() - started) * 1000, 1))
     return response

@@ -10,8 +10,9 @@ const adapter = createEntityAdapter({
 
 const refreshThunk = createAsyncThunk(
   'dms/refresh',
-  async () => {
-    const response = await client.get(DMS_API_URL, { credentials: 'omit' });
+  // background: the map's poll, so one that works isn't reported (shared/externalCalls.js)
+  async ({ background = false } = {}) => {
+    const response = await client.get(DMS_API_URL, { credentials: 'omit', background });
     return response.data;
   },
   {

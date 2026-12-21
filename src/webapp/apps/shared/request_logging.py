@@ -49,6 +49,10 @@ SKIPPED_PATHS = {'/metrics'}
 # Only these are quietened when they say they're background requests
 BACKGROUND_PATHS = {'/api/events/internal'}
 
+# Reports the frontend sends only to have lines written (apps.shared.views).
+# The lines say everything the request did
+REPORT_PATHS = {'/api/external-calls'}
+
 REASON_LENGTH = 200
 MAX_INVALID_FIELDS = 20
 
