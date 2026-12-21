@@ -25,17 +25,18 @@ Add these variables like this:
 # Workflows
 ### 1a. Build & Deploy to PR Branch
 - **What:** Generates new images and deploys a same-repository PR into an ephemeral environment with a seeded DB. IDIR Admins are set using the `PR_ADMIN_IDIRS` dev environment variable in GitHub in a `USERNAME,USERNAME` format.
-- **Trigger:** PR creation, updates, marking the PR ready for review, and removing the `No Preview` label. An environment is deployed only when the PR is ready for review (not a draft) and does not have the `No Preview` label:
+- **Trigger:** Adding the `Preview` label to a PR. While the PR has the label, every push deploys again, as does reopening the PR. PRs don't get a preview by default:
 
     | PR state | Preview |
     | --- | --- |
-    | Draft | No |
-    | Ready for review | Yes |
-    | Ready for review with `No Preview` | No |
+    | No `Preview` label | No |
+    | `Preview` label, draft or ready for review | Yes |
+    | Closed or merged | No |
 
-    Fork PRs do not get environments.
+    Fork PRs do not get environments, even with the label.
 - **Comment:** Once deployed, the workflow posts a comment with the app, Django admin, pods and Helm release URLs, and updates the same comment on later deploys.
-- **Cleanup:** Converting the PR to a draft, adding `No Preview`, or closing the PR tears down its environment and deletes the URL comment. Deploy and cleanup runs are serialized per PR; ineligible deploy events do not compete with cleanup.
+- **Cleanup:** Removing `Preview` or closing the PR tears down its environment and deletes the URL comment. Deploy and cleanup runs for a PR happen one at a time. A new run waits for the current one to finish, and the latest event wins.
+- **Merge conflicts:** GitHub doesn't run these workflows while a PR has merge conflicts, so adding or removing the label does nothing. Resolve the conflicts first, or run the cleanup manually.
 - **Image Tags:** `pr-###` and `sha`
 
 ### 1b. Build & Deploy to Dev
@@ -75,5 +76,5 @@ Add these variables like this:
 
 ### Cleanup PR
 - **Purpose:** Removes the PR application, its temporary database, and the preview URL comment.
-- **Trigger:** When a PR is converted to a draft, when `No Preview` is added, when a PR is closed, or when run manually with a PR number. Manual cleanup does not change the PR's labels or draft status, so a later eligible PR update can deploy the environment again with a clean database.
+- **Trigger:** When `Preview` is removed from a PR, when a PR is closed, or when run manually with a PR number. Manual cleanup does not change the PR's labels, so if the PR still has `Preview`, the next push deploys the environment again with a clean database.
 
