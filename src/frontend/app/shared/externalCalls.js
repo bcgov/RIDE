@@ -220,16 +220,16 @@ export function installCallReporting() {
   setCallRecorder(record);
   window.addEventListener('beforeunload', () => {
     leavingAt = Date.now();
-    send();  // signing out ends the session before pagehide
+    void send();  // signing out ends the session before pagehide
   });
   window.addEventListener('pagehide', () => {
     leavingAt = Date.now();
-    send();
+    void send();
   });
   window.addEventListener('pageshow', () => { leavingAt = null; });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      send();
+      void send();
     }
   });
 }
