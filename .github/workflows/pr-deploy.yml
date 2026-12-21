@@ -50,6 +50,8 @@ jobs:
   build-and-push:
     needs: [setup]
     runs-on: ubuntu-latest
+    # Later runs for the PR wait for this one, so a hung job must not hold them for the 6 hour default.
+    timeout-minutes: 30
     name: Build & Push ${{ matrix.name }} Image
     environment: ${{ needs.setup.outputs.environment_name }}
     outputs:
@@ -121,6 +123,8 @@ jobs:
     needs: [setup, build-and-push]
     runs-on:
         group: Larger Runners - OpenShift Static-IP
+    # Above the total of the step timeouts below, so it only stops a hung job.
+    timeout-minutes: 45
     name: Deploy to Gold. Tag ${{ needs.setup.outputs.tag_for_helm }}
     environment:
       name: ${{ needs.setup.outputs.environment_name }}
