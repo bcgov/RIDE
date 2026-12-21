@@ -233,7 +233,7 @@ export default function NotificationSettings() {
           Save
         </button>
 
-        <button type='button' className='ride-cancel-btn' onClick={() => reset(subscription)} disabled={saving}>
+        <button type='button' className='ride-cancel-btn' onClick={() => navigate('/events/')} disabled={saving}>
           <FontAwesomeIcon icon={faXmark} />
           Cancel
         </button>
