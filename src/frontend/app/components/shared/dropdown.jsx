@@ -60,7 +60,8 @@ export default function RIDEDropdown(props) {
           <div className="ride-dropdown-items-wrapper">
             {items.map((item, index) => (
               <MenuItem key={index}>
-                <a href="#" className="ride-dropdown-item" onClick={() => {
+                {/* DBC22-8083: no href, as "#" adds a browser history entry per choice */}
+                <a className="ride-dropdown-item" onClick={() => {
                   setSelected(item);
                   if (handler) {
                     handler(item);
