@@ -334,7 +334,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           map.set('base', otherBase);
           setBase(otherBase);
         }}
-      ><img src={`/images/${otherBase}.png`} alt='${otherBase}' /></button>
+      ><img src={`/images/${otherBase}.png`} alt={`Switch to ${otherBase} map`} /></button>
       {children}
     </div>
   );
