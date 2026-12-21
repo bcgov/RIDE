@@ -24,7 +24,16 @@ import { getIconAndStroke } from '../../events/icons';
 import { selectFeature } from './helpers';
 import './map.scss';
 
-const Input = (props) => <components.Input {...props} isHidden={false} />;
+const Input = (props) => (
+  <components.Input
+    {...props}
+    isHidden={false}
+    onMouseDown={(e) => {
+      e.stopPropagation();
+      props.onMouseDown?.(e);
+    }}
+  />
+);
 
 const DropdownIndicator = (props) => {
   const showClear = props.selectProps.inputValue || props.selectProps.value;
@@ -299,6 +308,12 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             ClearIndicator: () => null,
             Input,
             Option: CustomOption,
+          }}
+          styles={{
+            input: (base) => ({
+              ...base,
+              gridTemplateColumns: '0 1fr',
+            }),
           }}
           onClearAll={() => {
             setSearchInput('');
