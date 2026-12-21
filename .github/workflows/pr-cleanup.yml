@@ -1,11 +1,11 @@
 name: Cleanup PR Environment
 # Tears down the PR application and temporary database, and deletes the preview URL comment,
-# when the PR is closed, converted to a draft, or given the `No Preview` label.
+# when the `Preview` label is removed or the PR is closed.
 # It can also be run manually with a PR number.
 
 on:
   pull_request:
-    types: [closed, converted_to_draft, labeled]
+    types: [closed, unlabeled]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -14,9 +14,10 @@ on:
         type: number
 
 # Same group as the deploy workflow, so cleanup waits for any in-flight deploy
-# instead of racing it. cancel-in-progress is false so the cleanup is never cancelled.
+# instead of racing it, and a later deploy waits for the cleanup.
+# Other labels being removed get their own group, so they never replace a waiting run.
 concurrency:
-  group: pr-env-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+  group: pr-env-${{ github.event.pull_request.number || github.event.inputs.pr_number }}${{ github.event.action == 'unlabeled' && github.event.label.name != 'Preview' && format('-skip-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 permissions:
@@ -30,13 +31,13 @@ jobs:
   teardown:
     name: Remove PR ${{ github.event.pull_request.number || github.event.inputs.pr_number }} environment
     # Fork PRs never got an environment, so there is nothing to remove
-    # `labeled` fires for every label; only `No Preview` means "tear the preview down".
+    # `unlabeled` fires for every label; only `Preview` means "tear the preview down".
+    # Closing always runs, even without the label, in case an earlier cleanup failed.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
        (github.event.action == 'closed' ||
-        github.event.action == 'converted_to_draft' ||
-        (github.event.action == 'labeled' && github.event.label.name == 'No Preview')))
+        (github.event.action == 'unlabeled' && github.event.label.name == 'Preview')))
     runs-on:
       group: Larger Runners - OpenShift Static-IP
     environment: dev

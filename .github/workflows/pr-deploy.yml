@@ -1,20 +1,23 @@
 name: 1a. Build & Deploy to PR Branch
-# Builds a preview environment for same-repository PRs that are ready for review (not drafts)
-# and do not have the `No Preview` label.
+# Builds a preview environment for open, same-repository PRs that have the `Preview` label.
+# Draft status does not matter.
 # It provisions a temporary PostGIS database, builds the application, deploys to OpenShift Gold,
-# and posts the preview URLs as a PR comment. Converting the PR to a draft or adding
-# `No Preview` tears the environment down (see pr-cleanup.yml).
+# and posts the preview URLs as a PR comment. Removing `Preview` or closing the PR tears the
+# environment down (see pr-cleanup.yml).
 
 on:
   pull_request:
-    # `unlabeled` is only acted on for `No Preview`; other label changes do not affect the preview.
-    types: [opened, synchronize, reopened, ready_for_review, unlabeled]
+    # `labeled` is only acted on for `Preview`; other label changes do not affect the preview.
+    types: [opened, synchronize, reopened, labeled]
 
 concurrency:
-  # Ineligible events (forks, drafts, `No Preview`, other labels being removed) get their own
-  # group, so they neither cancel an in-flight deploy nor compete with cleanup for the PR lock.
-  group: pr-env-${{ github.event.pull_request.number || github.ref_name }}${{ (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'No Preview') || (github.event.action == 'unlabeled' && github.event.label.name != 'No Preview')) && format('-skip-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  # Shared with pr-cleanup.yml, so only one run touches a PR's environment at a time. A newer run
+  # waits instead of cancelling, because stopping Helm partway leaves the release locked. GitHub
+  # keeps only the newest waiting run, so the last event decides the outcome.
+  # Ineligible events (forks, closed PRs, no `Preview`, other labels being added) get their own
+  # group, so they never replace a waiting deploy or cleanup.
+  group: pr-env-${{ github.event.pull_request.number }}${{ !(github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.state == 'open' && contains(github.event.pull_request.labels.*.name, 'Preview') && (github.event.action != 'labeled' || github.event.label.name == 'Preview')) && format('-skip-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -25,13 +28,14 @@ jobs:
   setup:
     runs-on: ubuntu-latest
     name: Setup Job to define outputs
-    # Same rule as the concurrency group above: same repository, not a draft, no `No Preview`
-    # label, and not the removal of some other label.
+    # Same rule as the concurrency group above: same repository, still open, has the `Preview`
+    # label, and not the addition of some other label. Labels can be added to a closed PR, which
+    # would leave an environment that nothing cleans up.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft &&
-      !contains(github.event.pull_request.labels.*.name, 'No Preview') &&
-      (github.event.action != 'unlabeled' || github.event.label.name == 'No Preview')
+      github.event.pull_request.state == 'open' &&
+      contains(github.event.pull_request.labels.*.name, 'Preview') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'Preview')
     outputs:
       environment_name: dev            # reuse the dev GitHub environment for vars/secrets
       helm_release_name: pr-${{ github.event.pull_request.number }}-ride
@@ -168,6 +172,23 @@ jobs:
         fi
 
         oc rollout status "deployment/${DB_NAME}" --timeout=5m
+
+    # A run stopped partway through Helm (cancelled by hand, or a lost runner) leaves the release
+    # pending or uninstalling, and every later upgrade fails with "another operation is in progress".
+    # The concurrency group means nothing else is using the release, so it is safe to remove.
+    # The database is not part of the release, so its data is kept.
+    - name: Remove interrupted application release
+      env:
+        PR: ${{ github.event.pull_request.number }}
+      run: |
+        RELEASE="$(helm list --pending --uninstalling --short --filter "^pr-${PR}-ride$")"
+        if [ -n "$RELEASE" ]; then
+          echo "Release ${RELEASE} was left by an interrupted run, removing it"
+          helm uninstall "$RELEASE" --wait --timeout 5m
+          oc wait pods -l "app.kubernetes.io/instance=pr-${PR}-ride" --for=delete --timeout=5m
+        else
+          echo "No interrupted release"
+        fi
 
     - name: Deploy PR application
       env:
