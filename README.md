@@ -539,7 +539,7 @@ Every line has `timestamp`, `level`, `event`, `logger` (the module) and
 | Field | What it is |
 |-------|------------|
 | `component` | `web` or `tasks` |
-| `source` | Where the activity came from: `api`, `admin`, `task` or `command`. `browser` for calls to other services that the browser made and reported |
+| `source` | Where the activity came from: `api`, `admin`, `task` or `command`. `command` is only on audit lines: find the rest of a command's lines by the `command` field. `browser` is for calls to other services that the browser made and reported |
 | `request_id` | nginx's request ID when it's 8 to 64 letters, digits or hyphens, otherwise a new UUID. It's set, with `ip`, before anything can refuse the request |
 | `correlation_id` | One user action in the frontend. Every API call made within 5 seconds of a click or key press shares it. Polls don't carry it. On a call the browser made to another service it's the last action in the 30 seconds before the call, so it's approximate |
 | `user_id`, `user_guid`, `session_id`, `ip` | Who it was: the RIDE user's ID, their IDIR or BCeID GUID, a hash of the session key, and the client's address |
@@ -565,12 +565,14 @@ Every line has `timestamp`, `level`, `event`, `logger` (the module) and
 Requests that get a 4xx or 5xx from Django REST Framework say why:
 `reason` and `reason_code`, or `invalid_fields`, which lists each failed field
 with its error codes. Field messages and submitted values are never logged. At
-most 20 fields are listed, and `invalid_fields_omitted` counts the rest. The
-framework's own sentences are cut where they would repeat the request: a parse
-error or a CSRF failure keeps the text before the detail (`JSON parse error`,
-`CSRF Failed: Referer checking failed`), and an unsupported media type has
-only its `reason_code`. The request line keeps the user who sent the request
-when they're signed out by the end of it.
+most 20 fields are listed, and `invalid_fields_omitted` counts the rest.
+`bulk_rc_invalid`, `bulk_chainup_invalid` and `notification_data_invalid` list
+their fields the same way. The framework's own sentences are cut where they
+would repeat the request: a parse error or a CSRF failure keeps the text
+before the detail (`JSON parse error`, `CSRF Failed: Referer checking
+failed`), and an unsupported media type has only its `reason_code`. The
+request line keeps the user who sent the request when they're signed out by
+the end of it.
 
 Three kinds of request are logged lower than usual, so they don't bury the
 rest. The map's poll of `/api/events/internal`, which the frontend marks with

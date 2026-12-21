@@ -172,23 +172,33 @@ def _stated_reason(data):
     return details
 
 
+def describe_field_errors(errors):
+    '''
+    invalid_fields for a serializer's errors: each failed field and its error
+    codes.  Never the messages, which can quote what was sent
+    '''
+
+    details = {}
+    fields = {}
+    _collect_codes(errors, [], fields)
+    if fields:
+        details['invalid_fields'] = dict(list(fields.items())[:MAX_INVALID_FIELDS])
+    if len(fields) > MAX_INVALID_FIELDS:
+        details['invalid_fields_omitted'] = len(fields) - MAX_INVALID_FIELDS
+    return details
+
+
 def describe_refusal(data):
     '''
     Why a DRF response refused the request, from its body: reason and
     reason_code for a top level detail, error or code, otherwise
-    invalid_fields.  Codes only for fields: their messages quote what was
-    sent
+    invalid_fields
     '''
 
     details = _stated_reason(data)
 
     if not details and isinstance(data, (dict, list, tuple)):
-        fields = {}
-        _collect_codes(data, [], fields)
-        if fields:
-            details['invalid_fields'] = dict(list(fields.items())[:MAX_INVALID_FIELDS])
-        if len(fields) > MAX_INVALID_FIELDS:
-            details['invalid_fields_omitted'] = len(fields) - MAX_INVALID_FIELDS
+        details = describe_field_errors(data)
 
     return details
 
