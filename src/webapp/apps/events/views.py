@@ -23,6 +23,7 @@ from apps.events.serializers import EventSerializer, EventHistorySerializer, Eve
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
 from apps.shared import tz_finder
+from apps.shared.request_logging import describe_field_errors
 from apps.shared.serializers import ReadOnly
 from apps.users.permissions import IsSuperuser, IsVerifiedUser
 from .enums import EventType
@@ -372,7 +373,8 @@ class RoadConditions(Events):
                         updated_events.append(RcSerializer(event, context={'request': request}).data)
                     else:
                         # Log validation errors for debugging
-                        logger.warning('bulk_rc_invalid', segment=seg_pk, errors=serializer.errors)
+                        logger.warning('bulk_rc_invalid', segment=seg_pk,
+                                       **describe_field_errors(serializer.errors))
                         continue
 
             except Segment.DoesNotExist:
@@ -489,7 +491,8 @@ class ChainUps(Events):
                             toggled_events.append(ChainUpEventSerializer(event, context={'request': request}).data)
                         else:
                             # Log validation errors for debugging
-                            logger.warning('bulk_chainup_invalid', chainup=chainup_pk, errors=serializer.errors)
+                            logger.warning('bulk_chainup_invalid', chainup=chainup_pk,
+                                           **describe_field_errors(serializer.errors))
 
                     except ChainUp.DoesNotExist:
                         continue

@@ -14,6 +14,7 @@ from huey.contrib.djhuey import db_periodic_task, lock_task, on_startup, post_ex
 
 from ..shared import log_context
 from ..shared.helpers import attach_email_images, describe_smtp_error, get_used_email_images
+from ..shared.request_logging import describe_field_errors
 from ..users.models import EmailSubscription, RIDEUser, get_task_user
 from .enums import (
     EventDisplayCategory,
@@ -294,7 +295,7 @@ def get_notification_event(event):
 
     if not serializer.is_valid():
         logger.warning('notification_data_invalid', event_id=event.id, version=event.version,
-                       errors=serializer.errors)
+                       **describe_field_errors(serializer.errors))
         return None
 
     fields = dict(serializer.validated_data) if is_chainup else get_ride_event_data(data, serializer.validated_data)
