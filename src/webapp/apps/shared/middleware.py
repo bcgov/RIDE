@@ -19,7 +19,7 @@ import uuid
 import structlog
 from django_structlog.middlewares import RequestMiddleware
 
-from .request_logging import BACKGROUND_PATHS, SANE_ID, is_background, signed_out
+from .request_logging import BACKGROUND_PATHS, REPORT_PATHS, SANE_ID, is_background, signed_out
 
 logger = structlog.get_logger(__name__)
 
@@ -84,7 +84,15 @@ class RequestLogMiddleware(RequestMiddleware):
         level = super()._log_level_for_status_code(status_code)
 
         request = _finishing.get()
-        if request is None or request.method not in ('GET', 'HEAD'):
+        if request is None:
+            return level
+
+        # A report that was accepted is in the log already, as the lines it
+        # was sent to write.  The one write this quietens, whatever its headers
+        if status_code < 400 and request.method == 'POST' and request.path in REPORT_PATHS:
+            return logging.DEBUG
+
+        if request.method not in ('GET', 'HEAD'):
             return level
 
         # The map polls every few seconds, which would bury everything else.

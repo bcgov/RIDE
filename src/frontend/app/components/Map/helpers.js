@@ -22,6 +22,7 @@ import { Feature } from 'ol';
 
 import overrides from './overrides.js';
 import { BASE_MAP_URL, MAP_STYLE_URL } from '../../env.js';
+import { apiFetch } from '../../shared/correlation.js';
 import { post } from '../../shared/helpers'
 
 import { lineStyle, lineStyle2 } from './styles.js';
@@ -437,7 +438,7 @@ export function getDRA(coords, point, map) {
   const name = 'dra lines';
   map.get('debug').getSource().remove(name);
 
-  return fetch('https://openmaps.gov.bc.ca/geo/wfs?' + params, {'mode': 'cors'})
+  return apiFetch('https://openmaps.gov.bc.ca/geo/wfs?' + params, {'mode': 'cors'})
     .then((body) => body.json())
     .then((data) => {
       let closest, feature, line;

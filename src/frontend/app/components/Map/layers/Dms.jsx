@@ -267,7 +267,10 @@ export default function DmsLayer({ sign }) {
     store.subscribe(updateSignsOnMap);
     storeDispatch(refreshDms());
     if (!fetchInterval) {
-      setFetchInterval(setInterval(() => storeDispatch(refreshDms()), EVENT_POLLING_REFRESH || 10000));
+      setFetchInterval(setInterval(
+        () => storeDispatch(refreshDms({ background: true })),
+        EVENT_POLLING_REFRESH || 10000,
+      ));
     }
   }, [map]);
 

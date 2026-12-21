@@ -14,6 +14,7 @@ import { faBug } from '@fortawesome/pro-solid-svg-icons';
 import { AlertContext, AuthContext, DebuggingContext } from './contexts';
 import { API_HOST, ENVIRONMENT, SHOW_DEBUG_CONTROL } from './env.js';
 import { apiFetch, installActionTracking } from './shared/correlation.js';
+import { setCallReporting } from './shared/externalCalls.js';
 import Alert from "./components/shared/Alert";
 import UserNavigation from "./components/shared/UserNavigation";
 
@@ -141,6 +142,7 @@ export default function Layout() {
             loginStateKnown: true,
           };
           sessionStateKnown = true;
+          setCallReporting(!!data.username);
 
           if (data.username) {
             ret.username = data.username;

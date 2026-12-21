@@ -8,16 +8,22 @@
 // instead, so the backend can keep them out of its request log and a poll
 // doesn't borrow a click's id.  Both headers go only to RIDE's own API paths,
 // never to the geocoder, router, DriveBC or other services.
+//
+// Calls to those are timed and handed to externalCalls.js, which reports them
+// to RIDE.  They carry the last action's id for EXTERNAL_WINDOW_MS, since the
+// lookups for one pin go on long after the click that placed it.
 
 import { API_HOST } from '../env.js';
 
 const ACTION_WINDOW_MS = 5000;
+const EXTERNAL_WINDOW_MS = 30000;
 const API_PATHS = /^\/(api|session|accounts)(\/|$)/;
 
 let actionId = null;
 let actionAt = 0;
 let actionCount = 0;
 let installed = false;
+let recordCall = null;
 
 function newId() {
   const crypto = globalThis.crypto;
@@ -66,20 +72,59 @@ export function isRideApi(url) {
   }
 }
 
+function recentActionId(windowMs) {
+  return actionId && Date.now() - actionAt <= windowMs ? actionId : null;
+}
+
 export function currentActionId(url) {
-  if (actionId && Date.now() - actionAt <= ACTION_WINDOW_MS && isRideApi(url)) {
-    return actionId;
+  return isRideApi(url) ? recentActionId(ACTION_WINDOW_MS) : null;
+}
+
+// Set by externalCalls.js, which imports this file and can't be imported here
+export function setCallRecorder(recorder) {
+  recordCall = recorder;
+}
+
+// fetch() for a service that isn't RIDE: the caller gets what fetch() gives,
+// and the recorder hears about it either way
+async function fetchExternal(url, options, background) {
+  const call = {
+    url,
+    background,
+    method: (options.method || 'GET').toUpperCase(),
+    action: background ? null : recentActionId(EXTERNAL_WINDOW_MS),
+    startedAt: Date.now(),
+  };
+  const started = performance.now();
+  const record = (outcome) => {
+    try {
+      recordCall({ ...call, ...outcome, duration: performance.now() - started });
+    } catch {
+      // a call that worked mustn't fail over its record
+    }
+  };
+
+  try {
+    const response = await globalThis.fetch(url, options);
+    record({ response });
+    return response;
+  } catch (error) {
+    record({ error });
+    throw error;
   }
-  return null;
 }
 
 // fetch(), adding X-Correlation-ID for RIDE's API during a user action, or
 // X-Background for a poll.  `background` isn't one of fetch's options, so it
 // stops here
 export function apiFetch(url, { background = false, ...options } = {}) {
+  if (!isRideApi(url)) {
+    return recordCall ? fetchExternal(url, options, background) : globalThis.fetch(url, options);
+  }
+
   let header;
   if (background) {
-    header = isRideApi(url) ? ['X-Background', '1'] : null;
+    header = ['X-Background', '1'];
   } else {
     const id = currentActionId(url);
     header = id ? ['X-Correlation-ID', id] : null;
