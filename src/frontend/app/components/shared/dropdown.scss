@@ -23,7 +23,7 @@
   }
 
   &.fixed-width {
-    button {
+    .ride-dropdown-button {
       width: 200px;
     }
   }
@@ -97,10 +97,17 @@
 
   &-item {
     display: block;
-    cursor: pointer;
+    width: 100%;
     padding: 0.5rem 1rem;
+    text-align: left;
     font-size: 0.875rem;
+    font-weight: 400;
     color: $Type-Primary;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
 
     &[data-focus] {
       background-color: #f3f4f6;
