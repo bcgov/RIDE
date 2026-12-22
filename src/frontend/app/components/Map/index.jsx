@@ -300,6 +300,12 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             Input,
             Option: CustomOption,
           }}
+          styles={{
+            input: (base) => ({
+              ...base,
+              gridTemplateColumns: '0 1fr',
+            }),
+          }}
           onClearAll={() => {
             setSearchInput('');
             searchRef.current?.clearValue();
