@@ -89,6 +89,8 @@ ROUTE_PLANNER_API_KEY = env('ROUTE_PLANNER_API_KEY', default='')
 # from /api/open511 on the host each request arrives with. Links in responses
 # are built from it, so they are the same however a request reached RIDE.
 OPEN511_PUBLIC_URL = env('OPEN511_PUBLIC_URL', default='')
+GBA_URL = env('GBA_URL', default='')
+GBA_API_KEY = env('GBA_API_KEY', default='')
 
 # DBC22-7326: kill switch for event notification emails
 DISABLE_EVENT_NOTIFICATIONS = env.bool('DISABLE_EVENT_NOTIFICATIONS', default=False)

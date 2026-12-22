@@ -300,6 +300,12 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             Input,
             Option: CustomOption,
           }}
+          styles={{
+            input: (base) => ({
+              ...base,
+              gridTemplateColumns: '0 1fr',
+            }),
+          }}
           onClearAll={() => {
             setSearchInput('');
             searchRef.current?.clearValue();
@@ -334,7 +340,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           map.set('base', otherBase);
           setBase(otherBase);
         }}
-      ><img src={`/images/${otherBase}.png`} alt='${otherBase}' /></button>
+      ><img src={`/images/${otherBase}.png`} alt={`Switch to ${otherBase} map`} /></button>
       {children}
     </div>
   );
