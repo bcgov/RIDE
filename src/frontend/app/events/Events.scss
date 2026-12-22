@@ -144,7 +144,17 @@
           flex: 1;
 
           .situation {
+            display: block;
             font-weight: 700;
+            text-align: left;
+            cursor: pointer;
+
+            // Ring the button, not the card, so focus is distinct from .selected
+            &:focus-visible {
+              outline: solid 2px $Focus;
+              outline-offset: 2px;
+              border-radius: 2px;
+            }
           }
           .event-id {
             font-size: 0.9rem;
