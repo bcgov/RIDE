@@ -24,16 +24,7 @@ import { getIconAndStroke } from '../../events/icons';
 import { selectFeature } from './helpers';
 import './map.scss';
 
-const Input = (props) => (
-  <components.Input
-    {...props}
-    isHidden={false}
-    onMouseDown={(e) => {
-      e.stopPropagation();
-      props.onMouseDown?.(e);
-    }}
-  />
-);
+const Input = (props) => <components.Input {...props} isHidden={false} />;
 
 const DropdownIndicator = (props) => {
   const showClear = props.selectProps.inputValue || props.selectProps.value;
