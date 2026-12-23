@@ -327,12 +327,14 @@ class TestITNAPIView(TestCase):
         response = self.client.get('/api/itn', MERRITT)
         self.assertEqual(response.status_code, 502)
 
-    @patch('apps.segments.views.time.monotonic')
+    # The view's own `time` only: patching time.monotonic itself would also
+    # feed these values to the request logging's clock
+    @patch('apps.segments.views.time')
     @patch('apps.segments.views.requests.get')
-    def test_slow_download_hits_total_deadline(self, mock_get, mock_monotonic):
+    def test_slow_download_hits_total_deadline(self, mock_get, mock_time):
         self.mock_gba(mock_get)
         mock_get.return_value.iter_content.return_value = [b'{"type": ', b'"FeatureCollection"}']
-        mock_monotonic.side_effect = [0, 5, 13]  # start, first chunk, second chunk past DEADLINE
+        mock_time.monotonic.side_effect = [0, 5, 13]  # start, first chunk, second chunk past DEADLINE
         response = self.client.get('/api/itn', MERRITT)
         self.assertEqual(response.status_code, 502)
 
