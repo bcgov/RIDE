@@ -196,7 +196,7 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError('Each point must be an object')
 
             point_id = point.get('id')
-            if not point_id or point_id in ids:
+            if not isinstance(point_id, str) or not point_id or point_id in ids:
                 raise serializers.ValidationError('Each point needs a unique id')
             ids.add(point_id)
 

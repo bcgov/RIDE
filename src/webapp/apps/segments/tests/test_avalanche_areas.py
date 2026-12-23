@@ -211,6 +211,11 @@ class TestCreate(AvalancheAreaTestCase):
         response = self.assert_invalid(points=[point('a', 'Start', self.start), point('a', 'End', self.end)])
         assert response.json() == {'points': ['Each point needs a unique id']}
 
+        # ids are text: a list or number is refused, not a crash
+        for bad in (['a'], {'a': 1}, 5):
+            response = self.assert_invalid(points=[point(bad, 'Start', self.start), point('end', 'End', self.end)])
+            assert response.json() == {'points': ['Each point needs a unique id']}
+
     def test_point_names_required(self):
         response = self.assert_invalid(points=[point('start', 'Start', self.start), point('end', '', self.end)])
         assert response.json() == {'points': ['Enter a name for this point']}
