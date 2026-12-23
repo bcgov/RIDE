@@ -99,11 +99,14 @@ class Events(viewsets.ModelViewSet):
 
         with transaction.atomic():
             event.lock_versions()
-            # not get(), as duplicated events have several latest approved versions
-            event = Event.current.filter(id=event.id).order_by('-version').first()
-            if event.status == 'Active':
+            # duplicated events have several latest approved versions
+            versions = Event.current.filter(id=event.id).order_by('-version', '-last_updated')
+            event, *duplicates = versions
+            active = event.status == 'Active'
+            if active:
                 for name, value in changes.items():
                     setattr(event, name, value)
+            if active or duplicates:  # saving also removes the duplicates
                 event.user = self.request.user
                 event.save()
 

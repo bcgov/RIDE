@@ -194,3 +194,12 @@ class TestConcurrentRequests(ConcurrentTestCase):
             response = self.send('post', f'rcs/{path}', {'eventPks': [str(event.uuid)]})
             self.assertEqual(response.status_code, 202)
             self.assert_events(status)
+
+    def test_clearing_duplicate_of_cleared_event(self):
+        self.send(*self.publish())
+        active = Event.current.get()
+        self.send('post', 'rcs/clear', {'eventPks': [str(active.uuid)]})
+        Event.objects.filter(uuid=active.uuid).update(latest_approved=True)
+
+        self.send('post', 'rcs/clear', {'eventPks': [str(active.uuid)]})
+        self.assert_events('Inactive')
