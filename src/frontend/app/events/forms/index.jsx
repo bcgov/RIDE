@@ -671,8 +671,10 @@ export class EventForm extends Component {
               <button
                 type="button"
                 className={`secondary ${pendingNextUpdate ? '' : 'disabled'}`}
-                onClick={() => {
+                onClick={(e) => {
                   if (pendingNextUpdate) {
+                    const button = e.currentTarget;
+                    button.disabled = true;
                     patch(
                       `${API_HOST}/api/events/${event.id}`,
                       { timing: { nextUpdate: pendingNextUpdate.toISOString() } },
@@ -686,7 +688,7 @@ export class EventForm extends Component {
 
                     }).catch((error) => {
                       this.props.setAlertContext?.({ message: error.message });
-                    });
+                    }).finally(() => button.disabled = false);
                   }
                 }}
               >

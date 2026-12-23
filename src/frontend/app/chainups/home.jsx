@@ -1,5 +1,5 @@
 // React
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 
 // Navigation
 import { useNavigate } from "react-router";
@@ -55,6 +55,7 @@ export default function Home() {
 
   // Helper states
   const [ chainupsMap, setChainupsMap ] = useState({});
+  const savingRef = useRef(new Set());  // chain-ups being toggled or reconfirmed
 
   // Preview state
   const [ previewChainup, setPreviewChainup ] = useState(null);
@@ -166,30 +167,41 @@ export default function Home() {
     }
 
     if (response.data?.status === 202) {
-      const newChainupsMap = { ...chainupsMap };
-      response.data.data.forEach(event => {
-        const chainupPk = event.chainup;
-        if (chainupPk) {
-          newChainupsMap[chainupPk] = event;
-        }
+      setChainupsMap((current) => {
+        const newChainupsMap = { ...current };
+        response.data.data.forEach(event => {
+          const chainupPk = event.chainup;
+          if (chainupPk) {
+            newChainupsMap[chainupPk] = event;
+          }
+        });
+        return newChainupsMap;
       });
-      setChainupsMap(newChainupsMap);
 
       setAlertContext({ message });
     }
   };
 
+  // Ignore repeat clicks on a chain-up while its request is in progress
+  const saveOnce = (chainupUuid, request, message) => {
+    if (savingRef.current.has(chainupUuid)) { return; }
+
+    savingRef.current.add(chainupUuid);
+    request()
+      .then((response) => updateChainups(response, message))
+      .finally(() => savingRef.current.delete(chainupUuid));
+  };
+
   const toggle = (chainupUuid, currentActive) => {
-    const event = getInitialChainUp();
-    toggleChainUps([chainupUuid], event).then((response) => {
-      updateChainups(response, currentActive ? 'Chain-up disabled' : 'Chain-up enabled');
-    });
+    saveOnce(
+      chainupUuid,
+      () => toggleChainUps([chainupUuid], getInitialChainUp(), !currentActive),
+      currentActive ? 'Chain-up disabled' : 'Chain-up enabled'
+    );
   };
 
   const reconfirm = (chainupUuid) => {
-    reconfirmChainUps([chainupUuid]).then((response) => {
-      updateChainups(response, 'Chain-up reconfirmed');
-    });
+    saveOnce(chainupUuid, () => reconfirmChainUps([chainupUuid]), 'Chain-up reconfirmed');
   };
 
   const getDefaultNextUpdate = () => {
