@@ -49,8 +49,8 @@ export function getChainUpEvents() {
   return get(`${API_HOST}/api/chainup-events`, {});
 }
 
-export function toggleChainUps(chainupPks, event) {
-  return postChainUpEvents('toggle', { chainupPks, eventData: event });
+export function toggleChainUps(chainupPks, event, active) {
+  return postChainUpEvents('toggle', { chainupPks, eventData: event, active });
 }
 
 export function reconfirmChainUps(chainupPks) {

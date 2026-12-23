@@ -1,5 +1,5 @@
 // React
-import { useContext, useEffect, useReducer, useState } from 'react';
+import { useContext, useEffect, useReducer, useRef, useState } from 'react';
 
 // Navigation
 import { useNavigate } from "react-router";
@@ -63,6 +63,7 @@ export default function Home() {
 
   // Helper States
   const [ rcsMap, setRcsMap ] = useState({});
+  const savingRef = useRef(new Set());  // segments being cleared or reconfirmed
 
   // Selection states
   const [ checkedSegs, setCheckedSegs ] = useState([]);
@@ -239,16 +240,24 @@ export default function Home() {
   }, [checkedSegs, rcsMap]);
 
   /* Handlers */
+  // Skip segments with a request in progress, so repeat clicks don't send another
+  const saveOnce = (segPks, handler) => {
+    const pks = segPks.filter((pk) => !savingRef.current.has(pk));
+    if (!pks.length) { return; }
+
+    pks.forEach((pk) => savingRef.current.add(pk));
+    handler(pks).finally(() => pks.forEach((pk) => savingRef.current.delete(pk)));
+  }
+
   const clearConditions = (segPks) => {
     const payload = segPks.map(pk => rcsMap[pk]?.uuid).filter(Boolean);
-    clearRcs(payload).then((response) => {
+    return clearRcs(payload).then((response) => {
       if (response.status === 202) {
         // Update road conditions map
-        const newRcsMap = { ...rcsMap };
-        response.data.forEach(rc => {
-          newRcsMap[rc.segment] = rc;
-        });
-        setRcsMap(newRcsMap);
+        setRcsMap((current) => ({
+          ...current,
+          ...Object.fromEntries(response.data.map((rc) => [rc.segment, rc]))
+        }));
 
         // Send alert
         setAlertContext({
@@ -267,14 +276,13 @@ export default function Home() {
 
   const reconfirmConditions = (segPks) => {
     const payload = segPks.map(pk => rcsMap[pk]?.uuid).filter(Boolean);
-    confirmRcs(payload).then((response) => {
+    return confirmRcs(payload).then((response) => {
       if (response.status === 202) {
         // Update road conditions map
-        const newRcsMap = { ...rcsMap };
-        response.data.forEach(rc => {
-          newRcsMap[rc.segment] = rc;
-        });
-        setRcsMap(newRcsMap);
+        setRcsMap((current) => ({
+          ...current,
+          ...Object.fromEntries(response.data.map((rc) => [rc.segment, rc]))
+        }));
 
         // Send alert
         setAlertContext({
@@ -348,11 +356,11 @@ export default function Home() {
 
         {event && event.status === 'Active' &&
           <div className={'action-row'}>
-            <div className={'action'} onClick={() => clearConditions([seg.uuid])}>
+            <div className={'action'} onClick={() => saveOnce([seg.uuid], clearConditions)}>
               <FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />
               Clear conditions
             </div>
-            <div className={'action'} onClick={() => reconfirmConditions([seg.uuid])}>
+            <div className={'action'} onClick={() => saveOnce([seg.uuid], reconfirmConditions)}>
               <FontAwesomeIcon icon={faCheck} aria-hidden="true" />
               Reconfirm conditions
             </div>
@@ -499,8 +507,8 @@ export default function Home() {
 
           {showBulkBtns &&
             <>
-              <div className={'select-btn'} onClick={() => clearConditions(checkedSegs)}>Clear selected</div>
-              <div className={'select-btn'} onClick={() => reconfirmConditions(checkedSegs)}>Reconfirm selected</div>
+              <div className={'select-btn'} onClick={() => saveOnce(checkedSegs, clearConditions)}>Clear selected</div>
+              <div className={'select-btn'} onClick={() => saveOnce(checkedSegs, reconfirmConditions)}>Reconfirm selected</div>
             </>
           }
         </div>
