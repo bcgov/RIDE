@@ -56,7 +56,7 @@ class TestHttpCall(SimpleTestCase):
 
         [line] = events(logs, 'external_request_failed')
         assert (line['log_level'], line['error_type']) == ('error', 'InvalidHeader')
-        assert 'error' not in line
+        assert 'in header value: [redacted]' in line['error']
         assert 'secret-key' not in str(logs)
 
     def test_urls_described(self):

@@ -84,6 +84,13 @@ FAILING_ROW = re.compile(
     r'(Failing row contains \().*?(?:\)(?=\.(?:\n\n|\n[A-Z]+: {2}|\n\Z|\Z))|\Z)',  # NOSONAR
     re.DOTALL,
 )
+# requests refuses a header whose value has a line break or leading space,
+# or isn't text, and quotes the value, which can be a key or token:
+# "... in header value: 'the-key\\n'" and
+# "Header part (None) from ('X-API-KEY', None) must be of type str or bytes".
+# A header's name stays: it says which one was wrong
+HEADER_VALUE = re.compile(r'(in header value: ).*')
+HEADER_PART = re.compile(r'(Header part \().*?(\) from ).*?( must be of type)')
 # "https://user:password@host/": what some URLs carry before the host, and
 # the errors that quote the URL repeat
 URL_CREDENTIALS = re.compile(r'''(?<=://)[^\s/@'"<>]{1,200}@''')
@@ -259,6 +266,9 @@ def scrub_text(text):
         text = CONFLICTING_KEY.sub(rf'\g<1>{REDACTED})', text)
     if 'Failing row contains (' in text:
         text = FAILING_ROW.sub(rf'\g<1>{REDACTED})', text)
+    if 'eader ' in text:
+        text = HEADER_VALUE.sub(rf'\g<1>{REDACTED}', text)
+        text = HEADER_PART.sub(rf'\g<1>{REDACTED}\g<2>{REDACTED}\g<3>', text)
     if '?' in text:
         text = cut_queries(text)
     if '@' in text:
@@ -269,9 +279,10 @@ def scrub_text(text):
 
 def scrub(logger, method_name, event_dict):
     '''
-    Mask personal details quoted in tracebacks and error messages, and in the
-    text of plain logging lines: email addresses, the values of PostgreSQL's
-    "Key (column)=(value)" and URLs' query strings
+    Mask personal details and secrets quoted in tracebacks and error messages,
+    and in the text of plain logging lines: email addresses, the values of
+    PostgreSQL's "Key (column)=(value)", URLs' query strings and invalid
+    header values
     '''
 
     keys = SCRUBBED_KEYS if event_dict.get('_from_structlog', True) else FOREIGN_SCRUBBED_KEYS
