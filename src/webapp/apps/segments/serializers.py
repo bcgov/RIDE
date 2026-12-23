@@ -4,7 +4,7 @@ import re
 from functools import cached_property
 
 from django.contrib.gis.gdal import GDALException
-from django.contrib.gis.geos import GEOSException, Point
+from django.contrib.gis.geos import GEOSException, LineString, Point
 from django.db.models import Q
 
 from rest_framework import serializers
@@ -31,12 +31,51 @@ MIN_LENGTH_MESSAGE = 'Place the end point at least 300m from the start point'
 NOT_MINISTRY_MESSAGE = 'Current location is not a valid Ministry road for avalanche areas'
 LINE_ENDS_MESSAGE = 'The area line must run from the start point to the end point'
 OVERLAP_MESSAGE = 'An avalanche area already exists at this location'
+LOOP_MESSAGE = (
+    'The line turns back on itself; '
+    'place the start and end points on the same side of the divided highway'
+)
 
 # DBC22-7831: within 10m is the same spot, as for chain-ups; areas overlap when
 # more than 50m of another's line is that close, which ends that touch (about
 # 10m) and roads that cross (about 20m) stay under
 OVERLAP_TOLERANCE_METRES = 10
 OVERLAP_MIN_SHARED_METRES = 50
+
+# DBC22-7831: a line turns back when it passes this close to its start or end
+# again, at least MIN_LENGTH_METRES along it from there: the router's U-turn at
+# an interchange when start and end are on opposite carriageways
+TURN_BACK_METRES = 100
+
+
+def line_part(line, start, end):
+    ''' The part of a line between two distances along it, in its own units '''
+
+    coords = line.coords
+    part = []
+    walked = 0
+    for a, b in zip(coords, coords[1:]):
+        step = math.dist(a, b)
+        if step and walked + step >= start and walked <= end:
+            # the part begins on its first step, and each step adds its end
+            alongs = [end] if part else [start, end]
+            for along in alongs:
+                t = min(max((along - walked) / step, 0), 1)
+                part.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        walked += step
+    return LineString(part or [coords[0], coords[0]], srid=line.srid)
+
+
+def turns_back(line):
+    ''' Whether a line in metres comes back past its own start or end '''
+
+    length = line.length
+    if length <= MIN_LENGTH_METRES:
+        return False
+
+    first, last = Point(line.coords[0], srid=line.srid), Point(line.coords[-1], srid=line.srid)
+    return line_part(line, MIN_LENGTH_METRES, length).distance(first) < TURN_BACK_METRES or \
+        line_part(line, 0, length - MIN_LENGTH_METRES).distance(last) < TURN_BACK_METRES
 
 
 class SegmentSerializer(serializers.ModelSerializer):
@@ -292,7 +331,8 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
     def validate_line(self, points, geometry):
         '''
         The line runs from the start point to the end point, which are at
-        least 300m apart along it, and every point lies on it in order.
+        least 300m apart along it, without turning back on itself, and every
+        point lies on it in order.
         '''
 
         try:
@@ -309,6 +349,9 @@ class AvalancheAreaSerializer(serializers.ModelSerializer):
         positions = [line.project(p) for p in located]
         if positions[-1] - positions[0] < MIN_LENGTH_METRES:
             raise serializers.ValidationError({'geometry': MIN_LENGTH_MESSAGE})
+
+        if turns_back(line):
+            raise serializers.ValidationError({'geometry': LOOP_MESSAGE})
 
         in_order = all(a < b for a, b in zip(positions, positions[1:]))
         on_line = all(line.distance(p) <= LINE_TOLERANCE_METRES for p in located[1:-1])

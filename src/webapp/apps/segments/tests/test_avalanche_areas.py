@@ -13,6 +13,10 @@ from apps.segments.models import AvalancheArea, Route, Segment, nearest_segment
 
 URL = '/api/avalanche-areas'
 ROAD = 'Highway 1'
+TURNS_BACK = (
+    'The line turns back on itself; '
+    'place the start and end points on the same side of the divided highway'
+)
 
 
 def location(coords, road=ROAD):
@@ -373,6 +377,46 @@ class TestCreate(AvalancheAreaTestCase):
         for geometry in (short_of_end, past_start):
             response = self.assert_invalid(geometry=geometry)
             assert 'geometry' in response.json()
+
+    def test_line_turns_back(self):
+        ''' A route between opposite carriageways, out past the end and back '''
+        x, y = self.start
+        beside = y + 0.0002  # about 22m, the other carriageway
+        looped = [self.start, (x + 0.015, y), (x + 0.015, beside), (x + 0.01, beside)]
+        response = self.assert_invalid(geometry={'type': 'LineString', 'coordinates': looped})
+        assert response.json() == {'geometry': [TURNS_BACK]}
+
+        # and back past the start, a longer way round
+        before = (x - 0.03, y)  # about 2.2km
+        looped = [(x, beside), (before[0], beside), before, self.end]
+        response = self.assert_invalid(geometry={'type': 'LineString', 'coordinates': looped})
+        assert response.json() == {'geometry': [TURNS_BACK]}
+
+    def test_long_line_turns_back_near_its_end(self):
+        ''' Past the end and back to within 100m of it, at the end of a long line '''
+        x, y = self.start
+        beside = y + 0.0008  # about 90m, a wide median
+        looped = [self.start, (x + 0.05, y), (x + 0.05, beside), (x + 0.04, beside)]
+        response = self.assert_invalid(
+            points=[point('start', 'Start', self.start), point('end', 'End', (x + 0.04, beside))],
+            geometry={'type': 'LineString', 'coordinates': looped},
+        )
+        assert response.json() == {'geometry': [TURNS_BACK]}
+
+    def test_line_with_bends_does_not_turn_back(self):
+        x, y = self.start
+        bends = [self.start, (x + 0.003, y + 0.002), (x + 0.006, y - 0.002), self.end]
+        self.create_area(geometry={'type': 'LineString', 'coordinates': bends})
+
+    def test_hairpin_does_not_turn_back(self):
+        ''' A switchback with legs about 2km long and 120m apart '''
+        x, y = self.start
+        top = y + 0.00108
+        hairpin = [self.start, (x + 0.03, y), (x + 0.03, top), (x + 0.002, top)]
+        self.create_area(
+            points=[point('start', 'Start', self.start), point('end', 'End', (x + 0.002, top))],
+            geometry={'type': 'LineString', 'coordinates': hairpin},
+        )
 
     def assert_midpoint_invalid(self, *midpoints):
         response = self.assert_invalid(points=[

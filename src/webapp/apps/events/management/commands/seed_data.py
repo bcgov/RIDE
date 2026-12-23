@@ -35,6 +35,7 @@ from apps.segments.serializers import (
     AvalancheAreaSerializer,
     get_active_avalanche_events,
     has_active_events,
+    turns_back,
 )
 from apps.users.models import Request
 from config.adapter import get_oidc_claims
@@ -1295,8 +1296,9 @@ class Command(BaseCommand):
     def avalanche_area_data(self, segment, line, area, taken):
         '''
         Avalanche area data for a random stretch of the line, as Map settings
-        sends it, or None if the line is too short, the stretch doesn't start
-        in the area (any area without one) or is near a taken one.
+        sends it, or None if the line is too short, the stretch turns back on
+        itself or doesn't start in the area (any area without one) or is near a
+        taken one.
         '''
 
         if segment.id in taken['segments']:
@@ -1312,7 +1314,7 @@ class Command(BaseCommand):
         path = line_stretch(line, offset / total, (offset + length) / total)
         path.srid = 4326
         local = path.transform(3005, clone=True)
-        if local.length < MIN_LENGTH_METRES + 100 or \
+        if local.length < MIN_LENGTH_METRES + 100 or turns_back(local) or \
                 any(local.distance(other) <= 2 * AVALANCHE_AREA_BUFFER_METRES for other in taken['lines']):
             return None
 

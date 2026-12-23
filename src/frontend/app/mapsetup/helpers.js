@@ -12,6 +12,7 @@ export const NOT_MINISTRY_MESSAGE = 'Current location is not a valid Ministry ro
 export const LOOKUP_FAILED_MESSAGE = 'The road could not be checked, try again';
 export const MIN_LENGTH_MESSAGE = 'Place the end point at least 300m from the start point';
 export const DELETED_MESSAGE = 'This avalanche area has already been deleted';
+export const LOOP_MESSAGE = 'The line turns back on itself; place the start and end points on the same side of the divided highway';
 
 // worded as the server words it
 export function midpointMessage(road) {
@@ -24,6 +25,12 @@ export const MIDPOINT_TOLERANCE_METRES = 100;
 
 // Start and end must be at least this far apart along the route
 export const MIN_LENGTH_METRES = 300;
+
+/* A route turns back when it passes this close to its start or end again, at
+ * least MIN_LENGTH_METRES along it from that point: the router's U-turn at an
+ * interchange when start and end are on opposite carriageways
+ */
+const TURN_BACK_METRES = 100;
 
 /* Editor keys for the points of a saved area: 'start', 'mid1', ..., 'end'.
  * Keys are also pin actions ('set mid1'), so they never contain spaces.
@@ -94,10 +101,25 @@ export function positionOnRoute(coords, line) {
   return turf.nearestPointOnLine(line, turf.point(coords), { units: 'meters' }).properties.location;
 }
 
+/* Whether a turf line string comes back past its own start or end, as a
+ * route between opposite carriageways of a divided highway does
+ */
+export function turnsBack(line) {
+  const options = { units: 'meters' };
+  const length = turf.length(line, options);
+  if (length <= MIN_LENGTH_METRES) { return false; }
+
+  const coordinates = line.geometry.coordinates;
+  const beyondStart = turf.lineSliceAlong(line, MIN_LENGTH_METRES, length, options);
+  const beforeEnd = turf.lineSliceAlong(line, 0, length - MIN_LENGTH_METRES, options);
+  return turf.pointToLineDistance(coordinates[0], beyondStart, options) < TURN_BACK_METRES ||
+    turf.pointToLineDistance(coordinates.at(-1), beforeEnd, options) < TURN_BACK_METRES;
+}
+
 /* Check points, lng/lat in order from start to end, against a route: start
- * and end at least 300m apart along it, and every point on it in order.
- * Returns the message for the first rule broken, or null.  `road` is the
- * points' road name.
+ * and end at least 300m apart along it, the route not turning back on
+ * itself, and every point on it in order.  Returns the message for the first
+ * rule broken, or null.  `road` is the points' road name.
  */
 export function routeProblem(points, route, road) {
   const line = turf.lineString(route);
@@ -106,12 +128,40 @@ export function routeProblem(points, route, road) {
   if (positions[positions.length - 1] - positions[0] < MIN_LENGTH_METRES) {
     return MIN_LENGTH_MESSAGE;
   }
+  if (turnsBack(line)) { return LOOP_MESSAGE; }
 
   const inOrder = positions.every((position, ii) => ii === 0 || positions[ii - 1] < position);
   const onRoute = points.slice(1, -1).every((coords) => (
     distanceFromRoute(coords, route) <= MIDPOINT_TOLERANCE_METRES
   ));
   return inOrder && onRoute ? null : midpointMessage(road);
+}
+
+/* The shorter of two router answers, from Promise.allSettled on a route from
+ * A to B and one from B to A, as lng/lat running from A to B.  Empty when
+ * neither has a line.  Throws when a request that failed leaves no line, or
+ * only one that turns back, which the failed one might not have.
+ */
+export function shorterRoute([forward, backward]) {
+  const line = (result) => (
+    result.status === 'fulfilled' && result.value?.route?.length > 1 ? result.value.route : null
+  );
+  const there = line(forward);
+  const back = line(backward) && [...line(backward)].reverse();
+
+  const failed = [forward, backward].find((result) => result.status === 'rejected');
+  if (!there && !back) {
+    if (failed) { throw failed.reason; }
+    return [];
+  }
+  if (!there || !back) {
+    const only = there || back;
+    if (failed && turnsBack(turf.lineString(only))) { throw failed.reason; }
+    return only;
+  }
+
+  const length = (route) => turf.length(turf.lineString(route));
+  return length(back) < length(there) ? back : there;
 }
 
 /* Order the editor's points along the route: start, midpoints, end */

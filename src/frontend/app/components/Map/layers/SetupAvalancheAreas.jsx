@@ -30,7 +30,7 @@ import {
   DELETED_MESSAGE, LOCKED_MESSAGE, LOOKUP_FAILED_MESSAGE, MIDPOINT_TOLERANCE_METRES, MIN_LENGTH_METRES,
   NOT_MINISTRY_MESSAGE, NO_ROAD_MESSAGE, NO_SERVICE_AREA_MESSAGE, SAME_ROAD_MESSAGE, distanceFromRoute,
   getReferences, getRoadName, isMidpoint, midpointMessage, orderPoints, pointKey, pointTitle, positionOnRoute,
-  routeProblem, withoutToast,
+  routeProblem, shorterRoute, withoutToast,
 } from '../../../mapsetup/helpers';
 import { areaAt } from '../../../mapsetup/EditChainUp';
 import MapCallout, { PointMarker, placeCallout } from '../../../mapsetup/MapCallout';
@@ -591,16 +591,21 @@ export default function SetupAvalancheAreasLayer({
   };
 
   /* The route between two lng/lat points: empty when none is found, and
-   * undefined once a later request has replaced this one
+   * undefined once a later request has replaced this one.
+   *
+   * Routed both ways, keeping the shorter, as getNonDirectionalRoute does: on
+   * a divided highway a pin can snap to the carriageway running the other
+   * way, and the router then drives away from the other pin to turn around.
+   * A line found from `to` is reversed so it still runs from `from`.
    */
   const route = async (from, to) => {
     const token = ++routeRef.current;
     dispatchRef.current({ type: 'update lookup', key: 'route', value: true });
 
     try {
-      const result = await getRoute(from, to);
+      const results = await Promise.allSettled([getRoute(from, to), getRoute(to, from)]);
       if (token !== routeRef.current) { return undefined; }
-      return result?.route?.length > 1 ? result.route : [];
+      return shorterRoute(results);
 
     } catch (error) {
       if (token !== routeRef.current) { return undefined; }
