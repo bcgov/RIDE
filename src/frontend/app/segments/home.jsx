@@ -356,14 +356,14 @@ export default function Home() {
 
         {event && event.status === 'Active' &&
           <div className={'action-row'}>
-            <div className={'action'} onClick={() => saveOnce([seg.uuid], clearConditions)}>
+            <button type="button" className={'action'} onClick={() => saveOnce([seg.uuid], clearConditions)}>
               <FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />
               Clear conditions
-            </div>
-            <div className={'action'} onClick={() => saveOnce([seg.uuid], reconfirmConditions)}>
+            </button>
+            <button type="button" className={'action'} onClick={() => saveOnce([seg.uuid], reconfirmConditions)}>
               <FontAwesomeIcon icon={faCheck} aria-hidden="true" />
               Reconfirm conditions
-            </div>
+            </button>
           </div>
         }
       </div>
@@ -507,8 +507,8 @@ export default function Home() {
 
           {showBulkBtns &&
             <>
-              <div className={'select-btn'} onClick={() => saveOnce(checkedSegs, clearConditions)}>Clear selected</div>
-              <div className={'select-btn'} onClick={() => saveOnce(checkedSegs, reconfirmConditions)}>Reconfirm selected</div>
+              <button type="button" className={'select-btn'} onClick={() => saveOnce(checkedSegs, clearConditions)}>Clear selected</button>
+              <button type="button" className={'select-btn'} onClick={() => saveOnce(checkedSegs, reconfirmConditions)}>Reconfirm selected</button>
             </>
           }
         </div>
