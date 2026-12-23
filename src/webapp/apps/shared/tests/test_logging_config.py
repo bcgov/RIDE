@@ -237,7 +237,8 @@ class TestScrub(SimpleTestCase):
             text = refused(value)
             scrubbed = scrub_text(text)
 
-            assert str(value).strip() not in scrubbed and 'secret' not in scrubbed, text
+            assert str(value).strip() not in scrubbed, text
+            assert 'secret' not in scrubbed, text
             assert REDACTED in scrubbed, text
         # the name says which header it was
         assert scrub_text(refused(12345)) == \
