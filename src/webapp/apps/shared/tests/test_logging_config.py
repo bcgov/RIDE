@@ -9,6 +9,7 @@ import time
 from unittest.mock import patch
 
 import huey.consumer
+import requests
 import structlog
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
@@ -223,6 +224,49 @@ class TestScrub(SimpleTestCase):
             ('at https://x/app.js?v=9:10\n', 'at https://x/app.js:10\n'),
         ):
             assert self.scrubbed(frame, 'stack') == scrubbed, frame
+
+    def test_invalid_header_values(self):
+        def refused(value):
+            try:
+                requests.Request('GET', 'https://gba.example/wfs', headers={'X-API-KEY': value}).prepare()
+            except requests.exceptions.InvalidHeader as error:
+                return str(error)
+            raise AssertionError(value)
+
+        for value in ('secret-key\n', ' secret-key', 'secret\r\nkey', b'secret-key\n', 12345):
+            text = refused(value)
+            scrubbed = scrub_text(text)
+
+            assert str(value).strip() not in scrubbed and 'secret' not in scrubbed, text
+            assert REDACTED in scrubbed, text
+        # the name says which header it was
+        assert scrub_text(refused(12345)) == \
+            f"Header part ({REDACTED}) from {REDACTED} must be of type str or bytes, not <class 'int'>"
+        assert scrub_text("Invalid ... in header name: 'X-API-KEY '") == "Invalid ... in header name: 'X-API-KEY '"
+
+    def test_invalid_header_value_in_a_traceback(self):
+        config = build_formatter('json')
+        formatter = config.pop('()')(**config)
+        key = '-'.join(('secret', 'key\n'))  # the traceback quotes this line, so not the key itself
+        try:
+            requests.get('https://gba.invalid/wfs', headers={'X-API-KEY': key}, timeout=1)
+        except requests.exceptions.InvalidHeader as error:
+            line = json.loads(formatter.format(make_record('apps.test', logging.ERROR, 'event_route_failed',
+                                                            error=error)))
+
+        assert 'InvalidHeader' in line['exception']
+        assert 'secret-key' not in json.dumps(line)
+
+    def test_invalid_header_value_in_an_open511_failure(self):
+        from apps.events.open511 import describe_sync_failure
+
+        try:
+            requests.post('https://open511.invalid/events', headers={'X-API-KEY': 'secret-key\n'}, timeout=1)
+        except requests.exceptions.InvalidHeader as error:
+            details = describe_sync_failure(error)
+
+        assert details['reason'] == 'InvalidHeader'
+        assert 'secret-key' not in str(details)
 
     def test_traceback_lines_kept(self):
         text = ('  File "/usr/local/lib/python3.13/site-packages/django/db/backends/utils.py", line 105, in _execute\n'
