@@ -186,14 +186,18 @@ class ChainUpAPIView(ModelViewSet):
 
 class AvalancheAreaAPIView(ModelViewSet):
     '''
-    DBC22-7831: avalanche areas, managed by approvers in Map Setup, as chain-ups
-    are.  An area can't be changed or deleted while it has active avalanche
-    events on it.
+    DBC22-7831: avalanche areas, managed by superusers in Map Setup, as chain-ups
+    are, and read by approvers.  An area can't be changed or deleted while it
+    has active avalanche events on it.
     '''
 
     serializer_class = AvalancheAreaSerializer
-    permission_classes = [IsApprover]
     lookup_field = 'id'
+
+    def get_permissions(self):
+        if self.request.method in permissions.SAFE_METHODS:
+            return [IsApprover()]
+        return [IsSuperuser()]
 
     def get_queryset(self):
         return AvalancheArea.current.select_related('area', 'user').order_by('name')
