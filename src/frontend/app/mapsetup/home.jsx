@@ -770,7 +770,7 @@ export default function Home() {
               dispatch={dispatch}
               filter={filter}
               visible={selectedLayer === 'avalanche'}
-              canEdit={!!authContext.is_approver}
+              canEdit={!!authContext.is_superuser}
               closing={closing}
               saving={saving}
               onSelect={setSelected} />

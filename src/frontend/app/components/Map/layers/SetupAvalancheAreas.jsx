@@ -45,7 +45,7 @@ import {
 } from '../styles';
 import { pinLocation } from './Pins';
 
-/* DBC22-7831: avalanche areas on the Map Setup page, and, for approvers, the
+/* DBC22-7831: avalanche areas on the Map Setup page, and, for superusers, the
  * pins and route for creating or editing one.
  *
  * Pins and the route have their own layers.  The editor holds each point's

@@ -76,7 +76,7 @@ class ChainUp(SegmentBase):
 class AvalancheArea(VersionedModel):
     '''
     DBC22-7831: a stretch of road that often gets avalanche deposits, set up
-    by approvers in Map Setup.
+    by superusers in Map Setup.
 
     `points` holds the start point, any midpoints in road order, and the end
     point.  Each is `{ id, name, description, location }`, where `location`

@@ -139,15 +139,31 @@ class TestPermissions(AvalancheAreaTestCase):
         ).status_code == 403
         assert self.client.delete(f'{URL}/{area["id"]}').status_code == 403
 
-    def test_approver_can_create_edit_and_delete(self):
+    def test_approver_can_read_but_not_write(self):
+        area = self.create_area()
         self.client.force_login(self.approver)
+
+        assert self.client.get(URL).status_code == 200
+        assert self.client.get(f'{URL}/{area["id"]}').status_code == 200
+        x, y = self.start
+        assert self.client.get(f'{URL}/routes', {'lng': x, 'lat': y}).status_code == 200
+
+        assert self.client.post(URL, self.payload(), content_type='application/json').status_code == 403
+        assert self.client.patch(
+            f'{URL}/{area["id"]}', {'name': 'Renamed'}, content_type='application/json'
+        ).status_code == 403
+        assert self.client.put(f'{URL}/{area["id"]}', self.payload(), content_type='application/json').status_code == 403
+        assert self.client.delete(f'{URL}/{area["id"]}').status_code == 403
+        assert self.listed()[area['id']]['version'] == 0
+
+    def test_superuser_can_create_edit_and_delete(self):
+        self.client.force_login(self.superuser)
 
         response = self.client.post(URL, self.payload(), content_type='application/json')
         assert response.status_code == 201, response.content
         area = response.json()
-        assert area['user']['id'] == self.approver.id
+        assert area['user']['id'] == self.superuser.id
 
-        assert self.client.get(URL).status_code == 200
         response = self.client.patch(f'{URL}/{area["id"]}', {'name': 'Renamed'}, content_type='application/json')
         assert response.status_code == 200, response.content
         assert self.client.delete(f'{URL}/{area["id"]}').status_code == 204
