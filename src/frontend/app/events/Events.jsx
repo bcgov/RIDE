@@ -151,7 +151,7 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
 
       <div className='body'>
         <div className='icon-row'>
-          <div className='icon'><img src={getPlainIcon(event, 'active')} /></div>
+          <div className='icon'><img src={getPlainIcon(event, 'active')} alt='' /></div>
 
           <div className='name'>
             <div className='situation'>
