@@ -3,6 +3,7 @@ set -e
 
 . /vault/secrets/secrets.env
 
+VITE_API_HOST="${VITE_API_HOST_OVERRIDE:-$VITE_API_HOST}"
 SHARED_CONFIG="${SHARED_VOLUME_PATH:-/shared-config}"
 STATIC_ASSETS="/usr/share/caddy/html"
 CADDYFILE_SOURCE="/etc/caddy/Caddyfile"
