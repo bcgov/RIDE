@@ -4,6 +4,7 @@
 import * as turf from '@turf/turf';
 
 import { API_HOST } from '../../env.js';
+import { apiFetch } from '../../shared/correlation.js';
 import { get } from '../../shared/helpers.js';
 import { ll2bc } from './helpers.js';
 
@@ -27,7 +28,7 @@ function wfsParams(typeNames, cql, count = 100) {
 }
 
 async function wfs(typeNames, cql, count) {
-  const response = await fetch(`${OPENMAPS_WFS}?${wfsParams(typeNames, cql, count)}`, { mode: 'cors' });
+  const response = await apiFetch(`${OPENMAPS_WFS}?${wfsParams(typeNames, cql, count)}`, { mode: 'cors' });
   if (!response.ok) { throw new Error(`openmaps returned ${response.status}`); }
   return response.json();
 }
@@ -70,7 +71,7 @@ async function getIntersections(coords) {
     excludeUnits: false,
     onlyCivic: false,
   });
-  const response = await fetch(`https://geocoder.api.gov.bc.ca/intersections/near.json?${params}`, { mode: 'cors' });
+  const response = await apiFetch(`https://geocoder.api.gov.bc.ca/intersections/near.json?${params}`, { mode: 'cors' });
   if (!response.ok) { throw new Error(`geocoder returned ${response.status}`); }
   const data = await response.json();
   const point = turf.point(coords);

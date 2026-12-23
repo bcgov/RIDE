@@ -557,7 +557,7 @@ Every line has `timestamp`, `level`, `event`, `logger` (the module) and
 | `auth` | `user_logged_in`, `user_logged_out`, `user_login_failed`, `user_signed_up`, `login_denied_inactive`, `social_login_failed`, `social_account_linked`, `social_account_unlinked`, `access_requested`. Sign ins and failed sign ins carry the `user_agent` |
 | `audit` | `record_created`, `record_updated` and `record_deleted` with `model` and `object_id`, `records_*` with a `count` for bulk changes (the Django admin's actions, the chain up reassignment and the management commands; none when nothing changed), `relation_changed` for organization, group and permission changes, a group's own permissions included, and `admin_action` for a Django admin action that has run, with `select_across`. `relation_changed` lists the `related_ids` that were added, removed or cleared, and isn't logged when nothing changed. A save that means more than an edit logs a second line: `event_approved`, `event_cleared` or `event_reactivated` with the `version`, and `user_deactivated`, `user_reactivated`, `user_staff_granted`, `user_staff_revoked`, `user_superuser_granted` or `user_superuser_revoked` |
 | `task` | `task_started` (at `DEBUG`), `task_finished` (with `duration_ms` and what the task returned, as `result`), `task_failed`, and `task_skipped_locked` with `consecutive_skips` |
-| `external` | `external_request` and `external_request_failed` for the Route Planner, Open511, the geocoder and Keycloak, with `service`, `method`, `url` (no query string, and no user name or password), `status_code` and `duration_ms`: `error` when the call fails or the service answers 5xx, `warning` for 4xx. The calls allauth makes to Keycloak at sign in are included. Email sends log lines with `service` set to `smtp` and counts. `notifications_failed_will_retry`, for a queued notification that will be tried again, has the cause's `error_type`, its `smtp_code` when there is one, `waiting_min` (minutes since it was queued) and no traceback. Calls the browser makes itself are here too, with `source` set to `browser`: see below |
+| `external` | `external_request` and `external_request_failed` for the Route Planner, Open511, the geocoder, Keycloak and GBA's ITN lines (`gba`), with `service`, `method`, `url` (no query string, and no user name or password), `status_code` and `duration_ms`: `error` when the call fails or the service answers 5xx, `warning` for 4xx. A call that fails has its `error_type` and, as `error`, the message without its query string, except for an invalid header, whose message quotes its value. The calls allauth makes to Keycloak at sign in are included. Email sends log lines with `service` set to `smtp` and counts. `notifications_failed_will_retry`, for a queued notification that will be tried again, has the cause's `error_type`, its `smtp_code` when there is one, `waiting_min` (minutes since it was queued) and no traceback. Calls the browser makes itself are here too, with `source` set to `browser`: see below |
 | `client` | `client_error`, a `warning`: a JavaScript error the frontend reported, with `kind` (`error`, `unhandledrejection` or `boundary`), `error` (the message), `stack` and `page` (the path only, and only when it starts with `/`). All three are scrubbed before they're cut to length |
 | `command` | `command_started`, then `command_finished` or `command_failed`, with `duration_ms`, for every command `manage.py` runs. A command that raises has the traceback. One that exits with a status, or raises Django's `CommandError` under `--traceback`, has its `exit_code` and the `error_type` behind it, never the message, which can quote what was typed: an `error` when an exception is behind the exit, a `warning` for a bare status. `runserver` restarting after a file change is `command_finished` with `reloading`. `migrations_applied` lists the `migrations` a `migrate` run applied, and any it `reverted` |
 | `app` | Everything else |
@@ -597,6 +597,14 @@ lock. It's a `warning` for the first 4 skips in a row, an `error` on the 5th
 and every 15th after it, and `DEBUG` in between, since a lock held that long
 is probably stuck. The count starts again when the task runs or the worker
 restarts.
+
+The map's "Get data" panel asks `/api/itn` for GBA's ITN lines. A lookup that
+fails logs `itn_lookup_failed`, a `warning` with the `error_type`, after the
+call's own `external_request` or `external_request_failed` line. The call is
+logged when the headers arrive, so a download cut off at the view's 12 second
+deadline is an `external_request` at `info`, then `itn_lookup_failed` with
+`Timeout`. `itn_lookup_not_configured` means `GBA_URL` or `GBA_API_KEY` isn't
+set.
 
 A queued Open511 row is retried every minute. Each failed attempt logs one
 `open511_sync_failed` with `attempt` and `reason`: `validation` with Open511's
@@ -655,7 +663,8 @@ worker process.
 
 The browser calls some services itself: the Route Planner when a route is
 drawn, the geocoder, GeoBC's WFS, BCGNWS, the routable locations service,
-DriveBC's signs and the map's style. It reports those calls to
+DriveBC's signs and the map's style, the "Get data" panel's GeoBC WFS and
+geocoder lookups included. It reports those calls to
 `POST /api/external-calls` every 10 seconds, and when the page is hidden or
 closed, and they're logged like the backend's own, with `source` set to
 `browser`. They're the browser's word, so an alert may want to leave them out.

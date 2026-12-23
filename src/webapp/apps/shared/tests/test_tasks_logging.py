@@ -49,6 +49,16 @@ class TestHttpCall(SimpleTestCase):
         assert 'svc_user' not in str(logs)
         assert 's3cret' not in str(logs)
 
+    def test_an_invalid_header_is_not_quoted(self):
+        # requests refuses a value with a line break, quoting it, before it connects
+        with capture() as logs, self.assertRaises(requests.exceptions.InvalidHeader):
+            http.call('gba', 'GET', requests.get, 'https://gba.invalid/wfs', headers={'X-API-KEY': 'secret-key\n'})
+
+        [line] = events(logs, 'external_request_failed')
+        assert (line['log_level'], line['error_type']) == ('error', 'InvalidHeader')
+        assert 'error' not in line
+        assert 'secret-key' not in str(logs)
+
     def test_urls_described(self):
         for url, described in (('https://router.example/route.json?a=1', 'https://router.example/route.json'),
                                ('http://[::1]:8080/x', 'http://[::1]:8080/x'),

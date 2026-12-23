@@ -1,6 +1,6 @@
 '''
-Calls to other services (Keycloak, the Route Planner, the geocoder, Open511)
-in the log, category external: which service, how long it took and what it
+Calls to other services (Keycloak, the Route Planner, the geocoder, Open511,
+GBA) in the log, category external: which service, how long it took and what it
 answered, so a failure names the service that failed.
 
 The browser calls some services itself (the Route Planner when a route is
@@ -16,6 +16,7 @@ import re
 import time
 from urllib.parse import urlsplit
 
+import requests
 import structlog
 
 from config.logging import scrub_text
@@ -99,11 +100,14 @@ def call(service, method, send, url, quiet=False, **kwargs):
     try:
         response = send(url, **kwargs)
     except Exception as error:
-        # scrubbed before it's cut: an address cut in half isn't recognised later
+        # An invalid header's message quotes its value, which can be a key or
+        # token, so only its class is logged
+        if not isinstance(error, requests.exceptions.InvalidHeader):
+            # scrubbed before it's cut: an address cut in half isn't recognised later
+            details['error'] = scrub_text(QUERY_STRING.sub('', str(error)))[:500]
         logger.log(logging.DEBUG if quiet else logging.ERROR, 'external_request_failed', **details,
                    duration_ms=round((time.monotonic() - started) * 1000, 1),
-                   error_type=type(error).__name__,
-                   error=scrub_text(QUERY_STRING.sub('', str(error)))[:500])
+                   error_type=type(error).__name__)
         raise
 
     status = getattr(response, 'status_code', None)
