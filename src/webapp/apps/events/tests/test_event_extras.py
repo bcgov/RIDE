@@ -22,7 +22,6 @@ from apps.events.templatetags.event_extras import (
     location_blocks,
     location_extent,
     no_autolink,
-    sub_type_label,
 )
 
 WEEKDAYS = {'mon': True, 'tue': True, 'wed': True, 'thu': True, 'fri': True, 'sat': False, 'sun': False}
@@ -85,9 +84,6 @@ class EventExtrasTest(SimpleTestCase):
         assert item_changes(current, 'impacts') == [
             ('Both lanes closed', 'added'), ('Blasting', ''), ('Single lane alternating', 'removed'),
         ]
-
-    def test_sub_type_label(self):
-        assert sub_type_label(event(event_sub_type='ROAD_CONSTRUCTION')) == 'Road construction'
 
     def test_in_effect_until_end(self):
         item = event(start=datetime.datetime(2020, 1, 1, tzinfo=UTC),

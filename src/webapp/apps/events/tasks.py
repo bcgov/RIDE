@@ -285,7 +285,7 @@ def get_notification_event(event):
         fields.setdefault('delay_unit', 'minutes')
         fields.setdefault('additional', '')
         fields.setdefault('link', '')
-        fields.setdefault('event_sub_type', '')  # as DBC's RIDEChainupSerializer
+        fields.setdefault('situation_name', '')
         fields.setdefault('closest_landmark', '')
 
     # DBC stores the location as a geometry
