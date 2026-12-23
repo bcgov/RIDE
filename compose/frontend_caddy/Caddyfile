@@ -8,9 +8,9 @@
     }
 
     cache {
-        allowed_http_verbs GET HEAD PURGE # nots sure if this is actually needed.
+        allowed_http_verbs GET HEAD PURGE # not sure if this is actually needed.
 
-        ttl 15s
+        ttl 30s
         stale 1m
         api {
             souin
@@ -23,7 +23,7 @@
         key {
             disable_host
             disable_method
-            headers X-Cache-Encoding
+            headers Accept X-Cache-Encoding X-Cache-Host
         }
         redis {
             url {$ENVIRONMENT}-ride-redis:6379
@@ -180,6 +180,30 @@ ride.th.gov.bc.ca:3000, :3000 {
         abort @blocked
         encode zstd gzip
         reverse_proxy {env.ENVIRONMENT}-ride-webapp:80
+    }
+
+    @open511 path /api/open511 /api/open511/*
+    handle @open511 {
+        @bypass header Cachebypass *
+
+        handle @bypass {
+            encode zstd gzip
+            reverse_proxy {env.ENVIRONMENT}-ride-webapp:80
+        }
+
+        route {
+            map {header.Accept-Encoding} {cache_encoding} {
+                ~(?i)\bzstd\b          zstd
+                ~(?i)\b(br|brotli)\b   br
+                ~(?i)\bgzip\b          gzip
+                default                identity
+            }
+            request_header X-Cache-Encoding {cache_encoding}
+            request_header X-Cache-Host {host}
+            cache
+            encode zstd gzip
+            reverse_proxy {env.ENVIRONMENT}-ride-webapp:80
+        }
     }
 
     handle /api/* {
