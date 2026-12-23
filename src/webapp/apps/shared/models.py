@@ -354,7 +354,7 @@ class VersionedModel(models.Model):
         ''' Serialize saves of this entity until the transaction ends; call inside atomic. '''
         with connection.cursor() as cursor:
             cursor.execute(
-                'SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))', [self._meta.db_table, self.id]
+                'SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s::text))', [self._meta.db_table, self.id]
             )
 
     def get_current(self):
