@@ -1,53 +1,10 @@
-.rcs-form-container {
-  width: 446px;
+.form.rcs-form-container {
+  width: 392px;
+  // Lets the edit bar stretch over the preview beside it (PanelPair.scss)
+  overflow: visible;
 
-  #event-form {
-    &.rcs-form {
-      .form-header {
-        display: flex;
-        flex-direction: row;
-        justify-content: space-between;
-
-
-        .title {
-          align-items: center;
-
-          .text {
-            font-size: 20px;
-            line-height: 34px;
-            padding-top: 4px;
-          }
-
-        }
-      }
-
-      .form-body {
-        padding: 0 12px;
-        position: relative;
-        overflow: hidden;
-
-        .section {
-          &.buttons {
-            box-shadow: 0 6.4px 14.4px 0 #00000021;
-            width: calc(100% - 24px);
-            position: absolute;
-            bottom: 0;
-          }
-        }
-
-        .conditions {
-          .caption {
-            p {
-              font-size: 14px;
-              line-height: 21px;
-              margin-top: 4px;
-              margin-bottom: 6px;
-            }
-          }
-        }
-      }
-    }
+  #event-form.rcs-form {
+    // The side panel has square corners
+    --ride-panel-corner: 0;
   }
-
 }
-

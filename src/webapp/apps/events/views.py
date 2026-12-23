@@ -17,18 +17,18 @@ from rest_framework.response import Response
 
 from apps.events.models import Event, Condition
 from apps.events.open511 import build_event_description
-from apps.events.permissions import EventServiceAreaPermission
+from apps.events.permissions import EventServiceAreaPermission, get_user_service_areas
 from apps.events.serializers import EventSerializer, EventHistorySerializer, EventDiffSerializer, ConditionSerializer
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
 from apps.shared import tz_finder
 from apps.shared.serializers import ReadOnly
-from apps.users.permissions import IsSuperuser, IsVerifiedUser
+from apps.users.permissions import IsApprover, IsSuperuser, IsVerifiedUser
 from .enums import EventType
-from .helpers import get_default_next_update, get_chainup_next_update
+from .helpers import get_default_next_update, get_chainup_next_update, get_reconfirm_next_update
 from .models import Note, TrafficImpact
 from .serializers import NoteSerializer, PendingSerializer, PublicEventSerializer, RcSerializer, ChainUpEventSerializer
-from .serializers import TrafficImpactSerializer
+from .serializers import AvalancheEventSerializer, TrafficImpactSerializer
 
 
 @dataclass
@@ -52,6 +52,46 @@ class EventPreview:
     last_updated: datetime.datetime | None = None
     next_update: datetime.datetime | None = None
     link: str | None = None
+
+    @classmethod
+    def from_payload(cls, data):
+        ''' The preview of an unsaved form payload, after move_keys '''
+
+        segment_data = data.get('segment')
+        segment = Segment.objects.filter(uuid=segment_data['uuid']).first() if segment_data else None
+
+        chainup_data = data.get('chainup')
+        chainup = ChainUp.objects.filter(uuid=chainup_data['uuid']).first() if chainup_data else None
+
+        return cls(
+            situation=data.get('situation') or 0,
+            event_type=data.get('event_type'),
+            conditions=data.get('conditions') or [],
+            start_time=parse_preview_datetime(data.get('start_time')),
+            end_time=parse_preview_datetime(data.get('end_time')),
+            schedules=data.get('schedules') or [],
+            delay_amount=data.get('delay_amount') or 0,
+            delay_unit=data.get('delay_unit') or 'minutes',
+            impacts=data.get('impacts') or [],
+            restrictions=data.get('restrictions') or [],
+            additional=data.get('additional') or '',
+            segment=segment,
+            start=data.get('start') or {},
+            end=data.get('end'),
+            chainup=chainup,
+            last_updated=parse_preview_datetime(data.get('last_updated')),
+            next_update=parse_preview_datetime(data.get('next_update')),
+            link=data.get('link', '')
+        )
+
+
+def parse_preview_datetime(value):
+    ''' An ISO datetime from a preview payload, or None if it can't be read '''
+
+    try:
+        return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except (TypeError, ValueError, AttributeError):
+        return None
 
 
 class Events(viewsets.ModelViewSet):
@@ -88,44 +128,24 @@ class Events(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         return super().create(request, *args, **kwargs)
 
+    # atomic, as create, so an avalanche event's overlap check holds until it's saved
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
     @action(detail=False, methods=['post'], url_path='description')
     def preview_description(self, request):
         # Builds preview description / IVR from an unsaved form payload
         data = copy.deepcopy(request.data) if isinstance(request.data, dict) else json.loads(json.dumps(request.data))
-        EventSerializer(data=data, partial=True, context={'request': request})  # mutates data via move_keys
+        serializer = EventSerializer(data=data, partial=True, context={'request': request})  # mutates data via move_keys
 
-        def parse_dt(value):
-            try:
-                return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
-            except (TypeError, ValueError, AttributeError):
-                return None
+        # an avalanche area's event is described at its points, as it will be saved
+        try:
+            serializer.apply_avalanche_location(data, preview=True)
+        except ValidationError:
+            pass
 
-        segment_data = data.get('segment')
-        segment = Segment.objects.filter(uuid=segment_data['uuid']).first() if segment_data else None
-
-        chainup_data = data.get('chainup')
-        chainup = ChainUp.objects.filter(uuid=chainup_data['uuid']).first() if chainup_data else None
-
-        preview_data = EventPreview(
-            situation=data.get('situation') or 0,
-            event_type=data.get('event_type'),
-            conditions=data.get('conditions') or [],
-            start_time=parse_dt(data.get('start_time')),
-            end_time=parse_dt(data.get('end_time')),
-            schedules=data.get('schedules') or [],
-            delay_amount=data.get('delay_amount') or 0,
-            delay_unit=data.get('delay_unit') or 'minutes',
-            impacts=data.get('impacts') or [],
-            restrictions=data.get('restrictions') or [],
-            additional=data.get('additional') or '',
-            segment=segment,
-            start=data.get('start') or {},
-            end=data.get('end'),
-            chainup=chainup,
-            last_updated=parse_dt(data.get('last_updated')),
-            next_update=parse_dt(data.get('next_update')),
-            link=data.get('link', '')
-        )
+        preview_data = EventPreview.from_payload(data)
 
         return Response({
             'description': build_event_description(preview_data),
@@ -452,6 +472,78 @@ class ChainUps(Events):
             return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': reconfirmed_events}, status=status.HTTP_202_ACCEPTED)
+
+
+class AvalancheEvents(viewsets.ReadOnlyModelViewSet):
+    '''
+    DBC22-7472: active avalanche events for the Avalanche page, linked to an
+    avalanche area or not, in the user's service areas.  Approvers only, so
+    not a subclass of Events, which lets anyone read.
+    '''
+
+    serializer_class = AvalancheEventSerializer
+    permission_classes = [IsApprover]
+    lookup_field = 'id'
+
+    def get_queryset(self):
+        # the latest version, while it or the latest approved one is active
+        active = Event.objects.filter(Q(latest=True) | Q(latest_approved=True), status='Active', deleted=False)\
+                              .filter(Q(category='Avalanche') | Q(avalanche_area__isnull=False))
+        queryset = Event.last.filter(id__in=active.values('id')).select_related(
+            'user',
+            'segment',
+            'chainup',
+        ).prefetch_related(
+            'user__socialaccount_set',
+        ).defer(
+            'segment__geometry',
+            'chainup__geometry',
+        )
+
+        user = self.request.user
+        if not user.is_superuser:
+            areas = get_user_service_areas(user)
+            queryset = queryset.filter(Q(service_area__in=areas) | Q(service_area__parent__in=areas))
+
+        if self.action == 'reconfirm':
+            # held until the reconfirmed version is saved
+            queryset = queryset.select_for_update(of=('self',))
+
+        return queryset
+
+    @action(detail=True, methods=['post'])
+    def reconfirm(self, request, id=None):
+        '''
+        Record that an approver has checked the event, and move an incident's
+        next update forward.  Refused while a change awaits approval, as saving
+        would take it out of the approval queue.
+        '''
+
+        try:
+            with transaction.atomic():
+                event = self.get_object()
+                if event.status != 'Active':
+                    return Response({'detail': 'Only active events can be reconfirmed'},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                if not event.approved:
+                    return Response({'detail': 'Approve or reject the change awaiting approval first'},
+                                    status=status.HTTP_400_BAD_REQUEST)
+
+                # incidents managed by end time only, and planned events, keep theirs
+                if event.event_type == 'Incident' and event.next_update is not None:
+                    event.next_update = get_reconfirm_next_update(event.severity) or event.next_update
+
+                # the time makes a new version even when only the user changes
+                now = datetime.datetime.now(tz=datetime.timezone.utc)
+                event.user = request.user
+                event.meta = {'source': 'reconfirm_avalanche', 'reconfirmed': now.isoformat()}
+                event.save()
+
+        except ValidationError as exc:
+            # queueing the Open511 sync failed, so nothing is saved
+            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(self.get_serializer(event).data)
 
 
 # DBC22-8073: read only; events are created and changed through Events, which

@@ -1,9 +1,9 @@
 // React
-import { useContext, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
 
 // Navigation
-import { useNavigate, useSearchParams } from 'react-router';
-import { shallowEqual, useSelector } from 'react-redux';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 import { createSelector } from '@reduxjs/toolkit';
 
 // OpenLayers
@@ -22,15 +22,17 @@ import Tabs from '../shared/Tabs';
 import Bubble from '../shared/Bubble';
 import RequestOrgForm from '../users/forms/requestOrg';
 
-import EventForm, { getInitialEvent } from './forms';
+import EventForm, { getInitialEvent, getVisibilityLayer } from './forms';
 import reducer from './forms/reducer';
 import Dms from './Dms';
 import Preview from './Preview';
 import Queue from './Queue';
 import Events from './Events';
 
+import { set } from '../slices';
 import { memoizedPending, selectAllEvents, selectEventsLoaded } from '../slices/events';
 import { rememberReturnPath } from '../shared/helpers';
+import { editsOnAvalanchePage } from '../shared/data/avalanche';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 
 // Styling
@@ -48,6 +50,10 @@ const NO_EVENTS = [];
 export default function Home() {
   /* Navigation */
   const navigate = useNavigate();
+  const location = useLocation();
+  // DBC22-7472: an event to open for editing, from the Avalanche page; router
+  // state rather than a query string, so it's not left in the address bar
+  const editId = location.state?.editId;
   const [ searchParams, setSearchParams ] = useSearchParams();
 
   /* Hooks */
@@ -70,7 +76,11 @@ export default function Home() {
   const [ requestingOrg, setRequestingOrg ] = useState(false);
 
   // Selectors
+  const storeDispatch = useDispatch();
   const visibleLayers = useSelector(state => state.visibleLayers);
+  // replaced on every read of the events list
+  const eventsRead = useSelector(state => state.events.byId);
+  const [ firstEventsRead ] = useState(eventsRead);
   const serviceAreaBoundaries = useSelector(selectAllServiceAreaBoundaries);
   // DBC22-7322: only the linked event's versions, and only until it's opened,
   // so polls don't re-render the page
@@ -106,7 +116,7 @@ export default function Home() {
     mapRef.current = map;
   }, [map]);
 
-  const centerMap = (coords) => {
+  const centerMap = useCallback((coords) => {
     if (!map || !coords ) { return; }
     if (!Array.isArray(coords[0])) { coords = [coords]; }
     coords = coords.filter(Boolean) // filter undefined elements, such as if end isn't set
@@ -118,7 +128,36 @@ export default function Home() {
     } else {
       map.getView().animate({ center: getCenter(extent), duration: 300 });
     }
-  }
+  }, [map]);
+
+  // Once the event is on the map: its layer on, selected, its Edit panel open and
+  // the map centred on it. It is looked for again after each read of the list
+  // until a read since the page opened doesn't have it.
+  useEffect(() => {
+    if (!map || !editId) { return; }
+
+    const feature = map.get('events')?.getSource().get(editId);
+    const raw = feature?.get('raw');
+    const active = raw && (raw.status === 'Active' || !raw.approved);
+
+    if (active) {
+      storeDispatch(set({ [getVisibilityLayer(raw)]: true }));
+      selectFeature(map, feature);
+      dispatch({ type: 'reset form', value: raw, showPreview: true, showForm: true });
+      centerMap(raw.location.start.coords);
+
+    } else if (eventsRead === firstEventsRead) {
+      return;
+
+    } else {
+      setAlertContext({ type: 'info', message: 'This event is no longer active' });
+    }
+
+    navigate(location.pathname, { replace: true, state: null });
+  }, [
+    map, editId, eventsRead, firstEventsRead, centerMap, dispatch, storeDispatch, setAlertContext, navigate,
+    location.pathname,
+  ]);
 
   // DBC22-7322: open the event linked from a notification email
   useEffect(() => {
@@ -150,6 +189,12 @@ export default function Home() {
     const userAreas = authContext.service_areas || [];
     const inUserAreas = userAreas.length > 0 && (authContext.is_superuser || userAreas.includes(linked.service_area));
     const showForm = linked.type !== 'CHAIN_UP' && inUserAreas && activeOrPending && (!isPending || canReview);
+    // DBC22-7472: as from the events list and queue, approvers edit an
+    // avalanche area's events on the Avalanche page
+    if (showForm && editsOnAvalanchePage(linked, authContext)) {
+      navigate('/avalanche/', { state: { openId: linked.id } });
+      return;
+    }
     centerMap(linked.location.start.coords);
     dispatch({ type: 'reset form', value: linked, showPreview: true, showForm });
     selectFeature(map, map.get('events')?.getSource().get(linked.id));

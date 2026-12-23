@@ -16,882 +16,862 @@
     display: none !important;
   }
 
-  .form-header {
-    h4 {
-      font-size: 24px;
-
-      select {
-        outline: none;
-        padding-right: 10px;
-      }
-    }
-
-    button {
-      border-radius: 4px;
-      padding: 0.25rem 0.5rem;
-      cursor: pointer;
-      border: solid 1px transparent;
-      font-weight: bold;
-
-      background: none;
-      color: #666;
-
-      svg {
-        display: inline-block;
-        vertical-align: text-bottom;
-        margin-right: 0.5rem;
-      }
-
-      &:hover {
-        border-color: #666;
-      }
-
-      &:active {
-        border-color: black;
-        color: black;
-        background: #eee;
-      }
-    }
-  }
-
-  .form-container {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .form-body {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    scrollbar-color: #999 #f3f2f1;
-  }
-
-  input, select {
-    border: solid 1px #000;
-    border-radius: 4px;
-    padding-left: 5px;
-  }
-
-  input::placeholder {
-    font-size: 0.8rem;
-  }
-
   form {
     height: 100%;
     display: flex;
     flex-direction: column;
   }
 
-  .section {
-    border: solid 1px black;
-    border-radius: 8px;
-    padding: 0.5rem 1rem;
-    margin: 0.5rem;
-    background: white;
+  // The edit tab's content, scrolling within the tab: groups 24px apart
+  .event-form-body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 16px 12px 24px;
+  }
 
-    &.form-header {
-      flex: 0;
-      border: none;
-      border-radius: 0;
-      margin: 0;
-    }
+  // The create-time type switch, read as part of the title ("New incident")
+  .event-form-type {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
 
-    .title, .subtitle {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
+    select {
+      appearance: none;
+      field-sizing: content;
+      margin: 0 0 0 -4px;
+      padding: 0 22px 0 4px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+      cursor: pointer;
 
-      &.error {
-        p, strong {
-
-          color: red;
-
-          .error-message {
-            display: inline-block;
-            font-size: 80%;
-            margin-left: 3rem;
-          }
-        }
+      &:hover {
+        background: $Grey20;
       }
 
-      button.cancel {
-          background: none;
-          color: #666;
-        border-radius: 4px;
-        padding: 0.25rem 0.5rem;
-        cursor: pointer;
-        border: solid 1px transparent;
-
-          &:hover {
-            border-color: #666;
-          }
-
-          &:active {
-            border-color: black;
-            color: black;
-            background: #eee;
-          }
-        }
-
-    }
-
-    .subtitle {
-      font-size: 14px;
-    }
-
-    .is-closure {
-      background: $Red-dark;
-      color: white;
-      padding: 0.25rem 0.5rem;
-      border-radius: 8px;
-      margin-bottom: 0.75rem;
-    }
-
-    .row {
-      display: flex;
-      justify-content: space-between;
-      gap: 0.5rem;
-      margin-bottom: 0.5rem;
-
-      div {
-        flex: 1;
-      }
-
-    }
-
-    .toggleable {
-      padding-top: 0.25rem;
-      padding-bottom: 0.5rem;
-
-      .toggle {
-        padding: 0 0.5rem 0 0.25rem;
-      }
-    }
-    .input {
-      display: block !important;
-
-      label {
-        display: block;
-        font-size: 0.675rem;
-        margin-bottom: 0.25rem;
-        &.error {
-          color: red;
-          font-weight: bold;
-        }
-
-        .error-message {
-          display: inline-block;
-          margin-left: 2rem;
-          color: red;
-          font-weight: normal;
-        }
-
-      }
-
-      input, select {
-        width: 100%;
-
-        &.with-timezone {
-          position: relative;
-          font-size: 0.85rem;
-
-          &::after {
-            content: attr(data-tz);
-            position: absolute;
-            right: 25px;
-            top: 0;
-          }
-        }
-      }
-
-      .inline {
-        display: flex;
-        justify-content: flex-start;
-        input, select {
-          width: fit-content;
-          flex: 0;
-        }
-      }
-
-      &.error {
-        label {
-          color: red;
-          font-weight: bold;
-        }
-        select, input {
-          border-color: red;
-        }
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: 2px;
       }
     }
 
-    .handle {
-      flex: 0;
-      cursor: grab;
-      user-select: none;
-      font-size: 1rem;
-      font-weight: bold;
-      padding: 0 0.25rem;
-      display: grid;
-      align-items: top;
+    svg {
+      position: absolute;
+      right: 4px;
+      width: 14px;
+      height: 14px;
+      color: $Type-Secondary;
+      pointer-events: none;
+    }
+  }
 
-      &.delete {
-        color: red;
+  // Footer actions: each hugs its label, 33px tall
+  .event-form-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex: none;
+    margin: 0;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    svg {
+      width: 16px;
+      height: 14px;
+    }
+
+    &--primary {
+      background: $BC-Blue;
+      color: $White;
+
+      &:hover {
+        background: $BtnHover-Primary;
       }
 
-      &.inactive {
-        color: #ccc;
+      &:disabled {
+        background: $Type-Disabled;
         cursor: default;
       }
     }
 
-    .draggable {
-      display: flex;
-      margin-bottom: 0.5rem;
+    &--plain {
+      color: $Grey80;
 
-      .control {
-
-        &.column {
-          flex-direction: column;
-        }
-
-        display: flex;
-        flex: 1;
-        select { flex: 1 }
-        > div { display: flex; }
+      &:hover {
+        background: $Grey20;
       }
 
-      .select-fill {
-        flex: 1;
-          select {
-            flex:1;
-          }
-        > div {
-          flex: 1;
-          display: flex;
-        }
-        .input {
-          display: block;
-          label {
-            display: block;
-          }
-        }
+      &:disabled,
+      &.disabled {
+        background: none;
+        color: $Type-Disabled;
+        cursor: default;
       }
     }
+  }
 
-    &.location {
-      .go-to {
-        cursor: pointer;
-      }
+  .event-form-cancel {
+    margin-left: auto;
+  }
+}
 
-      .react-loading-skeleton {
-        margin-bottom: 1rem;
-      }
+// Location: green circle-dot before the title, 24px under the tabs
+.ride-form-card.event-location-card {
+  padding-bottom: 24px;
 
-      .toggleable {
-        display: flex;
-        padding-top: 0rem;
-        padding-bottom: 0.5rem;
-        background: white;
+  .ride-form-card-title svg {
+    color: $Start-green;
+  }
 
-        .toggle {
-          padding-top: 0.4rem;
-          .unfold {
-            display: none;
-          }
-          svg {
-            cursor: pointer;
-          }
-        }
+  // End location missing on a road condition
+  .event-location-error.ride-field-message {
+    margin: 0;
+  }
 
-        &.folded {
-          .toggle {
-            .fold { display: none; }
-            .unfold { display: inline-block; }
-          }
-          .toggled {
-            margin-bottom: 0.5rem;
-            > div:not(:first-child) {
-              display: none;
-            }
-          }
-        }
-
-        .toggled {
-          flex: 1;
-
-          div {
-
-            &.nearby-error {
-              font-style: italic;
-              font-size: 0.9rem;
-              color: #888;
-              padding-left: 2rem;
-              margin-bottom: 0.5rem;
-            }
-
-            &:last-child {
-              margin-bottom: 0;
-            }
-
-            .label {
-              margin: 0.75rem 0;
-            }
-
-            &.road-name {
-              font-size: 1.3rem;
-              display: flex;
-              align-items: flex-start;
-              margin-top: 0.5rem;
-              margin-bottom: 0.5rem;
-
-              .tooltip {
-                margin: 0.25rem 0 0 0.5rem;
-              }
-
-              .error {
-                font-size: 1rem;
-                color: $Error;
-                padding-right: 1rem;
-              }
-            }
-
-            &.landmarks {
-              .highlight {
-                font-weight: bold;
-                color: $BC-Blue;
-              }
-
-              .control {
-                flex: 1;
-                display: flex;
-                padding: 0.25rem 0.5rem;
-                border: solid 1px black;
-                border-radius: 4px;
-                align-items: baseline;
-              }
-
-              .landmark {
-                display: flex;
-                justify-content: space-between;
-                align-items: first baseline;
-                cursor: default;
-                background: white;
-
-                margin-bottom: 0.5rem;
-
-                &.no-results {
-                  font-style: italic;
-                }
-
-                .icon {
-                  cursor: pointer;
-                  img {
-                    margin-bottom: -0.1rem;
-                  }
-                }
-
-                &.suggestion {
-                  padding: 0.25rem 0.5rem;
-                  border-color: transparent;
-                  margin-bottom: 0;
-                  cursor: default;
-
-                  .icon {
-                    cursor: pointer;
-                  }
-                }
-
-                &.error {
-                  .icon {
-                    .fa-road, .fa-sign-hanging {
-                      --fa-primary-color: #CE3E39;
-                      --fa-secondary-color: #CE3E39;
-                      --fa-secondary-opacity: 0.3;
-                    }
-                  }
-                  .phrase {
-                    font-style: italic;
-                  }
-                }
-
-                .phrase {
-                  flex: 1;
-                  text-align: left;
-                  white-space: pre-wrap;
-
-                  input { flex: 1; }
-                  &.phrase-other { display: flex; }
-                }
-
-                .icon {
-                  margin-right: 0.5rem;
-                }
-
-                .close {
-                  margin-left: 0.5rem;
-                  cursor: pointer;
-                  svg {
-                    width: 14px;
-                    height: 14px;
-                  }
-                }
-                &[aria-pressed="true"] {
-                  position: relative;
-                  box-shadow: 0px 5px 5px rgba(0, 0, 0, 0.1);
-                  z-index: 10;
-                }
-              }
-
-              .fa-road, .fa-tree {
-                color: #584215;
-                --fa-secondary-color: #f9c430;
-                --fa-secondary-opacity: 0.7;
-              }
-
-              .fa-archway, .fa-map-location, .fa-sign-hanging {
-                color: rgb(30, 83, 167);
-                --fa-secondary-color: rgba(24, 148, 230, 0.75);
-                --fa-secondary-opacity: 0.75;
-              }
-
-              .fa-house-building, .fa-building {
-                width: 1.1em;
-              }
-
-              input {
-                outline: none;
-                border: solid 1px #ccc;
-                border-radius: 4px;
-
-              }
-
-              .search-box {
-                position: relative;
-
-                .search-icon {
-                  position: absolute;
-                  right: 10px;
-                  top: 0.2rem;
-                  display: inline-block;
-                    color: #ccc;
-
-                  svg {
-                    height: 14px;
-                    width: 14px;
-                  }
-                }
-                input:focus + button.search-icon {
-                  svg {
-                    color: black !important;
-                  }
-                }
-
-              }
-              .landmark-search {
-                width: 100%;
-                padding: 0.25rem 0.5rem;
-                margin-bottom: 0.5rem;
-              }
-
-              .sublabel {
-                font-size: 13px;
-                font-weight: 700;
-                margin: 0.5rem 0 0.25rem 0;
-
-                button {
-                  margin-left: 0.5rem;
-                  cursor: pointer;
-
-                  svg {
-                    height: 12px;
-                    width: 12px;
-                  }
-                }
-              }
-
-              .filters {
-                display: flex;
-                align-items: flex-start;
-                font-size: 13px;
-                margin: 0.25rem 0;
-
-                button {
-                  border-radius: 16px;
-                  padding: 0.25rem 0.75rem;
-
-                  &.active {
-                    background: black;
-                    color: white;
-                    margin: 0 0.25rem;
-                  }
-                }
-              }
-            }
-              .tooltip {
-                /* margin: 0.25rem 0 0 0.5rem; */
-                min-width: max-content;
-              }
-          }
-        }
-      }
+  // The pins' own inputs and selects (Point.jsx)
+  .tab-control {
+    input, select {
+      border: solid 1px #000;
+      border-radius: 4px;
+      padding-left: 5px;
     }
 
-    &.scheduled {
-      .draggable {
-        border: solid 1px black;
-        background-color: white;
-        border-radius: 8px;
-        padding: 0.5rem;
-
-        .row {
-          margin-bottom: 0;
-          .row-title {
-            &.errors {
-              color: red;
-            }
-          }
-        }
-
-        .handle {
-          margin-right: 0.5rem;
-        }
-      }
-
-      button.day {
-        font-size: 85%;
-        font-weight: bold;
-        border: solid 2px black;
-        border-radius: 10px;
-        padding: 0 0.5rem;
-        cursor: pointer;
-
-        &.checked {
-          color: white;
-          background-color: black;
-        }
-      }
-
-      button.shortcut {
-        font-size: 65%;
-        font-weight: bold;
-        text-decoration: underline;
-        margin-right: 1rem;
-      }
+    input::placeholder {
+      font-size: 0.8rem;
     }
+  }
 
-    &.impacts, &.conditions, &.scheduled {
-      .draggable {
-        .control {
-          flex-direction: column;
-        }
+  .react-loading-skeleton {
+    margin-bottom: 1rem;
+  }
+
+  .toggleable {
+    display: flex;
+    padding-top: 0rem;
+    padding-bottom: 0.5rem;
+    background: white;
+
+    .toggle {
+      padding-top: 0.4rem;
+      .unfold {
+        display: none;
       }
-      img::after {
-        width: 16px;
-      }
-    }
-
-    &.delays {
-      input {
-        margin-right: 0.5rem;
-        padding-left: 0.5rem;
-      }
-    }
-
-    &.restrictions {
-
-      .draggable {
-        .control {
-          gap: 0.5rem;
-          > div, input {
-            padding-left: 0.3rem;
-            flex: 1;
-          }
-        }
-      }
-    }
-
-    &.timing {
-
       svg {
         cursor: pointer;
       }
+    }
 
-      .timezone {
-        display: inline-block;
-        width: 3rem;
+    &.folded {
+      .toggle {
+        .fold { display: none; }
+        .unfold { display: inline-block; }
       }
-
-      .row {
-        display: block;
-
-        input[type=datetime-local] {
-          width: fit-content;
-          margin-right: 0.5rem;
-          padding-left: 0.25rem;
-        }
-        select {
-          width: fit-content;
+      .toggled {
+        margin-bottom: 0.5rem;
+        > div:not(:first-child) {
+          display: none;
         }
       }
     }
 
-    &.additional {
-      textarea {
-        width: 100%;
-        height: 7rem;
-        border: solid 1px #ccc;
-        padding: 0.25rem 0.5rem;
+    .toggled {
+      flex: 1;
 
-        &:focus {
-          outline: 0;
-        }
-      }
-      .bold {
-        font-weight: bold;
-        color: red;
-      }
-    }
+      div {
 
-    &.internal {
-      .table {
-        display: flex;
-        flex-direction: column;
-
-        div {
-          border: none;
-          margin: 0;
-        }
-
-        .note {
-          display: flex;
+        &.nearby-error {
+          font-style: italic;
           font-size: 0.9rem;
+          color: #888;
+          padding-left: 2rem;
+          margin-bottom: 0.5rem;
+        }
 
-          &.saving {
-            opacity: 0.5;
+        &:last-child {
+          margin-bottom: 0;
+        }
+
+        .label {
+          margin: 0.75rem 0;
+        }
+
+        &.road-name {
+          font-size: 1.3rem;
+          display: flex;
+          align-items: flex-start;
+          margin-top: 0.5rem;
+          margin-bottom: 0.5rem;
+
+          .tooltip {
+            margin: 0.25rem 0 0 0.5rem;
           }
 
-          &.add-note {
-            display: block;
-
+          .error {
+            font-size: 1rem;
+            color: $Error;
+            padding-right: 1rem;
           }
-          .icon {
-            width: 2rem;
-          }
+        }
 
-          .note-inner {
-            flex: 1;
-          }
-
-          padding-bottom: 0.75rem;
-          border-bottom: solid 1px #ccc;
-
-          textarea {
-            width: 100%;
-            field-sizing: content;
-            min-height: 4rem;
-            border: solid 1px #ccc;
-            padding: 0.25rem 0.5rem;
-            border-radius: 4px;
-
-            &:focus {
-              outline: 0;
-            }
-          }
-          margin-bottom: 1rem;
-          &:last-child {
-            margin-bottom: 0rem;
-            border-bottom: none;
-          }
-
-          .buttons {
-            margin-top: 0.5rem;
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 2rem;
-
-            button {
-              flex: 0;
-              min-width: max-content;
-            }
-
-            .id-version {
-              text-align: right;
-              font-size: 0.675rem;
-              flex: 1;
-              color: #ccc;
-            }
-          }
-
-          button {
-            background: none;
-            border-radius: 4px;
-            color: #1e1e1e;
-            padding: 0.25rem 0.5rem;
-            cursor: pointer;
-            border: solid 1px transparent;
+        &.landmarks {
+          .highlight {
             font-weight: bold;
-            font-size: 0.85rem;
-
-            &:hover {
-              border-color: black;
-              color: black;
-              background-color: #f3f2f1;
-            }
-
-            &:active {
-              border-color: black;
-              color: black;
-              background-color: #eee;
-            }
-
-            &:disabled {
-              background-color: #999;
-            }
-
-            svg {
-              margin-right: 0.5rem;
-              &.spinner {
-                animation-name: fa-spin;
-                animation-duration: 2s;
-                animation-iteration-count: infinite;
-                animation-timing-function: linear;
-              }
-            }
+            color: $BC-Blue;
           }
 
-          &.add-note {
-            text-align: right;
-            button {
-              border: solid 1px #1e1e1e;
-            }
-          }
-
-          .body {
-            margin-top: 0.5rem;
-            white-space: pre-line;
-            p {
-              margin-bottom: 1rem;
-              &:last-child {
-                margin-bottom: 0rem;
-              }
-            }
-          }
-
-          .header {
+          .control {
+            flex: 1;
             display: flex;
+            padding: 0.25rem 0.5rem;
+            border: solid 1px black;
+            border-radius: 4px;
             align-items: baseline;
+          }
+
+          .landmark {
+            display: flex;
             justify-content: space-between;
-            font-size: 0.675rem;
-
-            .buttons {
-              text-align: right;
-            }
-
-            .updated {
-              font-size: 0.675rem;
-            }
-          }
-        }
-      }
-    }
-
-    &.buttons {
-      display: flex;
-      justify-content: space-between;
-      border-color: white;
-      margin: 0.5rem 0 0 0;
-      border-radius: 0;
-      gap: 0.5rem;
-
-      button {
-        background: black;
-        border-radius: 4px;
-        color: white;
-        padding: 0.25rem 0.5rem;
-        cursor: pointer;
-        border: solid 1px transparent;
-        font-weight: bold;
-
-        svg {
-          display: inline-block;
-          vertical-align: text-bottom;
-          margin-right: 0.5rem;
-
-          &.svg-inline--fa {
-            vertical-align: middle;
-          }
-        }
-
-        &:hover {
-          border-color: #333;
-          background: #333;
-        }
-
-        &:active {
-          border-color: 999;
-          background: #999;
-        }
-
-        &:disabled {
-          color: #ccc;
-          background-color: #999;
-        }
-
-        &.secondary {
-          background: white;
-          border-color: black;
-          color: black;
-
-          &:hover {
-            background: #eee;
-            border-color: #222;
-            color: #222;
-          }
-
-          &:active {
-            background: #ccc;
-            border-color: #666;
-            color: #666;
-          }
-
-          &.disabled {
+            align-items: first baseline;
             cursor: default;
-            background: #eee;
-            border-color: #999;
-            color: #999;
+            background: white;
 
-            &:hover {
-              background: #eee;
-              border-color: #999;
-              color: #999;
+            margin-bottom: 0.5rem;
+
+            &.no-results {
+              font-style: italic;
             }
 
-            &:active {
-              background: #eee;
-              border-color: #999;
-              color: #999;
+            .icon {
+              cursor: pointer;
+              img {
+                margin-bottom: -0.1rem;
+              }
+            }
+
+            &.suggestion {
+              padding: 0.25rem 0.5rem;
+              border-color: transparent;
+              margin-bottom: 0;
+              cursor: default;
+
+              .icon {
+                cursor: pointer;
+              }
+            }
+
+            &.error {
+              .icon {
+                .fa-road, .fa-sign-hanging {
+                  --fa-primary-color: #CE3E39;
+                  --fa-secondary-color: #CE3E39;
+                  --fa-secondary-opacity: 0.3;
+                }
+              }
+              .phrase {
+                font-style: italic;
+              }
+            }
+
+            .phrase {
+              flex: 1;
+              text-align: left;
+              white-space: pre-wrap;
+
+              input { flex: 1; }
+              &.phrase-other { display: flex; }
+            }
+
+            .handle {
+              flex: 0;
+              cursor: grab;
+              user-select: none;
+              font-size: 1rem;
+              font-weight: bold;
+              padding: 0 0.25rem;
+              display: grid;
+              align-items: start;
+
+              &.delete {
+                color: $Error;
+                cursor: pointer;
+              }
+            }
+
+            .icon {
+              margin-right: 0.5rem;
+            }
+
+            .close {
+              margin-left: 0.5rem;
+              cursor: pointer;
+              svg {
+                width: 14px;
+                height: 14px;
+              }
+            }
+            &[aria-pressed="true"] {
+              position: relative;
+              box-shadow: 0px 5px 5px rgba(0, 0, 0, 0.1);
+              z-index: 10;
+            }
+          }
+
+          .fa-road, .fa-tree {
+            color: #584215;
+            --fa-secondary-color: #f9c430;
+            --fa-secondary-opacity: 0.7;
+          }
+
+          .fa-archway, .fa-map-location, .fa-sign-hanging {
+            color: rgb(30, 83, 167);
+            --fa-secondary-color: rgba(24, 148, 230, 0.75);
+            --fa-secondary-opacity: 0.75;
+          }
+
+          .fa-house-building, .fa-building {
+            width: 1.1em;
+          }
+
+          input {
+            outline: none;
+            border: solid 1px #ccc;
+            border-radius: 4px;
+          }
+
+          .search-box {
+            position: relative;
+
+            .search-icon {
+              position: absolute;
+              right: 10px;
+              top: 0.2rem;
+              display: inline-block;
+              color: #ccc;
+
+              svg {
+                height: 14px;
+                width: 14px;
+              }
+            }
+            input:focus + button.search-icon {
+              svg {
+                color: black !important;
+              }
+            }
+
+          }
+          .landmark-search {
+            width: 100%;
+            padding: 0.25rem 0.5rem;
+            margin-bottom: 0.5rem;
+          }
+
+          .sublabel {
+            font-size: 13px;
+            font-weight: 700;
+            margin: 0.5rem 0 0.25rem 0;
+
+            button {
+              margin-left: 0.5rem;
+              cursor: pointer;
+
+              svg {
+                height: 12px;
+                width: 12px;
+              }
+            }
+          }
+
+          .filters {
+            display: flex;
+            align-items: flex-start;
+            font-size: 13px;
+            margin: 0.25rem 0;
+
+            button {
+              border-radius: 16px;
+              padding: 0.25rem 0.75rem;
+
+              &.active {
+                background: black;
+                color: white;
+                margin: 0 0.25rem;
+              }
             }
           }
         }
 
-        &.cancel {
-          background: none;
-          color: #666;
-
-          &:hover {
-            border-color: #666;
-          }
-
-          &:active {
-            border-color: black;
-            color: black;
-            background: #eee;
-          }
+        .tooltip {
+          min-width: max-content;
         }
       }
     }
+  }
+}
+
+// DBC22-7472: an avalanche Location select showing its placeholder
+.event-avalanche-empty .ride-field-select-control {
+  color: $Type-Disabled;
+
+  option {
+    color: $Type-Primary;
+  }
+}
+
+// Read-only value under its label (a fixed category, a bulk segment)
+.event-field-text {
+  max-width: none;
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: $Type-Primary;
+}
+
+// Estimated delay: 96px amount and the unit side by side
+.event-delays-body.ride-form-card-body {
+  flex-direction: row;
+  padding-inline: 16px;
+
+  .event-delays-amount {
+    flex: none;
+    width: 96px;
+  }
+
+  .event-delays-unit {
+    flex: 1;
+  }
+}
+
+// Small grey hint at the top of a card (Conditions on road conditions)
+.event-card-hint {
+  max-width: none;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
+}
+
+// Traffic impact: a closure shows circle-exclamation inside its select and a note under its row
+.event-impact-select {
+  position: relative;
+
+  &.closed .form-select__value-container {
+    padding-right: 20px;
+  }
+}
+
+.event-impact-closed-icon {
+  position: absolute;
+  top: 50%;
+  right: 32px;
+  width: 12px;
+  height: 12px;
+  transform: translateY(-50%);
+  color: $Red-dark;
+  pointer-events: none;
+}
+
+// Indented past the grip, so it lines up with the select
+.event-impact-closed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: none;
+  margin: 4px 0 0;
+  padding-left: 21px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Red-dark;
+
+  svg {
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+// Restrictions: rows 8px apart, type and value as equal halves
+.event-rows.event-restriction-rows {
+  gap: 8px;
+}
+
+.event-restriction-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+// Additional information: label in the head, "n/400" at its right
+.event-additional-card {
+  .ride-form-card-head {
+    padding-inline: 16px;
+  }
+
+  .ride-form-card-title label {
+    cursor: default;
+  }
+
+  .event-additional-body.ride-form-card-body {
+    padding-inline: 16px;
+  }
+}
+
+.event-additional-count {
+  font-size: 12px;
+  line-height: 18px;
+  color: $Type-Primary;
+
+  &.at-limit {
+    font-weight: 700;
+    color: $Red-dark;
+  }
+}
+
+// Event timing and In effect: fields 8px apart and 16px from the card sides, labels 12/16
+.event-timing-card,
+.event-in-effect-card {
+  .event-timing-body.ride-form-card-body,
+  .event-in-effect-body.ride-form-card-body {
+    gap: 8px;
+    padding-inline: 16px;
+  }
+
+  .ride-field-label {
+    line-height: 16px;
+  }
+}
+
+// a fieldset, without its own border, margin, padding and minimum width
+.event-timing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+// "Must set one or both", before the chips
+.event-timing-error.ride-field-message {
+  margin: 0;
+}
+
+// In-card actions are text links: 12/18 bold, link blue
+.event-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  color: $ViewDetailsText;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  &.danger {
+    color: $Red-dark;
+  }
+
+  &:disabled {
+    color: $Type-Disabled;
+    text-decoration: none;
+    cursor: not-allowed;
+  }
+
+  svg {
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+// Schedule: summary lines in one bordered box, split by 1px lines. No motion:
+// operators open these many times a day, so open and close are instant.
+.event-rows.event-schedule-lines {
+  gap: 0;
+  border: 1px solid $Divider;
+  border-radius: 8px;
+  overflow: hidden;
+
+  > .event-row + .event-row {
+    border-top: 1px solid $Divider;
+  }
+}
+
+.event-schedule-head {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding-left: 12px;
+  background: $White;
+
+  &:hover {
+    background: $Grey10;
+  }
+
+  .event-schedule-line.open & {
+    background: $Blue10;
+  }
+}
+
+// Full-width button: days over hours, chevron at the right
+.event-schedule-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  // Inside the clipped box, so the ring is drawn inside the button
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: -2px;
+  }
+}
+
+.event-schedule-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.event-schedule-days {
+  font-size: 14px;
+  line-height: 21px;
+  color: $Type-Primary;
+}
+
+.event-schedule-hours {
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
+
+  // A closed line with a problem shows it instead of the hours
+  &.bad {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: $Red-dark;
+  }
+
+  svg {
+    display: block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.event-schedule-chevron {
+  display: block;
+  flex: none;
+  width: 12px;
+  height: 14px;
+  color: $Type-Secondary;
+
+  .event-schedule-line.open & {
+    transform: rotate(180deg);
+  }
+}
+
+// The open line's editor; a fieldset, without its own border, margin and minimum width
+.event-schedule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  border-top: 1px solid $Divider;
+  background: $White;
+}
+
+.event-schedule-presets {
+  display: flex;
+  gap: 12px;
+}
+
+// Begins and Ends side by side
+.event-schedule-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.event-schedule-next-day.ride-field-message {
+  margin-top: -8px;
+}
+
+.event-schedule-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+// "Add schedule" and its hint under the list
+.event-schedule-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.event-schedule-hint {
+  max-width: none;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
+}
+
+// Internal notes: newest on top, 16px apart, 16px from the card sides
+.event-notes-card {
+  .ride-form-card-head {
+    padding-inline: 16px;
+  }
+
+  .event-notes-body.ride-form-card-body {
+    padding-inline: 16px;
+  }
+}
+
+.event-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+
+// Name at the left, "Posted" or "Updated" date at the right
+.event-note-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.event-note-by {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  color: $Type-Secondary;
+}
+
+.event-note-at {
+  flex: none;
+  color: $Grey80;
+}
+
+.event-note-text,
+.event-note-empty {
+  max-width: none;
+  margin: 0;
+}
+
+.event-note-text {
+  font-size: 14px;
+  line-height: 21px;
+  color: $Type-Primary;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-note-empty {
+  font-size: 12px;
+  line-height: 18px;
+  color: $Grey80;
+}
+
+.event-note-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.event-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+// Save: a small primary button, 28px
+.event-note-save {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: $BC-Blue;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  color: $White;
+  cursor: pointer;
+
+  &:hover {
+    background: $BtnHover-Primary;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    background: $Type-Disabled;
+    cursor: default;
   }
 }
 

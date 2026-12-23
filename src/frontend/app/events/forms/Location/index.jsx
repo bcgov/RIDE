@@ -1,12 +1,22 @@
+// React
 import 'react';
 
+// External imports
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowRightArrowLeft } from '@fortawesome/pro-regular-svg-icons';
+import {
+  faArrowRightArrowLeft, faCircleExclamation, faLocationCrosshairs,
+} from '@fortawesome/pro-regular-svg-icons';
+import { faCircleDot } from '@fortawesome/pro-solid-svg-icons';
 
+// Internal imports
 import Tabs from '../../../shared/Tabs';
-import Tooltip from '../../Tooltip';
+import FormCard from '../../../components/shared/FormCard';
+import FormField from '../../../components/shared/FormField';
+import IconButton from '../../../components/shared/IconButton';
 
 import Point from './Point';
+
+const TITLE = <><FontAwesomeIcon icon={faCircleDot} aria-hidden="true" />Location</>;
 
 export default function Location({ errors, event, dispatch, goToFunc, map }) {
   const start = event?.location?.start;
@@ -14,51 +24,57 @@ export default function Location({ errors, event, dispatch, goToFunc, map }) {
 
   if (event.from_bulk) {
     return (
-      <div>
-        <p><strong>Segment</strong></p>
-        <p>{event.location.start.name}</p>
-      </div>
+      <FormCard title={TITLE} className="event-location-card">
+        <FormField label="Segment" plainLabel>
+          <p className="event-field-text">{event.location.start.name}</p>
+        </FormField>
+      </FormCard>
     );
   }
 
-  return <>
-    <div className={`title ${(errors['End location'] && !end?.name) ? 'error' : ''}`}>
-      <div>
-        <strong>Location</strong>&nbsp;&nbsp;
-        <Tooltip text="Zoom to include all points">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20"
-            className="go-to"
-            onClick={(e) => goToFunc([start?.coords, end?.coords])}
-          >
-            <path fill="currentColor" d="M320 48C333.3 48 344 58.7 344 72L344 97.3C448.5 108.4 531.6 191.5 542.7 296L568 296C581.3 296 592 306.7 592 320C592 333.3 581.3 344 568 344L542.7 344C531.6 448.5 448.5 531.6 344 542.7L344 568C344 581.3 333.3 592 320 592C306.7 592 296 581.3 296 568L296 542.7C191.5 531.6 108.4 448.5 97.3 344L72 344C58.7 344 48 333.3 48 320C48 306.7 58.7 296 72 296L97.3 296C108.4 191.5 191.5 108.4 296 97.3L296 72C296 58.7 306.7 48 320 48zM496 320C496 222.8 417.2 144 320 144C222.8 144 144 222.8 144 320C144 417.2 222.8 496 320 496C417.2 496 496 417.2 496 320zM384 320C384 284.7 355.3 256 320 256C284.7 256 256 284.7 256 320C256 355.3 284.7 384 320 384C355.3 384 384 355.3 384 320zM208 320C208 258.1 258.1 208 320 208C381.9 208 432 258.1 432 320C432 381.9 381.9 432 320 432C258.1 432 208 381.9 208 320z"/>
-          </svg>
-        </Tooltip>
-      </div>
-      { end?.name &&
-        <div>
+  const endError = !end?.name && errors['End location'];
 
+  return (
+    <FormCard
+      title={TITLE}
+      className="event-location-card"
+      actions={<>
+        { end?.name &&
           <button
-            type='button'
-            className='cancel'
-            onClick={(e) => dispatch({ type: 'swap locations', start: end, end: start })}
+            type="button"
+            className="event-text-link"
+            onClick={() => dispatch({ type: 'swap locations', start: end, end: start })}
           >
-            <FontAwesomeIcon icon={faArrowRightArrowLeft} />&nbsp;
+            <FontAwesomeIcon icon={faArrowRightArrowLeft} aria-hidden="true" />
             Swap pins
           </button>
-        </div>
+        }
+
+        <IconButton
+          icon={faLocationCrosshairs}
+          label="Zoom to include all points"
+          variant="small"
+          onClick={() => goToFunc([start?.coords, end?.coords])} />
+      </>}>
+
+      { endError &&
+        <p className="ride-field-message ride-field-error event-location-error" data-invalid="">
+          <FontAwesomeIcon icon={faCircleExclamation} aria-hidden="true" />
+          {endError}
+        </p>
       }
-    </div>
 
-    <Tabs hideSingleTabHandle={true} errors={{ start: start.name === 'error', end: end?.name === 'error' }}>
-      <Tabs.Tab name='start' label='Start location'>
-        <Point point={start} dispatch={dispatch} goToFunc={goToFunc} subkey='start' map={map} />
-      </Tabs.Tab>
-
-      { end?.name &&
-        <Tabs.Tab name='end' label='End location'>
-          <Point point={end} dispatch={dispatch} goToFunc={goToFunc} subkey='end' map={map} />
+      <Tabs hideSingleTabHandle={true} errors={{ start: start.name === 'error', end: end?.name === 'error' }}>
+        <Tabs.Tab name='start' label='Start location'>
+          <Point point={start} dispatch={dispatch} goToFunc={goToFunc} subkey='start' map={map} />
         </Tabs.Tab>
-      }
-    </Tabs>
-  </>;
+
+        { end?.name &&
+          <Tabs.Tab name='end' label='End location'>
+            <Point point={end} dispatch={dispatch} goToFunc={goToFunc} subkey='end' map={map} />
+          </Tabs.Tab>
+        }
+      </Tabs>
+    </FormCard>
+  );
 }

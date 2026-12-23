@@ -1,0 +1,50 @@
+@use "../../styles/variables.scss" as *;
+
+// Section group: grey heading, cards 16px apart
+.ride-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  &-title {
+    @include heading-reset;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
+    color: $Grey80;
+  }
+}
+
+.ride-form-card {
+  @include form-card;
+
+  &-head {
+    @include form-card-head;
+  }
+
+  &-title {
+    @include form-card-title;
+
+    svg {
+      width: 12px;
+      height: 12px;
+      margin-right: 8px;
+      vertical-align: -1px;
+    }
+  }
+
+  &-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  // Fields 16px apart, 12px from the card sides
+  &-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 4px 12px 0;
+  }
+}

@@ -322,14 +322,16 @@
       overflow: hidden;
       height: 100%;
 
+      // Overflow stays visible so the edit bar can stretch over the preview (PanelPair.scss);
+      // the form's body scrolls on its own
       .panel-form {
         flex: 1;
-        overflow-y: auto;
+        overflow: visible;
         border-right: 1px solid $Grey20;
       }
 
       .panel-preview {
-        width: 400px;
+        width: 392px;
         overflow-y: auto;
         background: #f9f9f9;
       }
