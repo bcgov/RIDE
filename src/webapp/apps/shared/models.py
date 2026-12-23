@@ -293,6 +293,7 @@ class VersionedModel(models.Model):
         '''
         with transaction.atomic():
             if not kwargs.get('force_update'):
+                self.lock_versions()
                 history = type(self).objects.filter(id=self.id).order_by('version')
 
                 # propogate created timestamp to all versions
@@ -348,6 +349,13 @@ class VersionedModel(models.Model):
         ''' Serialize new-id picks for this model until the transaction ends; call inside atomic. '''
         with connection.cursor() as cursor:
             cursor.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', [cls._meta.db_table])
+
+    def lock_versions(self):
+        ''' Serialize saves of this entity until the transaction ends; call inside atomic. '''
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))', [self._meta.db_table, self.id]
+            )
 
     def get_current(self):
         return self if self.latest else type(self).current.get(id=self.id)
