@@ -365,10 +365,11 @@ function PinTip({ map, pin, raised, ...props }) {
  * the right-click menu, which the page asks for through the layer's
  * `contextMenu(e)`, and `onSelect(null)` hides the page's callout when the
  * menu or the editor takes over the selection.  Each pin has its own card.
- * `closing` takes the pins off the map while the side panel closes.
+ * `closing` takes the pins off the map while the side panel closes, and
+ * `saving` holds them, with no right-click menu, while the area is saved.
  */
 export default function SetupAvalancheAreasLayer({
-  areas, editor, dispatch, filter, visible = true, canEdit = false, closing = false, onSelect,
+  areas, editor, dispatch, filter, visible = true, canEdit = false, closing = false, saving = false, onSelect,
 }) {
   const { setAlertContext, setHint } = use(AlertContext);
   const { map } = use(MapContext);
@@ -395,12 +396,14 @@ export default function SetupAvalancheAreasLayer({
   const activeRef = useRef(visible && canEdit);
   const onSelectRef = useRef(onSelect);
   const closingRef = useRef(closing);
+  const savingRef = useRef(saving);
   const boundariesRef = useRef(boundaries);
   editorRef.current = editor;
   dispatchRef.current = dispatch;
   activeRef.current = visible && canEdit;
   onSelectRef.current = onSelect;
   closingRef.current = closing;
+  savingRef.current = saving;
   boundariesRef.current = boundaries;
 
   const featuresRef = useRef({});  // area features by area id
@@ -821,7 +824,8 @@ export default function SetupAvalancheAreasLayer({
   const dragMove = (pin, coordinate) => {
     const key = pin.get('key');
     const { points, route } = editorRef.current;
-    if (getPin(key) !== pin) { return null; }
+    // held while saving, so the area saved is the one on the map
+    if (getPin(key) !== pin || savingRef.current) { return null; }
 
     const pixel = map.getPixelFromCoordinate(coordinate);
     if (!points.end?.location?.coords || route.length < 2) {
@@ -1077,6 +1081,8 @@ export default function SetupAvalancheAreasLayer({
   };
 
   const addMidpoint = async (coordinate) => {
+    // a menu opened before Publish can outlast it
+    if (savingRef.current || closingRef.current) { return; }
     const key = `mid${editorRef.current.nextMid}`;
     dispatchRef.current({ type: 'add point', key });
     // ordered along the route where it was clicked, until its spot is accepted
@@ -1245,7 +1251,7 @@ export default function SetupAvalancheAreasLayer({
 
   // the menu rows for a right-click on the map, by editor mode; none for no menu
   const contextHandler = (e) => {
-    if (!activeRef.current || closingRef.current) { return []; }
+    if (!activeRef.current || closingRef.current || savingRef.current) { return []; }
 
     const editor = editorRef.current;
     const coordinate = e.coordinate;
