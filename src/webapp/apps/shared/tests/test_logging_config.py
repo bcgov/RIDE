@@ -243,6 +243,10 @@ class TestScrub(SimpleTestCase):
         assert scrub_text(refused(12345)) == \
             f"Header part ({REDACTED}) from {REDACTED} must be of type str or bytes, not <class 'int'>"
         assert scrub_text("Invalid ... in header name: 'X-API-KEY '") == "Invalid ... in header name: 'X-API-KEY '"
+        # one line's parts don't run into the next
+        assert scrub_text('Header part (a) from \n(b) must be of type x') == 'Header part (a) from \n(b) must be of type x'
+        assert scrub_text('Header part (a) from (b) must be of type x; Header part (c) from (d) must be of type y') == \
+            f'Header part ({REDACTED}) from {REDACTED} must be of type x; Header part ({REDACTED}) from {REDACTED} must be of type y'
 
     def test_invalid_header_value_in_a_traceback(self):
         config = build_formatter('json')
@@ -280,7 +284,9 @@ class TestScrub(SimpleTestCase):
     def test_long_text_without_spaces_is_quick(self):
         # an SQL line with a geometry's hex, a base64 token, a path of slashes
         runs = ['a' * 100_000, '/' * 100_000, "a'" * 50_000, '0123456789abcdef' * 18_750, '/a' * 50_000,
-                'a@' * 50_000, '/?' * 50_000, 'Key (' * 20_000, '/x?a=' + ':1' * 50_000 + 'z']
+                'a@' * 50_000, '/?' * 50_000, 'Key (' * 20_000, '/x?a=' + ':1' * 50_000 + 'z',
+                'Header part (' * 10_000, 'Header part () from ' + ') from ' * 15_000,
+                'in header value: ' * 10_000, 'Header part (a) from (b) must be of type x ' * 10_000]
         # with and without something for each pattern to look at
         tails = ['', ' x@y.example /a?b=1 Key (a)=(b) already exists. Failing row contains (1).', '@', '?']
 
