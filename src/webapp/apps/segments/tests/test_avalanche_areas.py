@@ -583,6 +583,11 @@ class TestUpdateAndDelete(AvalancheAreaTestCase):
         assert self.area['id'] not in self.listed()
         assert AvalancheArea.objects.filter(id=self.area['id'], latest=True, deleted=True).exists()
 
+    def test_delete_takes_the_lock(self):
+        with patch.object(AvalancheArea, 'lock_ids', wraps=AvalancheArea.lock_ids) as lock_ids:
+            assert self.client.delete(self.detail).status_code == 204
+        lock_ids.assert_called_once()
+
     def test_locked_while_events_active(self):
         event = self.create_event('RIDE-1')
 
