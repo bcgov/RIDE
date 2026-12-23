@@ -182,9 +182,12 @@ export default function Home() {
     }
   };
 
-  // Ignore repeat clicks on a chain-up while its request is in progress
+  // Send nothing while a request for the chain-up is in progress
   const saveOnce = (chainupUuid, request, message) => {
-    if (savingRef.current.has(chainupUuid)) { return; }
+    if (savingRef.current.has(chainupUuid)) {
+      setAlertContext({ message: 'Still saving the last change, try again in a moment' });
+      return;
+    }
 
     savingRef.current.add(chainupUuid);
     request()

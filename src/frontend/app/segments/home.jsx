@@ -240,13 +240,15 @@ export default function Home() {
   }, [checkedSegs, rcsMap]);
 
   /* Handlers */
-  // Skip segments with a request in progress, so repeat clicks don't send another
+  // Send nothing while a request for any of the segments is in progress
   const saveOnce = (segPks, handler) => {
-    const pks = segPks.filter((pk) => !savingRef.current.has(pk));
-    if (!pks.length) { return; }
+    if (segPks.some((pk) => savingRef.current.has(pk))) {
+      setAlertContext({ message: 'Still saving the last change, try again in a moment' });
+      return;
+    }
 
-    pks.forEach((pk) => savingRef.current.add(pk));
-    handler(pks).finally(() => pks.forEach((pk) => savingRef.current.delete(pk)));
+    segPks.forEach((pk) => savingRef.current.add(pk));
+    handler(segPks).finally(() => segPks.forEach((pk) => savingRef.current.delete(pk)));
   }
 
   const clearConditions = (segPks) => {

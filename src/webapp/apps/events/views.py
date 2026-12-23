@@ -99,7 +99,8 @@ class Events(viewsets.ModelViewSet):
 
         with transaction.atomic():
             event.lock_versions()
-            event = Event.current.get(id=event.id)
+            # not get(), as duplicated events have several latest approved versions
+            event = Event.current.filter(id=event.id).order_by('-version').first()
             if event.status == 'Active':
                 for name, value in changes.items():
                     setattr(event, name, value)
