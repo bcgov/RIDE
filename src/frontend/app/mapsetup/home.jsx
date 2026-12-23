@@ -772,6 +772,7 @@ export default function Home() {
               visible={selectedLayer === 'avalanche'}
               canEdit={!!authContext.is_approver}
               closing={closing}
+              saving={saving}
               onSelect={setSelected} />
             <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
             <Filters ref={filtersRef} sections={filterSections} />
