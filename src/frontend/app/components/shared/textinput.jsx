@@ -12,7 +12,7 @@ export default function RIDETextInput(props) {
   // Props
   const {
     id, label, extraClasses, value, handler, maxLength,
-    placeholder, error, description, inputRef, onMouseDown,
+    placeholder, error, description, inputRef, onMouseDown, readOnly,
   } = props;
 
   /* Rendering */
@@ -33,6 +33,7 @@ export default function RIDETextInput(props) {
             onMouseDown={onMouseDown}
             maxLength={maxLength}
             placeholder={placeholder}
+            readOnly={readOnly}
             invalid={!!error} />
 
           {error &&

@@ -111,6 +111,7 @@ export default function AvalancheAreaForm({
       <section className='card'>
         <h3>Details</h3>
 
+        {/* read only while saving or closing, so nothing typed then is lost */}
         <RIDETextInput
           id='avalanche-area-name'
           label='Avalanche area name'
@@ -119,6 +120,7 @@ export default function AvalancheAreaForm({
           handler={(value) => dispatch({ type: 'update name', value })}
           maxLength={90}
           placeholder='Enter area name'
+          readOnly={saving || closing}
           error={errors.name}
           inputRef={(el) => {
             inputsRef.current.name = el;
@@ -200,6 +202,7 @@ export default function AvalancheAreaForm({
                 handler={update('name')}
                 maxLength={90}
                 placeholder='Enter point name'
+                readOnly={saving || closing}
                 error={errors.points?.[key]}
                 onMouseDown={clickField(key)}
                 inputRef={(el) => {
@@ -215,6 +218,7 @@ export default function AvalancheAreaForm({
                 handler={update('description')}
                 maxLength={200}
                 placeholder='Enter description'
+                readOnly={saving || closing}
                 onMouseDown={clickField(key)}
                 inputRef={noAutofill} />
             </div>
