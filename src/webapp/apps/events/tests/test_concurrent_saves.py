@@ -183,3 +183,14 @@ class TestConcurrentRequests(ConcurrentTestCase):
             ('patch', path, {'timing': {'nextUpdate': '2050-01-02T00:00:00Z'}}),
         )
         self.assert_events('Inactive')
+
+    def test_saving_duplicated_event(self):
+        for path, status in (('confirm', 'Active'), ('clear', 'Inactive')):
+            for _ in range(2):
+                self.send(*self.publish())
+            event = Event.current.get()
+            Event.objects.filter(id=event.id).update(latest_approved=True)
+
+            response = self.send('post', f'rcs/{path}', {'eventPks': [str(event.uuid)]})
+            self.assertEqual(response.status_code, 202)
+            self.assert_events(status)
