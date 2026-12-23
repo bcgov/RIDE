@@ -116,11 +116,8 @@ export function routeProblem(points, route, road) {
 
 /* Order the editor's points along the route: start, midpoints, end */
 export function orderPoints(editor, route) {
-  const position = (key) => turf.nearestPointOnLine(
-    turf.lineString(route),
-    turf.point(editor.points[key].location.coords),
-    { units: 'meters' },
-  ).properties.location;
+  const line = turf.lineString(route);
+  const position = (key) => positionOnRoute(editor.points[key].location.coords, line);
 
   const midpoints = editor.order.filter(isMidpoint).filter((key) => editor.points[key]?.location?.coords);
   midpoints.sort((a, b) => position(a) - position(b));
