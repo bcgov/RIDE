@@ -5,6 +5,7 @@ set -e
 
 VITE_API_HOST="${VITE_API_HOST_OVERRIDE:-$VITE_API_HOST}"
 WEBAPP_SERVICE="${WEBAPP_SERVICE_OVERRIDE:-${ENVIRONMENT}-ride-webapp}"
+REDIS_SERVICE="${REDIS_SERVICE_OVERRIDE:-${ENVIRONMENT}-ride-redis}"
 SHARED_CONFIG="${SHARED_VOLUME_PATH:-/shared-config}"
 STATIC_ASSETS="/usr/share/caddy/html"
 CADDYFILE_SOURCE="/etc/caddy/Caddyfile"
@@ -56,6 +57,7 @@ echo "Preparing Caddyfile..."
 cp "$CADDYFILE_SOURCE" "${SHARED_CONFIG}/Caddyfile"
 sed -i "s~{CSP_NONCE}~${CSP_NONCE}~g" "${SHARED_CONFIG}/Caddyfile"
 sed -i "s~{env.ENVIRONMENT}-ride-webapp~${WEBAPP_SERVICE}~g" "${SHARED_CONFIG}/Caddyfile"
+sed -i "s~{env.REDIS_SERVICE}~${REDIS_SERVICE}~g" "${SHARED_CONFIG}/Caddyfile"
 
 echo "Done. Files in ${SHARED_CONFIG}:"
 ls -lh "$SHARED_CONFIG"

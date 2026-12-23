@@ -26,7 +26,7 @@
             headers Accept X-Cache-Encoding X-Cache-Host
         }
         redis {
-            url {$ENVIRONMENT}-ride-redis:6379
+            url {env.REDIS_SERVICE}:6379
         }
         log_level info
     }

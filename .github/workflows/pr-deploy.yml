@@ -216,6 +216,7 @@ jobs:
           --set static.route.vanityurl=false \
           --set-string static.deployment.env.variables.VITE_API_HOST_OVERRIDE="https://${PR_RELEASE}.apps.gold.devops.gov.bc.ca" \
           --set-string static.deployment.env.variables.WEBAPP_SERVICE_OVERRIDE="${PR_RELEASE}-webapp" \
+          --set-string static.deployment.env.variables.REDIS_SERVICE_OVERRIDE="${PR_RELEASE}-redis" \
           --set-string redis.nameOverride="${PR_RELEASE}-redis" \
           --set-string redis.fullnameOverride="${PR_RELEASE}-redis" \
           --set-string redis.serviceAccountName="dev-ride-redis" \
