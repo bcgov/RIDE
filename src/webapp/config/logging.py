@@ -87,10 +87,9 @@ FAILING_ROW = re.compile(
 # requests refuses a header whose value has a line break or leading space,
 # or isn't text, and quotes the value, which can be a key or token:
 # "... in header value: 'the-key\\n'" and
-# "Header part (None) from ('X-API-KEY', None) must be of type str or bytes".
-# A header's name stays: it says which one was wrong
+# "Header part (None) from ('X-API-KEY', None) must be of type str or bytes"
+# (see scrub_header_parts).  A header's name stays: it says which one was wrong
 HEADER_VALUE = re.compile(r'(in header value: ).*')
-HEADER_PART = re.compile(r'(Header part \().*?(\) from ).*?( must be of type)')
 # "https://user:password@host/": what some URLs carry before the host, and
 # the errors that quote the URL repeat
 URL_CREDENTIALS = re.compile(r'''(?<=://)[^\s/@'"<>]{1,200}@''')
@@ -258,6 +257,36 @@ def cut_queries(text):
     return ''.join(runs)
 
 
+def scrub_header_parts(text):
+    '''
+    "Header part (value) from (name, value) must be of type ..." with both
+    values masked.  A scan of each line rather than a regular expression, which
+    backtracks over text that repeats "Header part (" (CodeQL's
+    py/polynomial-redos)
+    '''
+
+    start, middle, end = 'Header part (', ') from ', ' must be of type'
+    parts = []
+    done = line_end = 0
+    found = text.find(start)
+    while found != -1:
+        if found >= line_end:  # found again only on a new line, or the scan repeats the line
+            line_end = text.find('\n', found)
+            line_end = len(text) if line_end == -1 else line_end
+        value = found + len(start)
+        quoted = text.find(middle, value, line_end)
+        closed = text.find(end, quoted + len(middle), line_end) if quoted != -1 else -1
+        if closed == -1:
+            # no match on this line: go on from the next
+            found = text.find(start, line_end)
+            continue
+        parts.append(f'{text[done:value]}{REDACTED}{middle}{REDACTED}')
+        done = closed
+        found = text.find(start, closed)
+    parts.append(text[done:])
+    return ''.join(parts)
+
+
 def scrub_text(text):
     ''' `text` without the personal details it quotes.  Most text can't hold any, which is cheap to see '''
 
@@ -268,7 +297,7 @@ def scrub_text(text):
         text = FAILING_ROW.sub(rf'\g<1>{REDACTED})', text)
     if 'eader ' in text:
         text = HEADER_VALUE.sub(rf'\g<1>{REDACTED}', text)
-        text = HEADER_PART.sub(rf'\g<1>{REDACTED}\g<2>{REDACTED}\g<3>', text)
+        text = scrub_header_parts(text)
     if '?' in text:
         text = cut_queries(text)
     if '@' in text:
