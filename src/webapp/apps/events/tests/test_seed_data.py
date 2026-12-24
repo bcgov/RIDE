@@ -85,7 +85,7 @@ class TestGrantAdmins(TestCase):
         self.assertIn('Already admin: idir__JSMITH', output)
 
     @override_settings(RIDE_ADMIN_IDIRS=['JSMITH', 'ABROWN'])
-    def test_admins_join_the_users_organizations(self):
+    def test_admins_work_in_the_users_organizations(self):
         user = get_user_model().objects.create_superuser(username='admin')
         admins = Command(stdout=StringIO(), stderr=StringIO()).grant_admins()
         command = Command(stdout=StringIO(), stderr=StringIO())
@@ -95,9 +95,7 @@ class TestGrantAdmins(TestCase):
         joined = {entry['organization'] for entry in organizations
                   if user in entry['approvers']}
         self.assertEqual(len(joined), 2)
-        self.assertEqual(set(user.organizations.all()), joined)
         for admin in admins:
-            self.assertEqual(set(admin.organizations.all()), joined)
             for entry in organizations:
                 self.assertEqual(admin in entry['approvers'], entry['organization'] in joined)
                 self.assertNotIn(admin, entry['submitters'])
@@ -135,4 +133,10 @@ class TestOperatorsOrganization(TestCase):
         organizations, _ = self.command.create_organizations(3, self.user, 2)
 
         self.assertEqual(len(organizations), 3)
-        self.assertEqual(self.user.organizations.count(), 3)
+
+    def test_is_the_members_only_organization(self):
+        # the Users screen shows and saves only a user's first organization
+        organization = self.command.create_operators_organization([self.user])
+        self.command.create_organizations(3, self.user, 2)
+
+        self.assertEqual(list(self.user.organizations.all()), [organization])

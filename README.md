@@ -314,8 +314,9 @@ With the defaults you get:
 
 Sample usernames start with `sample_` and have `@example.com` addresses. They
 have no password, so nobody can sign in as them. Your own user (`--user`, which
-defaults to the first superuser) joins TMCBC Operators and two of the sample
-organizations, so the area and organization filters have something to show. The
+defaults to the first superuser) joins TMCBC Operators, and creates some of the
+events in two of the sample organizations' areas. It joins no other
+organization, as the Users screen shows and saves only a user's first one. The
 command prints each organization's areas and members as it goes.
 
 The Open511 sync is off while it runs. Pass `--sync` if you want the events
@@ -327,8 +328,8 @@ published.
 | `--pending` | Number of events awaiting approval (default 10% of the count) |
 | `--road-conditions`, `--chain-ups` | How many of each (default 30 and 10) |
 | `--organizations` | Number of sample organizations, besides TMCBC Operators (default 6). With 0, events can go anywhere and are created by `--user` and `--submitter` |
-| `--user-orgs` | How many sample organizations `--user` joins, besides TMCBC Operators (default 2) |
-| `--user`, `--submitter` | Who joins the organizations, and, with `--organizations 0`, the non-approver who submits the pending events |
+| `--user-orgs` | How many sample organizations' areas `--user` creates events in (default 2) |
+| `--user`, `--submitter` | Who joins TMCBC Operators, and, with `--organizations 0`, the non-approver who submits the pending events |
 | `--seed` | Random seed, for repeatable data |
 | `--clear` | First delete every event, every organization, requests to join one and the sample users |
 | `--sync` | Publish the new events to Open511 |
@@ -345,9 +346,9 @@ comma-separated, for example `JSMITH,ABROWN`, and each run makes them
 superusers. An IDIR that has signed in before keeps its user. One that hasn't
 gets an `idir__` user with no password, and `config/adapter.py` links that user
 to the IDIR the first time the person signs in, so nobody else can use it. The
-admins join the same organizations as `--user`, including TMCBC Operators, as
-approvers. Only set this for PR previews and local stacks. When it's empty,
-nothing happens.
+admins join TMCBC Operators and create events in the same areas as `--user`.
+Only set this for PR previews and local stacks. When it's empty, nothing
+happens.
 
 The command only exists in images built with `INCLUDE_SEED_DATA=true`. The
 local stack and dev builds pass it. Test and UAT builds don't, and prod
