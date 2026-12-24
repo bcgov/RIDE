@@ -1,10 +1,50 @@
 @use "../../styles/variables.scss" as *;
+@use "./form.scss" as *;
 
 .org-form {
-  .container {
-    background: white;
-    border: 1px solid black;
-    border-radius: .5rem;
-    padding: 1rem;
+  @include form-sections;
+
+  .ride-field-label {
+    font-weight: 400;
+  }
+
+  .clear-areas.ride-btn {
+    font-weight: 400;
+    line-height: 18px;
+
+    &:not([aria-disabled="true"]) {
+      color: $Type-Secondary;
+    }
+
+    .ride-btn-label {
+      @include text-lower;
+    }
+  }
+
+  .ride-checkboxes {
+    margin: 0;
+
+    &-items {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 4px 16px;
+      height: auto;
+      padding: 0;
+      overflow: visible;
+    }
+
+    &-items-row {
+      margin: 0;
+    }
+
+    &-error {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .contact {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px 16px;
   }
 }

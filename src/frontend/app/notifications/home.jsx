@@ -6,11 +6,11 @@ import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router';
 
 // External imports
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck, faXmark } from '@fortawesome/pro-regular-svg-icons';
 
 // Internal imports
 import { AlertContext, AuthContext } from '../contexts';
+import Button from '../components/shared/Button';
 import RIDEDropdown from '../components/shared/dropdown.jsx';
 import { NotFoundError, rememberReturnPath } from '../shared/helpers';
 import {
@@ -80,7 +80,7 @@ export default function NotificationSettings() {
 
     if (!authContext.username) {
       rememberReturnPath();
-      navigate('/');
+      navigate('/', { replace: true });
     }
   }, [authContext]);
 
@@ -182,8 +182,10 @@ export default function NotificationSettings() {
   // Main component
   const message = (text) => (
     <div className='notification-settings'>
-      <h3>Notification settings</h3>
-      <div className='notification-settings-rows'>{text}</div>
+      <div className='notification-settings-card'>
+        <h1>Notification settings</h1>
+        <div className='notification-settings-rows'>{text}</div>
+      </div>
     </div>
   );
 
@@ -205,43 +207,54 @@ export default function NotificationSettings() {
 
   return authContext.loginStateKnown && authContext.username && settings && (
     <div className='notification-settings'>
-      <h3>Notification settings</h3>
+      <div className='notification-settings-card'>
+        <h1>Notification settings</h1>
 
-      <div className='notification-settings-rows'>
-        <div className='notification-settings-row'>
-          <div className='notification-settings-label'>Your email:</div>
-          <div className='notification-settings-email'>{authContext.email}</div>
-          <div className='notification-settings-email-hint'>(tied to the IDIR or BCeID you used to login)</div>
+        <div className='notification-settings-rows'>
+          <div className='notification-settings-row'>
+            <div className='notification-settings-label'>Your email</div>
+            <div className='notification-settings-email'>
+              {authContext.email}
+              <span className='notification-settings-email-hint'>(tied to the IDIR or BCeID you used to login)</span>
+            </div>
+          </div>
+
+          <RIDEDropdown
+            label='Email notifications'
+            extraClasses='notification-settings-field notification-settings-toggle'
+            items={['No', 'Yes']}
+            value={enabled ? 'Yes' : 'No'}
+            disabled={saving}
+            size='medium'
+            handler={toggle} />
+
+          { enabled &&
+            <NotificationSettingsForm
+              key={formKey}
+              ref={formRef}
+              settings={settings}
+              areaOptions={areaOptions}
+              disabled={saving} />
+          }
         </div>
 
-        <RIDEDropdown
-          label='Email notifications:'
-          extraClasses='notification-settings-field notification-settings-toggle'
-          items={['No', 'Yes']}
-          value={enabled ? 'Yes' : 'No'}
-          disabled={saving}
-          handler={toggle} />
+        <div className='notification-settings-actions'>
+          {/* Still focusable while saving, so the keyboard focus isn't lost */}
+          <Button size='medium' bold icon={faCircleCheck} onClick={save} aria-disabled={saving || undefined}>
+            Save changes
+          </Button>
 
-        { enabled &&
-          <NotificationSettingsForm
-            key={formKey}
-            ref={formRef}
-            settings={settings}
-            areaOptions={areaOptions}
-            disabled={saving} />
-        }
-      </div>
-
-      <div className='notification-settings-actions'>
-        <button type='button' className='ride-primary-btn' onClick={save} disabled={saving}>
-          <FontAwesomeIcon icon={faCircleCheck} />
-          Save
-        </button>
-
-        <button type='button' className='ride-cancel-btn' onClick={cancel} disabled={saving}>
-          <FontAwesomeIcon icon={faXmark} />
-          Cancel
-        </button>
+          <Button
+            variant='tertiary'
+            size='action'
+            bold
+            icon={faXmark}
+            onClick={() => reset(subscription)}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -1,128 +1,139 @@
 @use "../styles/variables.scss" as *;
 
 .users-home {
-  padding: 1rem 1.5rem;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
+  // Toolbar
+  .ride-list-bar {
+    gap: 12px 24px;
+    padding: 10px 11px 11px;
+  }
 
-  .toolbar {
-    display: flex;
-    background: $Grey20;
-    border-radius: .5rem;
-    width: 100%;
-    justify-content: space-between;
-    padding: .5rem;
+  // Gives way first, so that the toolbar stays on one line for longer
+  .users-search {
+    position: relative;
+    flex: 1 1 240px;
+    max-width: 354px;
 
-    .left, .right {
-      display: flex;
-      align-items: center;
+    .ride-field-input {
+      height: 35px;
+      padding-inline: 15px 40px;
     }
 
-    .right {
-      .toolbar-btn {
-        padding: 6px 8px;
-        font-size: 14px;
-        font-weight: 700;
+    > svg {
+      position: absolute;
+      top: 50%;
+      right: 16px;
+      width: 14px;
+      height: 14px;
+      transform: translateY(-50%);
+      color: $Type-Disabled;
+      pointer-events: none;
+    }
+  }
+
+  .users-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+
+    .ride-dropdown-label {
+      margin-right: 12px;
+      line-height: 21px;
+    }
+
+    // The same whatever is chosen, so that the buttons after them stay where they are
+    .ride-dropdown-button {
+      width: 161px;
+      height: 37px;
+      padding: 0 11px;
+      line-height: 21px;
+    }
+
+    // As the filters of the other lists
+    .users-org-filter .ride-dropdown-button {
+      width: 204.5px;
+    }
+
+    .ride-dropdown-button:not(:disabled) .selected-text {
+      color: $Grey80;
+    }
+
+    // This arrow is drawn just above the middle
+    .ride-dropdown-icon {
+      margin-bottom: 2px;
+    }
+  }
+
+  .users-org-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin-left: auto;
+  }
+
+  .users-delete-org:not([aria-disabled]) {
+    color: $Type-Danger;
+  }
+
+  // Table
+  .ride-list-table {
+    th, td {
+      &:first-child {
+        padding-left: 15px;
+      }
+    }
+
+    td {
+      height: 78px;
+      padding-block: 16px;
+      vertical-align: middle;
+      color: $Type-Secondary;
+
+      // The name starts on the line of the ID beside it
+      &:first-child {
+        padding-top: 17px;
+        vertical-align: top;
+      }
+    }
+
+    .users-org {
+      color: $Type-Primary;
+    }
+
+    .disabled {
+      td, .ride-list-name {
         color: $Grey80;
-        cursor: pointer;
-      }
-
-      .toolbar-btn, .modal-root {
-        margin-left: 1.5rem;
-
-        &:first-of-type {
-          margin-left: 0;
-        }
       }
     }
   }
 
-  .error {
-    margin: 1in auto;
+  .users-sorted {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
 
-    p {
-      font-size: 1rem;
-      margin-bottom: 1rem;
+    svg {
+      width: 14px;
+      height: 12px;
     }
   }
 
-  .users-table {
+  .users-provider, .users-disabled-note {
+    @include text-lower;
+    font-size: 12px;
+    line-height: 18px;
+    color: $Grey80;
+  }
+
+  .users-disabled-note {
+    font-weight: 700;
+  }
+
+  .users-date {
+    white-space: nowrap;
+  }
+
+  .users-actions {
     display: flex;
-    flex-direction: column;
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 1rem;
-    flex: 1;
-    min-height: 0;
-
-    // Row widths
-    .user-row, .header-row {
-      grid-template-columns:
-        1fr     /* Name */
-        1fr     /* Username */
-        1fr     /* Email */
-        1fr     /* Organization */
-        160px    /* Role */
-        120px   /* Created */
-        120px   /* Last Login */
-        80px    /* Edit */
-        80px;   /* Disable */
-    }
-
-    .header-row {
-      display: grid;
-      font-weight: bold;
-      padding: 10px;
-      border-bottom: 1px solid #ddd;
-
-      .header {
-        display: flex;
-        align-items: center;
-
-        .sort-icon {
-          font-size: 12px;
-          margin-left: .25rem;
-        }
-      }
-
-    }
-
-    .users-rows {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-
-      .user-row {
-        display: grid;
-        padding: 8px;
-        align-items: center;
-
-        .user-btn {
-          font-size: .875rem;
-          color: $Grey80;
-          cursor: pointer;
-        }
-
-        p {
-          word-break: break-all;
-        }
-      }
-
-      .user-row:nth-child(odd) {
-        background-color: #f9f9f9;
-      }
-
-      /* Optional hover effect */
-      .user-row:hover {
-        background-color: #f1f1f1;
-      }
-
-      .empty-search {
-        margin-left: .5rem;
-        margin-top: 1rem;
-      }
-    }
+    gap: 18px;
   }
 }

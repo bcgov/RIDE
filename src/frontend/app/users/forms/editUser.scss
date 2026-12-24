@@ -1,50 +1,76 @@
 @use "../../styles/variables.scss" as *;
+@use "./form.scss" as *;
 
 .edit-user-form {
-  .user-info, .permissions, .notifications {
-    background: white;
-    border: 1px solid black;
-    border-radius: .5rem;
-    padding: 1rem;
-  }
+  @include form-sections;
 
-  .user-info, .notifications {
-    margin-bottom: .5rem;
+  dl {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
 
-    .row {
-      display: flex;
-      flex-direction: row;
-      align-items: center;
+    &.details {
+      gap: 8px;
+    }
 
-      &:not(:last-child) {
-        margin-bottom: .75rem;
-      }
-
-      .label {
-        width: 150px;
-        font-size: 1rem;
-      }
+    // Email notifications
+    &:not(.details) .row:first-child {
+      min-height: 24px;
     }
   }
 
-  .permissions, .notifications {
-    .header {
-      font-weight: 700;
-      font-size: 1rem;
-      margin-bottom: 1rem;
-    }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
-  // DBC22-7325: read-only notification settings
-  .notifications {
-    margin-top: .5rem;
-
-    .row {
-      align-items: flex-start;  // long lists wrap
-
-      .label {
-        flex: none;
-      }
-    }
+  .details .row, .role {
+    align-items: flex-start;
   }
+
+  .row-label, .ride-switch-label {
+    @include text-lower;
+    flex: none;
+    width: 122px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 18px;
+    color: $Type-Secondary;
+  }
+
+  dd {
+    min-width: 0;
+    min-height: 21px;
+    max-width: 528px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
+    overflow-wrap: anywhere;
+  }
+
+  .ride-dropdown {
+    flex: 0 1 359px;
+    min-width: 0;
+  }
+
+  .ride-dropdown-control {
+    width: 100%;
+  }
+
+  .ride-radio-tiles {
+    width: 221px;
+  }
+
+  .ride-switch-field {
+    align-self: flex-start;
+    height: 36px;
+  }
+}
+
+// Closer to the form than in other dialogs
+.ride-dialog:has(.edit-user-form) .ride-dialog-actions {
+  padding-top: 24px;
 }

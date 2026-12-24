@@ -1,9 +1,17 @@
 // React
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import { useDispatch } from 'react-redux';
+
+// External imports
+import { faCheck, faPencil } from '@fortawesome/pro-regular-svg-icons';
 
 // Internal imports
 import { AlertContext } from "../../contexts";
+import Dialog from "../../components/shared/Dialog";
+import RadioTiles from "../../components/shared/RadioTiles";
+import RIDEDropdown from "../../components/shared/dropdown.jsx";
+import Switch from "../../components/shared/Switch";
+import useOpenRef from "../../components/shared/useOpenRef";
 import { updateUser } from "../../slices/users";
 import {
   CREATOR_OPTIONS,
@@ -12,18 +20,17 @@ import {
   STATUS_OPTIONS,
   getOptionNames,
 } from "../../notifications/constants";
-
-// DBC22-7325: creator choices as an admin reads them for another user
-const CREATOR_SUMMARIES = CREATOR_OPTIONS.map((option) => ({ id: option.id, name: option.adminName }));
+import { getProviderName, getUserDisplayName, getUserId } from '../helpers';
 
 // Styling
 import './editUser.scss';
-import RIDEDropdown from "../../components/shared/dropdown.jsx";
+
+const ROLE_OPTIONS = ['Submitter', 'Approver'].map((role) => ({ value: role, label: role }));
 
 export default function EditUserForm(props) {
   /* Setup */
   // Props
-  const { user, orgs, areas = [], submitting, setSubmitting, setOpen } = props
+  const { open, user, orgs, areas = [], onClose, onClosed } = props
 
   // Context
   const { setAlertContext } = useContext(AlertContext);
@@ -34,16 +41,20 @@ export default function EditUserForm(props) {
   const [ selectedOrgId, setSelectedOrgId ] = useState(hasOrg ? user.organizations[0] : null);
   const [ selectedRole, setSelectedRole ] = useState(user.is_approver);
   const [ isSuperuser, setIsSuperuser ] = useState(user.is_superuser);
+  const [ submitting, setSubmitting ] = useState(false);
+  const [ error, setError ] = useState('');
 
+  const baseId = useId();
+  const openRef = useOpenRef(open);
   const dispatch = useDispatch();
 
-  // Effects
-  useEffect(() => {
-    submitting && submitForm();
-  }, [submitting]);
-
   /* Helpers */
+  const name = getUserDisplayName(user);
+
   const submitForm = () => {
+    setSubmitting(true);
+    setError('');
+
     dispatch(updateUser({
       id: user.id,
       organizations: selectedOrgId ? [selectedOrgId] : [],
@@ -64,68 +75,95 @@ export default function EditUserForm(props) {
         })
       });
 
-      setOpen(false);
-    }).catch((error) => {
-      console.error(error);
+      if (openRef.current) { onClose(); }
+    }).catch((err) => {
+      console.error(err);
+      if (openRef.current) {
+        setError('The user could not be updated. Please try again.');
+      } else {
+        setAlertContext({ message: `${name} could not be updated. Please try again.` });
+      }
     }).finally(() => {
       setSubmitting(false);
     });
   }
 
   const undoSubmit = (payload) => {
-    dispatch(updateUser(payload));
+    dispatch(updateUser(payload)).then((result) => {
+      if (result.error) {
+        console.error(result);
+        setAlertContext({ message: `The changes to ${name} could not be undone. Please try again from Edit.` });
+      }
+    });
   }
 
   /* Rendering */
+  const provider = getProviderName(user);
+
   // Main component
-  const userOrg = Array.isArray(user.organizations) && user.organizations.length ?
-    orgs.find(org => org.id === user.organizations[0]) : null;
   return (
-    <div className="edit-user-form">
-      <div className={'user-info'}>
-        <div className={'row'}>
-          <div className={'label'}>Name:</div>
-          <div>{`${user.first_name} ${user.last_name}`}</div>
-        </div>
+    <Dialog
+      open={open}
+      title={`Edit ${name}`}
+      icon={faPencil}
+      confirmLabel="Update user"
+      confirmIcon={faCheck}
+      busy={submitting}
+      error={error}
+      onConfirm={submitForm}
+      onCancel={onClose}
+      onClosed={onClosed}
+    >
+      <div className="edit-user-form">
+        <section>
+          <h3>Basic details</h3>
 
-        <div className={'row'}>
-          <div className={'label'}>ID:</div>
-          <div>{user.social_username}</div>
-        </div>
+          <dl className="details">
+            <DetailRow label="Name">{`${user.first_name} ${user.last_name}`}</DetailRow>
+            <DetailRow label="ID">{getUserId(user)}{provider && ` (${provider})`}</DetailRow>
+            <DetailRow label="Email">{user.email}</DetailRow>
+          </dl>
+        </section>
 
-        <div className={'row'}>
-          <div className={'label'}>Email:</div>
-          <div>{user.email}</div>
-        </div>
+        <section>
+          <h3>Permissions</h3>
+
+          <div className="row">
+            <span className="row-label" id={`${baseId}-organization`}>Organization</span>
+            <RIDEDropdown
+              aria-labelledby={`${baseId}-organization`}
+              placeholder="Select organization"
+              items={orgs}
+              value={orgs.find((org) => org.id === selectedOrgId)}
+              handler={(org) => setSelectedOrgId(org.id)} />
+          </div>
+
+          <div className="row role">
+            <span className="row-label" id={`${baseId}-role`}>Role</span>
+            <RadioTiles
+              aria-labelledby={`${baseId}-role`}
+              size="large"
+              stacked
+              options={ROLE_OPTIONS}
+              value={selectedRole ? 'Approver' : 'Submitter'}
+              onChange={(value) => setSelectedRole(value === 'Approver')} />
+          </div>
+
+          <Switch label="Superuser" labelBefore size="large" checked={isSuperuser} onChange={setIsSuperuser} />
+        </section>
+
+        {/* DBC22-7325: the user's notification settings, read only */}
+        <NotificationSummary user={user} areas={areas} />
       </div>
+    </Dialog>
+  );
+}
 
-      <div className={'permissions'}>
-        <div className={'header'}>Permissions</div>
-
-        <RIDEDropdown
-          label={'Organization: '}
-          extraClasses={`extra-margin-right user-form`}
-          items={orgs}
-          value={userOrg}
-          handler={(org) => setSelectedOrgId(org.id)} />
-
-        <RIDEDropdown
-          label={'Role: '}
-          extraClasses={`extra-margin-right user-form`}
-          items={['Submitter', 'Approver']}
-          value={user.is_approver ? 'Approver' : 'Submitter'}
-          handler={(value) => setSelectedRole(value === 'Approver')} />
-
-        <RIDEDropdown
-          label={'Superuser: '}
-          extraClasses={`extra-margin-right user-form`}
-          items={['No', 'Yes']}
-          value={user.is_superuser ? 'Yes' : 'No'}
-          handler={(value) => setIsSuperuser(value === 'Yes')} />
-      </div>
-
-      {/* DBC22-7325: the user's notification settings, read only */}
-      <NotificationSummary user={user} areas={areas} />
+function DetailRow({ label, children }) {
+  return (
+    <div className="row">
+      <dt className="row-label">{label}</dt>
+      <dd>{children}</dd>
     </div>
   );
 }
@@ -139,43 +177,24 @@ function NotificationSummary({ user, areas }) {
   const names = (options, ids) => getOptionNames(options, ids) || 'None';
 
   return (
-    <div className={'notifications'}>
-      <div className={'header'}>Notifications</div>
+    <section>
+      <h3>Notifications</h3>
 
-      <div className={'row'}>
-        <div className={'label'}>Email notifications:</div>
-        <div>{on ? 'Yes' : 'No'}</div>
-      </div>
+      <dl>
+        <DetailRow label="Email notifications">{on ? 'Yes' : 'No'}</DetailRow>
 
-      {on &&
-        <>
-          <div className={'row'}>
-            <div className={'label'}>Service areas:</div>
-            <div>{names(areas.map((area) => ({ id: area.id, name: area.label })),
-              subscription.notification_areas)}</div>
-          </div>
-
-          <div className={'row'}>
-            <div className={'label'}>Event types:</div>
-            <div>{names(EVENT_TYPE_OPTIONS, subscription.notification_types)}</div>
-          </div>
-
-          <div className={'row'}>
-            <div className={'label'}>Event severities:</div>
-            <div>{names(SEVERITY_OPTIONS, subscription.notification_severities)}</div>
-          </div>
-
-          <div className={'row'}>
-            <div className={'label'}>Event statuses:</div>
-            <div>{names(STATUS_OPTIONS, subscription.notification_statuses)}</div>
-          </div>
-
-          <div className={'row'}>
-            <div className={'label'}>Event creator:</div>
-            <div>{names(CREATOR_SUMMARIES, [subscription.notification_creator])}</div>
-          </div>
-        </>
-      }
-    </div>
+        {on &&
+          <>
+            <DetailRow label="Service area">
+              {names(areas.map((area) => ({ id: area.id, name: area.label })), subscription.notification_areas)}
+            </DetailRow>
+            <DetailRow label="Event types">{names(EVENT_TYPE_OPTIONS, subscription.notification_types)}</DetailRow>
+            <DetailRow label="Event severities">{names(SEVERITY_OPTIONS, subscription.notification_severities)}</DetailRow>
+            <DetailRow label="Event statuses">{names(STATUS_OPTIONS, subscription.notification_statuses)}</DetailRow>
+            <DetailRow label="Event creator">{names(CREATOR_OPTIONS, [subscription.notification_creator])}</DetailRow>
+          </>
+        }
+      </dl>
+    </section>
   );
 }
