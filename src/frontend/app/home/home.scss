@@ -3,70 +3,198 @@
 .homepage {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
-  margin: 1.25rem;
-  padding: 0 1rem;
+  align-items: center;
+  gap: 32px;
+  height: 100%;
+  // The space above the logo shrinks on shorter screens
+  padding: clamp(32px, 14vh, 152px) 24px 32px;
+  overflow-y: auto;
+  background: $Info;
+
+  // :where() keeps this as weak as a plain link rule, so the banner's own colours hold
+  a:not(:where(.ride-btn)) {
+    border-radius: 2px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+
+    &:hover {
+      color: $Type-LinkHover;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+  }
+
+  // Shorter than its image: the tail of the wordmark hangs below
+  &-logo {
+    position: relative;
+    flex: none;
+    width: 260px;
+    height: 67px;
+    color: $White;
+
+    .logo-image {
+      width: 262px;
+      height: auto;
+    }
+
+    .logo-mountain {
+      fill: $Blue90;
+    }
+
+    .env-badge {
+      position: absolute;
+      top: 6px;
+      left: 101px;
+    }
+  }
+
+  &-card {
+    flex: none;
+    width: 100%;
+    max-width: 830px;
+    padding: 47px 63px 59px;
+    border: 1px solid $Divider;
+    border-radius: 12px;
+    background: $White;
+
+    @media (max-width: 640px) {
+      padding: 32px 24px;
+    }
+  }
 
   h1 {
-    margin-top: 1.25rem;
+    @include text-lower;
+    margin: 0 0 12px;
+    color: $Type-Primary;
+    letter-spacing: -0.36px;
+    line-height: 40px;
   }
 
-  div {
+  .access, .existing {
+    max-width: none;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .access {
+    margin-bottom: 20px;
+  }
+
+  .existing {
+    margin-bottom: 8px;
+    color: $Type-Secondary;
+  }
+
+  // Side by side, or stacked when the card is narrow
+  .sign-in {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    gap: 16px 40px;
+
+    form, > .ride-btn {
+      flex: 1 1 200px;
+    }
+
+    .ride-btn {
+      width: 100%;
+    }
   }
 
-  a {
-    text-decoration: underline;
-  }
+  .help {
+    margin-top: 40px;
+    padding-top: 23px;
+    border-top: 1px solid $Divider;
 
-  .sign-in-button {
-    button {
-      color: white;
-      background-color: $Type-Primary;
+    h2, h3 {
+      @include heading-reset;
       font-weight: 700;
-      border-radius: 0.25rem;
-      font-size: 0.875rem;
-      padding: 0.5rem;
-      cursor: pointer;
-      text-decoration: none;
+    }
 
-      &:hover {
-        background-color: black;
-      }
+    h2 {
+      margin-bottom: 8px;
+      color: $Type-Secondary;
+      font-size: 16px;
+      line-height: 24px;
+    }
 
-      &:active {
-        outline: none;
-        box-shadow: 0 0 0 2px $Grey50;
+    h3 {
+      color: $Grey80;
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    p {
+      max-width: none;
+      color: $Type-Secondary;
+      @include type-small-body;
+
+      + h3 {
+        margin-top: 21px;
       }
     }
   }
+}
 
-  .login-container {
+.disabled-banner {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 8px 12px 12px;
+  border-radius: 8px;
+  background: $Surface-major;
+
+  &-icon {
+    flex: none;
     display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    gap: 1rem;
-    flex-direction: row;
-    justify-content: space-between;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-top: 5px;
+    border-radius: 4px;
+    background: $Type-Danger;
+    color: $Surface-major;
 
-    .login-options {
-      grid-column: span 4;
-      gap: 1.5rem;
-      align-items: start;
-    }
-
-    .login-access {
-      grid-column: span 4;
-      gap: 1.5rem;
+    svg {
+      width: 14px;
+      height: 14px;
     }
   }
 
-  .help-container {
-    gap: 3rem;
-    margin-top: 4rem;
+  &-text {
+    flex: 1;
+    min-width: 0;
 
-    .help-idir, .help-bceid {
-      gap: 2rem;
+    p, a, a:hover {
+      color: $Type-Danger;
+      line-height: 21px;
+    }
+  }
+
+  // Bigger than its icon, for easier clicking, without moving the text
+  &-dismiss {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: -2px -4px 0 0;
+    border-radius: 4px;
+    color: $Type-Danger;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba($Type-Danger, 0.1);
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+    }
+
+    svg {
+      height: 11px;
     }
   }
 }

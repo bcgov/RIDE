@@ -1,0 +1,273 @@
+/* Sign-in, sign-up and sign-out pages from allauth, styled like the frontend's sign-in page */
+@import url("fonts/bc-sans/400.css");
+@import url("fonts/bc-sans/700.css");
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #053662;
+}
+
+.accounts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  padding: clamp(32px, 14vh, 152px) 24px 32px;
+  color: #2D2D2D;
+  font: 400 14px/20px "BC Sans", "Noto Sans", Verdana, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Shorter than its image: the tail of the wordmark hangs below */
+.accounts-logo {
+  position: relative;
+  flex: none;
+  width: 260px;
+  height: 67px;
+}
+
+.accounts .accounts-logo:focus-visible {
+  outline-color: #FFFFFF;
+  outline-offset: 4px;
+}
+
+.accounts-logo img {
+  display: block;
+  width: 262px;
+  height: auto;
+}
+
+.env-badge {
+  position: absolute;
+  top: 6px;
+  left: 101px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: #F8BB47;
+  color: #053662;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 9px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.accounts-card {
+  width: 100%;
+  max-width: 830px;
+  padding: 47px 63px 59px;
+  border: 1px solid #D8D8D8;
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+
+.accounts h1 {
+  margin: 0 0 12px;
+  font-size: 36px;
+  line-height: 40px;
+  letter-spacing: -0.3px;
+}
+
+.accounts h2 {
+  margin: 0 0 8px;
+  color: #474543;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.accounts-card p {
+  margin: 0 0 20px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.accounts hr {
+  margin: 40px 0 23px;
+  border: 0;
+  border-top: 1px solid #D8D8D8;
+}
+
+.accounts a {
+  border-radius: 2px;
+  color: #255A90;
+  text-underline-offset: 2px;
+}
+
+.accounts a:hover {
+  color: #2378C7;
+}
+
+.accounts :focus-visible {
+  outline: 2px solid #2E5DD7;
+  outline-offset: 2px;
+}
+
+/* Fields */
+.accounts label {
+  display: block;
+  margin-bottom: 8px;
+  color: #474543;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.accounts input:not([type="checkbox"], [type="radio"], [type="hidden"]) {
+  display: block;
+  width: 100%;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid #898785;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+
+.accounts input:not([type="checkbox"], [type="radio"]):hover {
+  border-color: #353433;
+}
+
+.accounts input[aria-invalid="true"] {
+  border-color: #CE3E39;
+}
+
+.accounts input::placeholder {
+  color: #605E5C;
+}
+
+/* The label comes first in the markup */
+.accounts p:has(> input[type="checkbox"]) {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.accounts p:has(> input[type="checkbox"]) label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.accounts input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #013366;
+}
+
+/* Browsers move a list out of the paragraph it was written in, so it follows its field */
+.accounts .helptext,
+.accounts form p + ul:not(.errorlist) {
+  display: block;
+  color: #605E5C;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.accounts form p + ul:not(.errorlist) {
+  margin: -12px 0 20px;
+  padding-left: 16px;
+}
+
+/* Errors sit above their field */
+.accounts .errorlist,
+.accounts .messages {
+  margin: 0 0 8px;
+  padding: 0;
+  color: #B73433;
+  list-style: none;
+}
+
+.accounts .messages,
+.accounts .errorlist.nonfield {
+  margin-bottom: 20px;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.accounts .messages {
+  background: #F1F8FE;
+  color: #013366;
+}
+
+.accounts .errorlist.nonfield {
+  background: #F4E1E2;
+}
+
+/* Buttons, and the links to the other ways to sign in */
+.accounts button,
+.accounts form + hr ~ ul a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+
+.accounts button {
+  background: #013366;
+  color: #FFFFFF;
+}
+
+.accounts button:hover {
+  background: #1E5189;
+}
+
+.accounts button:active,
+.accounts button:focus-visible {
+  background: #01264C;
+}
+
+.accounts form + hr ~ ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.accounts form + hr ~ ul li {
+  flex: 1 1 200px;
+}
+
+.accounts form + hr ~ ul a {
+  border-color: #353433;
+  color: #2D2D2D;
+}
+
+.accounts form + hr ~ ul a:hover {
+  background: #EDEBE9;
+  color: #474543;
+}
+
+.accounts form + hr ~ ul a:active,
+.accounts form + hr ~ ul a:focus-visible {
+  background: #E0DEDC;
+  color: #2D2D2D;
+}
+
+@media (max-width: 640px) {
+  .accounts-card {
+    padding: 32px 24px;
+  }
+}
