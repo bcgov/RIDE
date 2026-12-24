@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom';
 // External imports
 import { useSelector } from 'react-redux';
 import * as turf from '@turf/turf';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck, faXmark } from '@fortawesome/pro-regular-svg-icons';
 
 // Internal imports
@@ -13,7 +12,10 @@ import { AlertContext } from '../contexts';
 import { g2ll, getDRA, getRoadName, ll2g } from '../components/Map/helpers.js';
 import { getNearby } from '../events/forms/Location/helpers';
 import { createChainUp, getChainUpRoute, updateChainUp } from '../shared/data/chainups';
+import Button from '../components/shared/Button';
 import RIDEDropdown from '../components/shared/dropdown';
+import FormCard from '../components/shared/FormCard';
+import PanelShell from '../components/shared/PanelShell';
 import RIDETextInput from '../components/shared/textinput';
 import Spinner from '../components/shared/spinner';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
@@ -51,6 +53,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
   const creating = !chainup;
   const originalCoords = useRef(feature.getGeometry().getCoordinates());
   const lookup = useRef(0); // ignore nearby results from an earlier pin position
+  const panelRef = useRef();
 
   const [ name, setName ] = useState(chainup?.name || '');
   const [ description, setDescription ] = useState(chainup?.description || '');
@@ -159,7 +162,13 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
 
   const save = () => {
     setSubmitted(true);
-    if (Object.keys(errors).length) { return; }
+    if (Object.keys(errors).length) {
+      // the button is always in view, but the first error may not be
+      requestAnimationFrame(() => {
+        panelRef.current?.querySelector('[data-invalid]')?.scrollIntoView({ block: 'center' });
+      });
+      return;
+    }
 
     setSaving(true);
 
@@ -200,24 +209,37 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
 
   if (!showPanel) { return tooltipContent; }
 
+  const footer = (
+    <>
+      <Button icon={faCircleCheck} bold disabled={saving || pending.size > 0} onClick={save}>
+        {creating ? 'Create' : 'Update'}
+      </Button>
+
+      <Button variant='tertiary' icon={faXmark} bold onClick={cancel}>
+        Cancel
+      </Button>
+    </>
+  );
+
   return (
-    <div className='edit-chainup'>
-      <h2 className='header'>{creating ? 'Create' : 'Edit'} chain-up</h2>
+    <PanelShell
+      ref={panelRef}
+      className='edit-chainup'
+      title={`${creating ? 'Create' : 'Edit'} chain-up`}
+      footer={footer}>
 
-      <div className='card'>
-        <strong>Details</strong>
-
+      <FormCard title='Details' heading='h3'>
         <div className='details'>
-          <div>
+          <div className='field'>
             <span className='label'>District</span>
             <p>{areaLabel(district)}</p>
           </div>
-          <div>
+          <div className='field'>
             <span className='label'>Service Area</span>
             <p>{areaLabel(area)}</p>
           </div>
           { !creating &&
-            <div>
+            <div className='field'>
               <span className='label'>Active chain-up</span>
               <p>No</p>
             </div>
@@ -226,57 +248,47 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
 
         <div className='field'>
           <span className='label'>Direction</span>
-          <RIDEDropdown aria-label='Direction' items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
+          <RIDEDropdown aria-label='Direction' scrollToMenu items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
         </div>
 
-        <div className={shown.name ? 'error' : ''}>
-          <RIDETextInput label='Name' extraClasses='field' value={name} handler={setName} maxLength={90} />
-          { shown.name && <span className='error-message'>{shown.name}</span> }
-        </div>
+        <RIDETextInput
+          label='Name'
+          extraClasses='field'
+          value={name}
+          handler={setName}
+          maxLength={90}
+          error={shown.name} />
 
-        <div className={shown.description ? 'error' : ''}>
-          <RIDETextInput label='Detailed location' extraClasses='field' value={description} handler={setDescription} maxLength={255} />
-          { shown.description && <span className='error-message'>{shown.description}</span> }
-        </div>
-      </div>
+        <RIDETextInput
+          label='Detailed location'
+          extraClasses='field'
+          value={description}
+          handler={setDescription}
+          maxLength={255}
+          error={shown.description} />
+      </FormCard>
 
-      <div className='card'>
-        <strong>Location</strong>
-
-        <div className={`field ${shown.location ? 'error' : ''}`}>
+      <FormCard title='Location' heading='h3'>
+        <div className='field'>
           <span className='label'>Snap to</span>
           { pending.size > 0
             ? <div className='loading-select'>{snap}<Spinner size='sm' label='' /></div>
             : <RIDEDropdown
                 aria-label='Snap to'
+                scrollToMenu
                 items={snapItems}
                 handler={(item) => {
                   // drop the distance from the label
                   setSnap(item.name.replace(/^(At |.+? of )/, ''));
                   void locate(ll2g(item.candidate.coords));
                 }}
-                value={snap} />
+                value={snap}
+                error={shown.location} />
           }
         </div>
-
-        { shown.location && <span className='error-message'>{shown.location}</span> }
-
-      </div>
-
-      <div className='actions'>
-        <button
-          type='button'
-          className='update'
-          disabled={saving || pending.size > 0}
-          onClick={save}>
-          <FontAwesomeIcon icon={faCircleCheck} /> {creating ? 'Create' : 'Update'}
-        </button>
-        <button type='button' className='cancel' onClick={cancel}>
-          <FontAwesomeIcon icon={faXmark} /> Cancel
-        </button>
-      </div>
+      </FormCard>
 
       {tooltipContent}
-    </div>
+    </PanelShell>
   );
 }

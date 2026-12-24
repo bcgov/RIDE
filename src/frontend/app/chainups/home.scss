@@ -1,150 +1,55 @@
 @use "../styles/variables.scss" as *;
 
 .chainups-home {
-  padding: 1rem 1.5rem;
+  height: 100%;
   font-size: 14px;
   color: $Type-Primary;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
 
-  .toolbar {
+  .chainups-list {
+    height: 100%;
+    isolation: isolate;  // the preview opens over its sticky header and menus
+  }
+
+  .chainup-name {
     display: flex;
-    background: $Grey20;
-    border-radius: .5rem;
-    width: 100%;
-    justify-content: space-between;
-    padding: .5rem;
+    align-items: flex-start;
+    gap: 12px;
+    padding-right: 12px;
 
-    .left, .right {
-      display: flex;
-      align-items: center;
+    .ride-switch-field {
+      --switch-width: 30px;
+
+      flex: none;
+      margin-top: 6px;
     }
   }
 
-  .chainups-table {
+  .chainup-actions-cell {
+    vertical-align: middle;
+  }
+
+  .chainup-actions {
     display: flex;
-    flex-direction: column;
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 1.5rem;
-    flex: 1;
-    min-height: 0;
-
-    .chainup-row, .header-row {
-      grid-template-columns:
-        2fr     /* Name */
-        1fr     /* Active */
-        1fr     /* Created */
-        1fr     /* Last Updated */
-        1fr     /* Next Update */
-    }
-
-    .header-row {
-      display: grid;
-      font-weight: bold;
-      padding: 10px;
-
-      .header {
-        display: flex;
-        align-items: center;
-      }
-    }
-
-    .chainups-rows {
-      overflow-y: auto;
-      flex: 1;
-      min-height: 0;
-
-      .chainup-row {
-        display: grid;
-        padding: 1rem;
-        align-items: center;
-
-        .chainup-cell {
-          display: flex;
-          flex-direction: column;
-          font-size: 14px;
-        }
-
-        .main-cell {
-          .action-row {
-            display: flex;
-            align-items: center;
-            margin-top: .5rem;
-
-            .action {
-              margin-right: 1rem;
-              font-size: 14px;
-              color: $Grey80;
-              font-weight: 800;
-              cursor: pointer;
-
-              svg {
-                margin-right: .25rem;
-              }
-            }
-          }
-        }
-      }
-
-      .chainup-row:nth-child(odd) {
-        background-color: #f9f9f9;
-      }
-
-      .chainup-row:hover {
-        background-color: #f1f1f1;
-      }
-
-      .empty-search {
-        margin-left: 0.5rem;
-        margin-top: 1rem;
-      }
-    }
+    gap: 18px;
+    padding-left: 10px;
   }
 
-  .preview-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    z-index: 999;
-  }
-
+  // Beside the list, which stays in use
   .preview-panel {
     position: fixed;
     right: 0;
-    top: 0;
-    height: 100vh;
-    width: 400px;
-    background: white;
-    box-shadow: -2px 0 10px rgba(0, 0, 0, 0.1);
-    z-index: 1000;
-    display: flex;
-    flex-direction: column;
+    top: 58px;
+    bottom: 0;
+    z-index: 1;
+    width: 402px;
+    max-width: 100vw;
+    border-top-left-radius: 8px;
+    background: $White;
+    box-shadow: $Shadow-flyout;
     overflow: hidden;
 
-    .preview .body ul li {
-      text-indent: 0;
-      margin-left: 0;
-    }
-  }
-
-  .formatted-dt {
-    svg {
-      margin-right: .25rem;
-      width: 1.5rem;
-    }
-
-    .dt-row {
-      height: 24px;
-    }
-
-    &.expired {
-      color: $Error;
+    &:focus {
+      outline: none;
     }
   }
 }

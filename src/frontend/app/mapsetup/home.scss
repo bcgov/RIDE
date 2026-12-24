@@ -63,69 +63,56 @@
     bottom: 0;
     left: 0;
     width: 522px;
+    height: auto;
     z-index: 2;
-    overflow-y: auto;
-    background: $Grey20;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    overflow: hidden; // keeps the footer's shadow off the map
+    border-right: 1px solid $Divider;
     color: $Type-Primary;
 
-    .header {
-      background: $White;
-      padding: 12px;
-      font-size: 24px;
-      line-height: 36px;
-      letter-spacing: -0.2px;
+    .ride-panel-body {
+      gap: 16px;
+      padding: 16px 2px 32px 12px; // and 10px of scrollbar
+      @include slim-scrollbar(2px, 3px, 3px);
     }
 
-    .card {
-      margin: 0 8px;
-      padding: 12px 16px 16px;
-      background: $White;
-      border: 1px solid #000000;
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      font-size: 16px;
+    // Two equal halves, as when creating an event
+    .ride-panel-foot .ride-btn {
+      flex: 1;
     }
 
     .details {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      gap: 16px 8px;
+
+      p {
+        max-width: none;
+        margin: 0;
+        font-size: 14px;
+        line-height: 21px;
+      }
     }
 
+    // Labels, gaps and messages as in the event form
     .label, .ride-textinput-label {
-      font-size: 12px;
-      line-height: 18px;
+      @include field-label;
+      margin: 0;
     }
 
     .field, .field .ride-textinput-container {
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: 6px;
+      gap: 8px;
+    }
+
+    .ride-textinput-message {
+      margin-top: -4px;
     }
 
     .ride-dropdown {
-      .ride-dropdown-label { display: none; }
       .ride-dropdown-control { flex: 1; }
-      .ride-dropdown-menu { left: 0; right: 0; width: auto; }
-    }
-
-    // validation, as in the event form
-    .error {
-      .label, .ride-textinput-label { color: red; font-weight: bold; }
-      .ride-textinput-input, .ride-dropdown-button, .loading-select { border-color: red; }
-    }
-
-    .error-message {
-      display: block;
-      margin-top: 4px;
-      font-size: 12px;
-      color: red;
+      .ride-dropdown-menu { left: 0; right: 0; width: auto; transform: none; } // full size for scrollToMenu
     }
 
     .loading-select {
@@ -133,45 +120,16 @@
       justify-content: space-between;
       align-items: center;
       height: 32px;
-      padding: 0 8px;
+      padding: 0 7px;
       background: $White;
       border: 1px solid $Divider;
       border-radius: 4px;
       font-size: 14px;
+      line-height: 20px;
       color: $Type-Disabled;
 
       .spinner-container { width: auto; height: auto; }
       .spinner-icon { width: 20px; height: 20px; }
-    }
-
-    .actions {
-      display: flex;
-      justify-content: space-between;
-      padding: 12px;
-      background: $White;
-      box-shadow: 0 6.4px 14.4px rgba(0, 0, 0, 0.13), 0 1.2px 3.6px rgba(0, 0, 0, 0.1);
-
-      button {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 8px;
-        border-radius: 4px;
-        font-size: 14px;
-        font-weight: 700;
-        cursor: pointer;
-
-        &:disabled { cursor: default; }
-      }
-
-      .update {
-        background: $Type-Primary;
-        color: $White;
-
-        &:disabled { opacity: 0.5; }
-      }
-
-      .cancel { color: #605E5C; }
     }
   }
 }

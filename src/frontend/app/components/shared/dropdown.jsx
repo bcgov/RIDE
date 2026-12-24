@@ -12,6 +12,8 @@ import TruncatedText from './TruncatedText';
 // Styling
 import './dropdown.scss';
 
+const showMenu = (menu) => menu?.scrollIntoView({ block: 'nearest' });
+
 // Dropdown of plain values or of objects with a name (and sortingOrder). Give it a fixed
 // width where something is beside it, so that nothing moves with the option chosen.
 // Props:
@@ -23,6 +25,7 @@ import './dropdown.scss';
 //   error: error text under the button; also turns the button red
 //   disabled
 //   size: 'small' (32px, default), 'medium' (36px) or 'large' (40px)
+//   scrollToMenu: scrolls the menu into view as it opens, for a dropdown in a scrolling panel
 //   extraClasses: classes on the wrapper
 //   aria-describedby, tabIndex
 // https://headlessui.com/react/menu
@@ -30,7 +33,7 @@ export default function RIDEDropdown(props) {
   /* Setup */
   // Props
   const {
-    label, extraClasses, items, handler, value, placeholder, error, disabled, size = 'small',
+    label, extraClasses, items, handler, value, placeholder, error, disabled, size = 'small', scrollToMenu,
     'aria-label': ariaLabel, 'aria-labelledby': labelledBy, 'aria-describedby': describedBy,
     tabIndex,
   } = props;
@@ -106,7 +109,7 @@ export default function RIDEDropdown(props) {
         </MenuButton>
 
         {items &&
-          <MenuItems transition className={`ride-dropdown-menu`}>
+          <MenuItems ref={scrollToMenu ? showMenu : undefined} transition className={`ride-dropdown-menu`}>
             <div className="ride-dropdown-items-wrapper">
               {items.map((item, index) => (
                 <MenuItem key={index}>
