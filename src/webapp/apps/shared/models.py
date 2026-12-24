@@ -197,6 +197,12 @@ class VersionedModel(models.Model):
         get_latest_by = ['id', 'version']
         abstract = True
         _delete_related = []
+        # DBC22-8066: every save looks up the entity's versions by id, and a
+        # new id is picked from the highest; without this each scans the table.
+        # Only for models inheriting this Meta (events and notes).
+        indexes = [
+            models.Index(fields=['id', 'version'], name='%(app_label)s_%(class)s_id_version'),
+        ]
 
     def __str__(self):
         return f'{self.id} ({self.version})'

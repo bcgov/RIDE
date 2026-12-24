@@ -37,7 +37,8 @@ def get_user_segments(user):
             segment_ids.update(seg_list)
 
     # Segment.id is CharField; service area segments store int ids
-    return Segment.objects.filter(id__in=[str(sid) for sid in segment_ids])
+    # current versions only, as superusers get
+    return Segment.current.filter(id__in=[str(sid) for sid in segment_ids])
 
 
 # DBC22-8073: read only, as nothing edits segments through the API yet.
@@ -52,7 +53,8 @@ class SegmentAPIView(ReadOnlyModelViewSet):
         qs = Segment.current.all() if self.request.user.is_superuser \
             else get_user_segments(self.request.user)
 
-        return qs.extra(select={'id_int': 'CAST(id AS INTEGER)'}).order_by('id_int')
+        # DBC22-8066: the serializer doesn't send the line, so don't load it
+        return qs.defer('geometry').extra(select={'id_int': 'CAST(id AS INTEGER)'}).order_by('id_int')
 
 
 class ChainUpAPIView(ModelViewSet):

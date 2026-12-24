@@ -5,13 +5,15 @@ import requests
 
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import GEOSGeometry, Point
+from django.db import connection
 from django.db.models import QuerySet
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from apps.events.enums import EventType
 from apps.events.models import Event
 from apps.events.tests.notification_utils import approver_permission
-from apps.organizations.models import Organization
+from apps.organizations.models import Organization, ServiceArea
 from apps.segments.models import ChainUp, Segment
 
 
@@ -352,3 +354,65 @@ class TestITNAPIView(TestCase):
         response = self.client.get('/api/itn', MERRITT)
         self.assertEqual(response.status_code, 403)
         mock_get.assert_not_called()
+
+
+@patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
+class TestSegmentList(TestCase):
+    ''' DBC22-8066: the list doesn't load segment lines or area boundaries, which it doesn't send '''
+
+    def get_segments(self):
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get('/api/segments')
+
+        assert response.status_code == 200, response.content
+        sql = ' '.join(query['sql'] for query in queries)
+        assert '"segments_segment"."geometry"' not in sql
+        assert '"organizations_servicearea"."geometry"' not in sql
+        return response.json()
+
+    def test_every_segment_with_its_area(self):
+        self.client.force_login(get_user_model().objects.create_superuser(username='admin', password='pw'))
+
+        # segments and areas are loaded by the migrations' fixtures
+        expected = {}
+        for area in ServiceArea.objects.exclude(parent=None):
+            for segment_id in area.segments:
+                expected.setdefault(str(segment_id), area.id)
+
+        segments = self.get_segments()
+
+        assert len(segments) == Segment.current.count()
+        assert 'geometry' not in segments[0]
+        assert {s['id']: s['area'] for s in segments} == {s['id']: expected.get(s['id']) for s in segments}
+        assert any(s['area'] for s in segments)
+
+    def test_only_own_areas_segments(self):
+        area = ServiceArea.objects.exclude(parent=None).exclude(segments=[]).first()
+        user = get_user_model().objects.create_user(username='user')
+        organization = Organization.objects.create(name='Org A')
+        organization.service_areas.set([area])
+        user.organizations.set([organization])
+        self.client.force_login(user)
+
+        segments = self.get_segments()
+
+        assert {s['id'] for s in segments} == {str(segment_id) for segment_id in area.segments}
+
+    def test_own_areas_segments_current_versions_only(self):
+        area = ServiceArea.objects.exclude(parent=None).exclude(segments=[]).first()
+        user = get_user_model().objects.create_user(username='user')
+        organization = Organization.objects.create(name='Org A')
+        organization.service_areas.set([area])
+        user.organizations.set([organization])
+        self.client.force_login(user)
+
+        old = Segment.current.get(id=str(area.segments[0]))
+        old_uuid = str(old.uuid)
+        old.name = 'Renamed'
+        old.save()  # new version, with a new uuid
+
+        segments = self.get_segments()
+
+        assert len(segments) == len(area.segments)
+        assert old_uuid not in {s['uuid'] for s in segments}
+        assert 'Renamed' in {s['name'] for s in segments}
