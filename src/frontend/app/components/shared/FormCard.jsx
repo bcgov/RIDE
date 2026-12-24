@@ -24,6 +24,7 @@ export function FormGroup(props) {
 // White card in a side panel form, with a head row and a body.
 // Props:
 //   title: the card heading (may hold an icon or a <label>)
+//   heading: its element, 'h4' by default; 'h3' without a FormGroup around the card
 //   actions: optional controls at the right of the head (chips, a count, a link)
 //   children: the card body
 //   id, className: on the <section>
@@ -31,14 +32,14 @@ export function FormGroup(props) {
 export default function FormCard(props) {
   /* Setup */
   // Props
-  const { title, actions, children, id, className, bodyClassName } = props;
+  const { title, heading: Heading = 'h4', actions, children, id, className, bodyClassName } = props;
 
   /* Rendering */
   // Main Component
   return (
     <section id={id} className={`ride-form-card ${className || ''}`}>
       <div className="ride-form-card-head">
-        <h4 className="ride-form-card-title">{title}</h4>
+        <Heading className="ride-form-card-title">{title}</Heading>
 
         {actions &&
           <div className="ride-form-card-actions">{actions}</div>

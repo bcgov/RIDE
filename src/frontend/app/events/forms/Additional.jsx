@@ -6,9 +6,9 @@ import FormCard from '../../components/shared/FormCard';
 import FormField, { FieldInput } from '../../components/shared/FormField';
 
 // Props:
-//   title: the card's heading
+//   title, heading: the card's heading and its element, as in FormCard
 //   showExternal: adds the optional external link field
-export default function AdditionalMessaging({ title = 'Additional information', event, dispatch, errors, showExternal }) {
+export default function AdditionalMessaging({ title = 'Additional information', heading, event, dispatch, errors, showExternal }) {
   const [text, setText] = useState(event.additional || '');
   const [typing, setTyping] = useState(false);  // text is changed and not in the event yet
 
@@ -34,6 +34,7 @@ export default function AdditionalMessaging({ title = 'Additional information', 
       className="event-additional-card"
       bodyClassName="event-additional-body"
       title={<label htmlFor={textId}>{title}</label>}
+      heading={heading}
       actions={
         <span className={`event-additional-count ${text.length === 400 ? 'at-limit' : ''}`}>{text.length}/400</span>
       }>
