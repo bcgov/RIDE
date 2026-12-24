@@ -53,6 +53,17 @@
     div.option {
       padding: 0.5rem 1rem;
       display: flex;
+      cursor: pointer;
+
+      &:hover {
+        background: $Blue10;
+      }
+
+      &.active {
+        background: $Blue20;
+        outline: solid 2px $Focus;
+        outline-offset: -2px;
+      }
 
       .fa-road, .fa-traffic-light-stop {
         color: #584215;
