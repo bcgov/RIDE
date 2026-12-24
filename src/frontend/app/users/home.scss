@@ -107,6 +107,10 @@
 
         p {
           word-break: break-all;
+
+          &.role {
+            word-break: normal;
+          }
         }
       }
 

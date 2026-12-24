@@ -1,7 +1,6 @@
 import os
 from pathlib import Path
 import environ
-
 from corsheaders.defaults import default_headers
 
 # Base dir and env
@@ -83,6 +82,7 @@ INSTALLED_APPS = [
     'apps.organizations',
     'apps.segments',
     'apps.shared',
+    "apps.cameras.apps.CamerasConfig",
 
     'django.contrib.admin',
 ]
@@ -188,8 +188,16 @@ LOGIN_REDIRECT_URL = FRONTEND_BASE_URL
 IDIR_LOGIN_PATH = 'accounts/oidc/idir/login/?process=login&next=%2Fdrivebc-admin%2F&auth_params=kc_idp_hint=azureidir'
 LOGIN_URL = (('http://localhost:8000/' if 'localhost' in FRONTEND_BASE_URL else FRONTEND_BASE_URL) + IDIR_LOGIN_PATH)
 
+
+# Email
 EMAIL_BACKEND = env('DJANGO_EMAIL_BACKEND')
 EMAIL_HOST = env('DJANGO_EMAIL_HOST')
 EMAIL_PORT = env('DJANGO_EMAIL_PORT')
 EMAIL_TIMEOUT = env.int('DJANGO_EMAIL_TIMEOUT', default=30)  # DBC22-7326: so an SMTP outage can't stall tasks
 DEFAULT_FROM_EMAIL = 'DoNotReply_RIDE@gov.bc.ca'
+
+DRIVEBC_TIMELAPSE_API_KEY = env('DRIVEBC_TIMELAPSE_API_KEY', default='')
+DRIVEBC_TIMELAPSE_API_ROOT = env('DRIVEBC_TIMELAPSE_API_ROOT', default='')
+FIELD_ENCRYPTION_KEYS = env.list('FIELD_ENCRYPTION_KEYS', default=[])
+INTERNAL_API_TOKEN = env("INTERNAL_API_TOKEN", default="")
+OPERATIONS_EMAIL_RECIPIENTS = env.list('OPERATIONS_EMAIL_RECIPIENTS', default=[])

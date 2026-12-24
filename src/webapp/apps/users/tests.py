@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
 from django.test import TestCase, SimpleTestCase
 
 from apps.users.serializers import RIDEUserSerializer
@@ -454,3 +455,60 @@ class TestAccessRequest(TestCase):
             self.users()
 
         self.assertEqual(len(no_requests), len(two_requests))
+
+
+class TestUserRoles(TestCase):
+    ''' Roles assigned from the Users screen '''
+
+    def setUp(self):
+        admin = get_user_model().objects.create_user(username='admin', is_staff=True, is_superuser=True)
+        self.client.force_login(admin)
+        self.user = get_user_model().objects.create_user(username='user')
+
+    def update(self, **data):
+        response = self.client.patch(f'/api/users/{self.user.id}', data, content_type='application/json')
+        assert response.status_code == 200
+        self.user = get_user_model().objects.get(pk=self.user.pk)  # drops cached permissions
+        return response.json()
+
+    def test_approver_is_assigned_and_removed(self):
+        assert self.update(is_approver=True)['is_approver']
+        assert not self.update(is_approver=False)['is_approver']
+
+    def test_camera_roles_are_assigned_and_removed(self):
+        data = self.update(camera_roles=['access_camera_page'])
+        assert data['camera_roles'] == ['access_camera_page']
+        assert self.user.is_camera_role
+        assert not self.user.is_camera_admin
+        assert not Group.objects.filter(name='Camera admin').exists()  # created when first needed
+
+        data = self.update(camera_roles=['administer_cameras'])
+        assert data['camera_roles'] == ['administer_cameras']
+        assert self.user.is_camera_admin
+        assert not self.user.is_camera_role
+
+        assert self.update(camera_roles=[])['camera_roles'] == []
+        assert not self.user.groups.exists()
+
+    def test_existing_group_is_used(self):
+        group = Group.objects.create(name='Cameras')
+        self.update(camera_roles=['access_camera_page'])
+        assert list(self.user.groups.all()) == [group]
+        assert self.user.is_camera_role
+
+    def test_other_updates_keep_roles_and_groups(self):
+        other = Group.objects.create(name='Other')
+        self.user.groups.add(other)
+        self.update(camera_roles=['access_camera_page'])
+        assert self.update(first_name='New')['camera_roles'] == ['access_camera_page']
+        self.update(camera_roles=[])
+        assert list(self.user.groups.all()) == [other]
+
+    def test_directly_assigned_permission_can_be_removed(self):
+        self.user.user_permissions.add(Permission.objects.get(codename='administer_cameras'))
+        assert self.update(first_name='New')['camera_roles'] == ['administer_cameras']
+        self.update(camera_roles=[])
+        assert not self.user.is_camera_admin
+
+    def test_superuser_access_is_not_an_assigned_role(self):
+        assert self.update(is_superuser=True)['camera_roles'] == []
