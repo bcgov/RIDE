@@ -173,6 +173,11 @@ export default function NotificationSettings() {
     }
   }
 
+  // DBC22-8083: back to the previous RIDE page, or the events list if this is
+  // the first one, e.g. from another site. React Router's idx counts the RIDE
+  // pages before this one; document.referrer doesn't change between them
+  const cancel = () => navigate(globalThis.history.state?.idx > 0 ? -1 : '/events/');
+
   /* Rendering */
   // Main component
   const message = (text) => (
@@ -233,7 +238,7 @@ export default function NotificationSettings() {
           Save
         </button>
 
-        <button type='button' className='ride-cancel-btn' onClick={() => reset(subscription)} disabled={saving}>
+        <button type='button' className='ride-cancel-btn' onClick={cancel} disabled={saving}>
           <FontAwesomeIcon icon={faXmark} />
           Cancel
         </button>
