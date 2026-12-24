@@ -1,10 +1,74 @@
+@use "../styles/variables.scss" as *;
+
 .event-card-place {
-  .location {
-    margin-bottom: 0.5rem;
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.event-card-road {
+  margin-bottom: 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+// A point takes the whole width; a start and an end share it
+.event-card-points {
+  display: flex;
+  gap: 8px;
+}
+
+.event-card-point {
+  flex: 1 1 0;
+  min-width: 0;
+
+  &-label {
+    padding: var(--text-lower) 0 calc(5px - var(--text-lower));
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 16px;
+    color: $Grey80;
   }
 
-  .service-area {
-    font-size: 0.8rem;
+  &-reference {
+    font-size: 14px;
     font-weight: 700;
+    line-height: 20px;
+    color: $Type-Primary;
   }
+
+  &-detail {
+    padding: var(--text-lower) 0 calc(5px - var(--text-lower));
+    color: $Type-Secondary;
+    @include type-label;
+  }
+
+  // A start and an end are drawn with taller lines than a single point
+  &:not(:only-child) {
+    .event-card-point-label {
+      padding-block: calc(1px + var(--text-lower)) calc(4px - var(--text-lower));
+    }
+
+    .event-card-point-reference {
+      line-height: 21px;
+    }
+  }
+}
+
+.event-card-meta {
+  @include text-lower;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  color: $Type-Secondary;
+  @include type-label;
+
+  > :first-child {
+    flex: none;
+  }
+}
+
+.event-card-area {
+  text-align: right;
+  color: $Grey80;
 }

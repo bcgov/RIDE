@@ -9,7 +9,7 @@ import { Icon, Style } from 'ol/style';
 
 import { MapContext } from '../../../contexts';
 
-import { ll2g } from '../helpers.js';
+import { ll2g, selectFeature } from '../helpers.js';
 import RideFeature from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
 
@@ -130,13 +130,13 @@ function getStyle(sign, state) {
   }
 }
 
-export function addSign(sign, map, visibleLayers) {
+export function addSign(sign, map, visibleLayers, dispatch) {
   sign = structuredClone(sign);
   const source = map.get('dms').getSource();
-  const existing = source.get(sign.id)?.get('raw');
+  const existing = source.get(sign.id);
 
   if (existing) {
-    if (sign.updated_datetime_utc === existing.updated_datetime_utc) { return; }
+    if (sign.updated_datetime_utc === existing.get('raw').updated_datetime_utc) { return; }
 
     source.unset(sign.id, true);
     source.removeFeature(existing);
@@ -147,6 +147,7 @@ export function addSign(sign, map, visibleLayers) {
   const styles = {};
   ['static', 'hover', 'active'].forEach((state) => {
     styles[state] = getStyle(sign, state);
+    styles[state]?.getImage().load(); // a sign can't be clicked while its hover icon loads
   });
 
   const feature = new RideFeature({
@@ -160,6 +161,11 @@ export function addSign(sign, map, visibleLayers) {
 
   source.set(sign.id, feature, true);
   source.addFeature(feature);
+
+  if (existing) {
+    if (map.selectedFeature === existing) { selectFeature(map, feature); }
+    dispatch({ type: 'update sign', value: sign });
+  }
 }
 
 function layerStyle(feature, resolution) {
@@ -184,7 +190,7 @@ function addDmsLayer(map) {
   }
 }
 
-export default function DmsLayer({ sign }) {
+export default function DmsLayer({ sign, dispatch }) {
   const { map } = useContext(MapContext);
   const [ contextMenu, setContextMenu ] = useState([]);
   const [ fetchInterval, setFetchInterval ] = useState();
@@ -205,8 +211,8 @@ export default function DmsLayer({ sign }) {
       layerFilter: (layer) => layer.listenForClicks,
     })[0];
 
-    menuRef.current.style.left = (e.pixel[0] - 1) + 'px';
-    menuRef.current.style.top = (e.pixel[1] - 1) + 'px';
+    menuRef.current.style.left = (e.pixel[0] + 4) + 'px';
+    menuRef.current.style.top = (e.pixel[1] + 4) + 'px';
     menuRef.current.style.visibility = undefined;
 
     const coordinate = e.coordinate;
@@ -248,7 +254,7 @@ export default function DmsLayer({ sign }) {
 
     state.dms.ids.forEach((id) => {
       const sign = state.dms.entities[id];
-      addSign(sign, map, visibleLayers);
+      addSign(sign, map, state.visibleLayers, dispatch); // fresh: this runs from a subscription
       signIds[id] = true;
     })
   }

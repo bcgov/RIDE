@@ -40,6 +40,36 @@ class TestRelevantExcludesClearedBulkEvents(TestCase):
         assert events['RIDE-2']['details']['situation_name'] == ''  # 0, no situation
 
 
+@patch('config.settings.django.SHOW_DEBUG_TOOLBAR', False)
+class TestWasPublished(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_superuser(username='admin', password='pw')
+        self.client.force_login(self.user)
+
+    def create(self, eid, version, **kwargs):
+        return Event.objects.create(
+            id=eid, version=version, user=self.user, event_type=EventType.INCIDENT, **kwargs,
+        )
+
+    def test_was_published(self):
+        self.create('RIDE-1', 0, status='Active', approved=False, latest=True)
+
+        # reactivation still pending after the cleared version left the list
+        self.create(
+            'RIDE-2', 0, status='Inactive', approved=True, latest_approved=True, latest=False,
+            last_inactivated='2020-01-01T00:00:00Z',
+        )
+        self.create('RIDE-2', 1, status='Active', approved=False, latest=True)
+
+        self.create('RIDE-3', 0, status='Active', approved=True, latest_approved=True, latest=True)
+
+        events = self.client.get('/api/events/internal').json()
+        assert len(events) == 3
+        assert {event['id']: event['was_published'] for event in events} == {
+            'RIDE-1': False, 'RIDE-2': True, 'RIDE-3': True,
+        }
+
+
 class TestSimplifyCoords(TestCase):
     def test_coords_simplified(self):
         event = Event(

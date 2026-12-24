@@ -1,66 +1,74 @@
+// Redux
 import { useSelector } from 'react-redux';
 
+// Internal imports
 import { selectServiceAreaById } from '../slices/serviceAreas';
+import { getNearby } from './listHelpers';
 
+// Styling
 import './EventCardLocation.scss';
 
-function eventCardNearbyStrings(event) {
-  let startNearby = event.location.start?.nearby?.[0];
-  let endNearby = event.location.end?.nearby?.[0];
-
-  if (startNearby) {
-    if (startNearby.source !== 'municipalities') {
-      startNearby = `starts ${startNearby.phrase}`;
-    } else {
-      startNearby = startNearby.phrase;
-    }
-  }
-  if (endNearby) {
-    const startCmp =
-      typeof startNearby === 'string'
-        ? startNearby
-        : (startNearby?.phrase ?? '');
-    if (endNearby.phrase.toLowerCase() === startCmp.toLowerCase()) {
-      endNearby = null;
-    } else {
-      endNearby = `ends ${endNearby.phrase}`;
-    }
-    if (
-      endNearby &&
-      typeof startNearby === 'string' &&
-      !startNearby.startsWith('starts')
-    ) {
-      startNearby = `starts ${startNearby}`;
-    }
-  }
-
-  return { startNearby, endNearby };
+// A point's lines: its first nearby place, else its road, then the next place or other text
+function getPointLines(point) {
+  const lines = getNearby(point).map((nearby) => nearby.phrase);
+  if (point?.other && point.useOther) { lines.push(point.other); }
+  return { reference: lines[0] || point?.name, detail: lines[1] };
 }
 
-/** Road, reference lines, and service area for event list cards (Active, Awaiting Approval). */
+function Point({ label, reference, detail }) {
+  return (
+    <div className="event-card-point">
+      <div className="event-card-point-label">{label}</div>
+      <div className="event-card-point-reference">{reference}</div>
+      {detail &&
+        <div className="event-card-point-detail">{detail}</div>
+      }
+    </div>
+  );
+}
+
+/** Road, reference lines, ID and service area for event list cards (Active, Awaiting approval). */
 export function EventCardLocation({ event }) {
+  /* Hooks */
+  // Selectors
   const area = useSelector((state) =>
     selectServiceAreaById(state, event.service_area),
   );
-  const { startNearby, endNearby } = eventCardNearbyStrings(event);
 
+  /* Helpers */
+  const { start, end } = event.location;
+  const alias = start?.useAlias && start.alias;
+  const road = `${start?.name || event.chainup?.name || ''}${alias ? ` (${alias})` : ''}`;
+
+  const startLines = getPointLines(start);
+  const endLines = getPointLines(end);
+  const hasReference = startLines.reference !== start?.name || endLines.reference !== end?.name;
+  const isLine = hasReference && endLines.reference &&
+    endLines.reference.toLowerCase() !== startLines.reference?.toLowerCase();
+
+  /* Rendering */
+  // Main Component
   return (
-    <div className='event-card-place'>
-      <div className='location'>
-        <div className='location-name'>
-          {event.location.start?.name || event.chainup?.name}
-          {event.location.start?.useAlias && event.location.start.alias && <>&nbsp;({event.location.start.alias})</>}
-        </div>
+    <>
+      <div className="event-card-place">
+        {hasReference
+          ? <>
+              <div className="event-card-road">{road}</div>
 
-        {startNearby && <div>{startNearby}</div>}
-        {endNearby && <div>{endNearby}</div>}
+              <div className="event-card-points">
+                <Point label={isLine ? 'Starts' : 'Location'} {...startLines} />
+                {isLine && <Point label="Ends" {...endLines} />}
+              </div>
+            </>
+
+          : <Point label="Location" reference={road} />
+        }
       </div>
 
-      {area && (
-        <div className='service-area'>
-          {area.name} ({area.sortingOrder})
-        </div>
-      )}
-    </div>
+      <div className="event-card-meta">
+        <span>{event.id} v{event.version}</span>
+        {area && <span className="event-card-area">{area.name} ({area.sortingOrder})</span>}
+      </div>
+    </>
   );
 }

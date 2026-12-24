@@ -1,5 +1,8 @@
 @use "../styles/variables.scss" as *;
 
+// The narrowest window with room for the lists, a preview and some of the map
+$Map-beside-preview: 1024px;
+
 .events-page {
   height: 100%;
   width: 100%;
@@ -8,12 +11,13 @@
   align-items: stretch;
   overflow: hidden;
 
-  section {
+  > section {
     height: 100%;
     overflow: hidden;
   }
 
   .events-home {
+    position: relative;
     height: 100%;
     display: flex;
     align-items: stretch;
@@ -23,62 +27,195 @@
       position: relative;
     }
 
+    // Beside the lists, the form or a preview
+    :is(.panel, .preview-slot--left) ~ .map-container {
+      --layers-top: 17px;
+
+      @include map-beside-panel;
+
+      .geosearch {
+        left: 12px;
+      }
+    }
+
+    .preview-slot--left:not([data-closed]) ~ .map-container .geosearch {
+      top: 8px;
+      left: 9px;
+    }
+
     .panel {
       position: relative;
-      width: 500px;
-      min-width: 500px;
-      max-width: 500px;
+      flex: none;
+      width: 392px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      box-shadow: 0px 10px 20px rgba(0, 0, 0, 0.5);
-      z-index: 1;
-      background: #f3f2f1;
+      z-index: 2;
+      background: $Grey10;
+
+      &:has(+ .preview-slot--left)::after {
+        content: '';
+        position: absolute;
+        inset: 0 0 0 auto;
+        z-index: 2;
+        width: 1px;
+        background: $Divider;
+      }
 
       .form-overlay {
         position: absolute;
         inset: 0;
         z-index: 2;
-        background: #f3f2f1;
+        background: $Grey20;
         display: flex;
         flex-direction: column;
-        outline: none; // focused from code when it opens
+
+        // Flush with the page edge, so the edit bar's corner is square
+        .ride-panel-shell {
+          --ride-panel-corner: 0;
+        }
       }
 
-      h3 {
-        padding: 1rem 1rem 0.5rem 1rem;
-        background: white;
-        font-weight: normal;
-        flex: 0 0 auto;
+      > h1 {
+        @include heading-reset;
+        flex: none;
+        padding: 8px 24px 0;
+        background: $White;
+        font-size: 28px;
+        font-weight: 700;
+        line-height: 42px;
       }
 
-      .tabs-control {
+      // Once the form covers the lists, the Tab key skips them
+      &:has(> .form-overlay:not([data-transition])) > .tabs-control {
+        visibility: hidden;
+      }
+
+      > .tabs-control {
         flex: 1 1 auto;
         min-height: 0;
-      }
 
-      span.num {
-        display: inline-block;
-        margin-left: 0.25rem;
-        border-radius: 0.5rem;
-        background: $Error;
-        color: white;
-        width: 1rem;
-        height: 1rem;
-        font-size: 0.65rem;
-        vertical-align: middle;
-        margin-bottom: 0.1rem;
+        .tab-body {
+          background: $Grey10;
+        }
       }
     }
 
-    .preview {
-      min-width: 400px;
-      max-width: 400px;
+    // Holds an open preview, or a sign
+    .preview-slot {
+      z-index: 1;
+    }
+
+    // Beside the lists and the form: 392px, set in from the panel, the header and the map
+    .preview-slot--left {
+      --ride-slide-width: 402px;
+
+      padding: 5px 4px 0 6px;
+      background: $White;
+
+      > .event-preview {
+        border-radius: 8px 8px 0 0;
+      }
+    }
+
+    // At the right edge, over the map's last 8px so its rounded corners show the map
+    .preview-slot--right {
+      margin-left: -8px;
+
+      &[data-closed] {
+        margin-left: 0;
+      }
+
+      > * {
+        border-radius: 8px 0 0 8px;
+        background: $White;
+        box-shadow: $Shadow-flyout;
+      }
+    }
+
+    .map-container:has(+ .preview-slot--right:not([data-closed])) {
+      .ol-zoom {
+        right: 20px;
+      }
+
+      .ol-scale-line {
+        right: 56px;
+      }
+    }
+
+    // No room for a map as well: the preview covers it until it's closed
+    @media (max-width: $Map-beside-preview - 1px) {
+      .panel ~ .preview-slot {
+        position: absolute;
+        z-index: 3;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: max(100% - 392px, min(376px, 100%));
+        margin: 0;
+
+        // It comes over the map, from the page's edge
+        &[data-closed] {
+          transform: translateX(100%);
+        }
+      }
+
+      // The header has its line then, from the first moment to the last, and beside a preview
+      // of the lists the panel has the one at the left
+      .panel:has(~ .preview-slot) ~ .map-container {
+        clip-path: none;
+
+        &::before {
+          border-top-width: 0;
+          border-radius: 0;
+        }
+      }
+
+      .panel + .preview-slot--left ~ .map-container::before {
+        display: none;
+      }
+
+      .panel:has(~ .preview-slot:not([data-transition])) ~ .map-container {
+        visibility: hidden;
+      }
     }
   }
 }
 
-.modal {
-  margin: 1in auto;
-  background: transparent;
+// The map's own line takes the place of the header's, except where a preview hides the map
+:root:has(.events-home > :is(.panel, .preview-slot--left)) {
+  @media (max-width: $Map-beside-preview - 1px) {
+    &:not(:has(.events-home > .panel ~ .preview-slot)) body > header {
+      box-shadow: none;
+    }
+  }
+
+  @media (min-width: $Map-beside-preview) {
+    body > header {
+      box-shadow: none;
+    }
+  }
+}
+
+// Toasts centre on the map, not the window: half the width of what is at its left, less half
+// of what is at its right
+:root:has(.events-home > .panel) {
+  --alert-shift: 196px;
+
+  &:has(.events-home > .preview-slot--right:not([data-closed])) {
+    @media (min-width: $Map-beside-preview) {
+      --alert-shift: 0px;
+    }
+  }
+
+  // On a narrower map they would wrap, so they reach over the preview
+  &:has(.events-home > .preview-slot--left:not([data-closed])) {
+    @media (min-width: 1280px) {
+      --alert-shift: 397px;
+    }
+  }
+
+  &:has(.events-home > .preview-slot--left:not([data-closed])):has(.events-home > .preview-slot--right:not([data-closed])) {
+    --alert-shift: 205px;
+  }
 }

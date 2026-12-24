@@ -1,168 +1,331 @@
 @use "../styles/variables.scss" as *;
 
-.layers-control {
-  background-color: white;
-  border-radius: 4px;
+// Over the map's top right corner
+.layers-control, .layers-open {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 300px;
+  top: var(--layers-top, 18px);
+  right: 20px;
   z-index: 1;
-  color: $Grey80;
-  box-shadow: 0 1.937px 4.358px 0 rgba(0,0,0,.13),0 .363px 1.089px 0 rgba(0,0,0,.1);
+
+  // The map is too narrow here for the search field and this in one row
+  @container map (max-width: 700px) {
+    top: 64px;
+  }
+
+  .ride-btn-label {
+    @include text-lower;
+  }
+}
+
+.layers-open {
+  padding: 3px 7px;
+  border-color: $Type-Link;
+  background: $Blue10;
+  box-shadow: $Shadow-zoom-control;
+  letter-spacing: normal;
+  line-height: 20px;
+  color: $Type-Link;
+
+  &:hover, &:active, &:focus-visible {
+    background: $Blue20;
+    color: $Type-Link;
+  }
+
+  svg {
+    width: 14px;
+    height: 12px;
+    padding: 4px 0;
+  }
+}
+
+.layers-control {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: calc(100% - 40px);
+  // ends above the zoom control: 18px top, 56px control, 12px inset, 8px gap
+  max-height: calc(100% - 94px);
+  padding-bottom: 8px;
   overflow: hidden;
-  font-size: 14px;
+  color: $Type-Primary;
+  @include flyout-surface;
 
-  &.closed {
-    width: auto;
-    border: solid 1px $BC-Blue;
-    color: $BC-Blue;
-    font-weight: bold;
+  @container map (max-width: 700px) {
+    max-height: calc(100% - 140px);
+  }
 
-    .header {
-      border-bottom: none;
-      button {
-        padding-left: 0;
-      }
+  @container map (max-width: 360px) {
+    right: 12px;
+    max-width: calc(100% - 24px);
+
+    .layers-head-icon {
+      display: none;
     }
   }
 
-  .header {
+  .layers-head {
     display: flex;
-    padding: 0rem 0.5rem 0 1rem;
-    justify-content: space-between;
-    border-bottom: solid 2px #ccc;
+    flex: none;
+    align-items: center;
+    height: 48px;
+    padding: 0 16px;
 
-    button {
-      padding: 0.25rem 0.5rem;
-      margin-bottom: -2px;
-      line-height: 2rem;
-      border-bottom: solid 2px transparent;
+    h2 {
+      @include heading-reset;
+      flex: 1;
+      margin-left: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 21px;
+    }
+
+    .ride-icon-btn {
+      color: $Type-Primary;
+    }
+  }
+
+  .layers-head-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 2px solid $Type-Primary;
+    border-radius: 50%;
+
+    svg {
+      width: 12px;
+      height: 11px;
+    }
+  }
+
+  .layers-reset {
+    gap: 6px;
+    margin-right: 4px;
+    font-size: 12px;
+    line-height: 18px;
+    color: $Type-Primary;
+  }
+
+  .tabs-control {
+    flex: 0 1 auto;
+    height: auto;
+    min-height: 0;
+    padding-top: 12px;
+    background: $Grey10;
+
+    .tabs-handles {
+      gap: 22px;
+      padding: 0 16px;
+    }
+
+    .tab-handle {
+      height: 26px;
+      padding-bottom: 6px;
+      font-size: 12px;
+      line-height: 18px;
 
       &.active {
-        color: $BC-Blue;
-        font-weight: bold;
-        border-bottom: solid 2px $BC-Blue;
+        box-shadow: inset 0 -2px 0 $Type-Primary;
+      }
+    }
+
+    // As high as its content, scrolling when the map is lower than that
+    .tab-body {
+      flex: 0 1 auto;
+      height: auto;
+      min-height: 0;
+      background: none;
+
+      &.open {
+        display: flex;
+        flex-direction: column;
+      }
+    }
+
+    .tab-control {
+      height: auto;
+      min-height: 0;
+      padding: 16px 8px 0;
+    }
+  }
+
+  h3 {
+    @include heading-reset;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
+  }
+
+  .layers-group {
+    + .layers-group {
+      margin-top: 8px;
+    }
+
+    h3 {
+      margin: 0 0 4px 12px;
+    }
+  }
+
+  .layers-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px;
+    border-radius: 4px;
+    background: $White;
+  }
+
+  .layer-switch {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 7px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: $White;
+    font-size: 14px;
+    line-height: 21px;
+    text-align: left;
+    color: $Type-Primary;
+    cursor: pointer;
+
+    &:hover {
+      background: $Blue10;
+      color: $BC-Blue;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    &[aria-checked="true"] {
+      border-color: $Focus;
+      background: $Blue10;
+      color: $BC-Blue;
+
+      &:hover {
+        background: $Blue20;
+      }
+
+      .layer-toggle {
+        color: $Focus;
       }
     }
   }
 
- .tab {
-    background: $Grey10;
-    padding: 0.5rem;
+  .layer-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: $White;
+    color: $Type-Secondary;
 
-    .layers .group {
-      color: $BC-Blue;
-      font-size: 14px;
-      font-weight: bold;
-      padding: 0.25rem 0.5rem;
+    svg {
+      height: 12px;
+    }
+  }
+
+  .layer-label {
+    flex: 1;
+  }
+
+  .layer-toggle {
+    width: 23px;
+    height: 20px;
+    color: $Grey80;
+  }
+
+  .closures .layer-icon {
+    color: $Error;
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  .major .layer-icon {
+    color: $Error;
+
+    svg {
+      height: 14px;
     }
 
-    .legend {
+    // drawn heavier, as on the map
+    path {
+      stroke: currentColor;
+      stroke-width: 24px;
+    }
+  }
 
-      max-height: 600px;
-      overflow-y: auto;
-      padding: 0 0.5rem;
-      color: black;
+  .minor .layer-icon {
+    color: $Gold110;
 
-      .group {
-        font-size: 1rem;
-        font-weight: 700;
+    svg {
+      width: 14px;
+      height: 11px;
+    }
+  }
 
-        &+.option {
-          margin-top: 1rem;
-        }
-      }
+  .road-conditions .layer-icon {
+    color: $Gold110;
 
-      .option {
-        font-weight: 700;
+    svg {
+      transform: rotate(45deg);
+    }
+  }
 
-        img {
-          display: inline-block;
-          margin-right: 0.5rem;
-        }
+  .dms .layer-icon {
+    color: $BC-Blue;
 
-        svg {
-          margin: 0 8px 0 5px;
-        }
+    svg {
+      height: 14px;
+    }
+  }
 
-        &.major {
-          color: $Error;
-        }
+  .legend {
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: $White;
 
-        &.minor {
-          color: $BC-Yellow-Dark
-        }
-      }
-
-      p {
-        font-size: 14px;
-        margin-bottom: 1rem;
-      }
+    h3 + .option {
+      margin-top: 8px;
     }
 
-    .options-group {
-      background-color: white;
-      padding: 0.5rem;
+    .option {
       display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.5rem;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 20px;
 
-      button {
-        background: $Grey20;
-        height: 28px;
-        border-radius: 14px;
-        padding: 0 0.75rem 0 2px;
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
+      img, svg {
+        width: 24px;
+      }
 
-        &:hover {
-          background: $Grey30;
-        }
+      &.major {
+        color: $Type-Danger;
+      }
 
-        &.enabled {
-          background: $BC-Blue;
-          color: white;
-        }
-
-        svg {
-          border-radius: 14px;
-          background-color: white;
-          padding: 4px;
-          color: $BC-Yellow-Dark;
-        }
-
-        &.minor svg {
-          color: $BC-Yellow-Dark;
-          transform: scaleY(-1);
-          path {
-            transform: translateY(-50px);
-          }
-        }
-
-        &.dms svg {
-          color: $BC-Blue;
-        }
-
-        &.road-conditions svg {
-          transform: rotate(45deg);
-        }
-
-        &.red svg path {
-          color: $Error;
-        }
-
-        &.stroke svg path {
-          stroke: currentColor;
-          stroke-width: 5%;
-        }
+      &.minor {
+        color: $BC-Yellow-Dark;
       }
     }
 
-    &.closed {
-      padding: 0;
+    p {
+      margin-bottom: 16px;
+      line-height: 20px;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
     }
   }
 }

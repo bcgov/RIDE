@@ -44,6 +44,7 @@ import PanelShell from '../../components/shared/PanelShell';
 import StatusPill from '../../components/shared/StatusPill';
 import History from '../History/History';
 import { previewStatus } from '../previewStatus';
+import { getComputedText } from '../useComputedText';
 
 import './forms.scss';
 
@@ -210,6 +211,12 @@ export function getErrorValues(event) {
   );
 }
 
+function getIvrProblem(computed) {
+  const length = computed?.ivr.length || 0;
+  return length > IVR_MAX_LENGTH ?
+    `IVR message exceeds ${IVR_MAX_LENGTH} characters (currently ${length}).` : null;
+}
+
 // Preview toggle in the form head; greyed out until there is something to preview
 function PreviewToggle({ pressed, disabled, onClick }) {
   return (
@@ -253,7 +260,6 @@ export class EventForm extends Component {
       badTimes: {},
     };
     this.formRef = createRef();
-    this.lastIvr = '';
     this.lastDateProblem = '';
   }
 
@@ -479,11 +485,8 @@ export class EventForm extends Component {
       err['external'] = 'Must be a valid link';
     }
 
-    // The text is asked for again after each change; until then, go by the last one
-    const ivr = computed?.ivr ?? this.lastIvr;
-    if (ivr.length > IVR_MAX_LENGTH) {
-      err['ivr'] = `IVR message exceeds ${IVR_MAX_LENGTH} characters (currently ${ivr.length}).`;
-    }
+    const ivrProblem = getIvrProblem(computed);
+    if (ivrProblem) { err['ivr'] = ivrProblem; }
 
     // submitting existing notes with form gets an error because notes are
     // saved independently of the form, except on event creation where an
@@ -504,7 +507,7 @@ export class EventForm extends Component {
     }[submitLabel] || 'Event submitted';
 
     if (Object.keys(err).length === 0) {
-      fetch(`${API_HOST}/api/events${ event.id ? `/${event.id}` : '' }`, {
+      const save = () => fetch(`${API_HOST}/api/events${ event.id ? `/${event.id}` : '' }`, {
         method: event.id ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -533,8 +536,15 @@ export class EventForm extends Component {
         .catch((error) => {
           console.error(error);
           setAlertContext?.({ message: 'Could not save event' });
-        })
-        .finally(() => button.disabled = false);
+        });
+
+      // Not known yet after a change, such as one made by leaving a field for this button
+      const getText = computed === null ? getComputedText(event) : Promise.resolve(computed);
+      getText.then((text) => {
+        const problem = getIvrProblem(text);
+        if (!problem) { return save(); }
+        setAlertContext?.({ message: problem });
+      }).finally(() => button.disabled = false);
 
     } else {
       if (err.lookup || err.ivr) { setAlertContext?.({ message: err.lookup || err.ivr }); }
@@ -558,8 +568,6 @@ export class EventForm extends Component {
   }
 
   componentDidUpdate(prevProps, prevState) {
-    if (this.props.computed) { this.lastIvr = this.props.computed.ivr; }
-
     // Only as problems are found, so fixing one of several doesn't jump back to the first
     if (prevState.errors === this.state.errors) { return; }
     const box = this.formRef.current?.querySelector('[data-invalid], .error')?.parentNode;

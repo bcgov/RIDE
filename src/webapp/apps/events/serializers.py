@@ -221,6 +221,7 @@ class EventSerializer(KeyMoveSerializer):
     chainup = ChainUpSerializer(required=False, allow_null=True)
     description = fields.SerializerMethodField()
     ivr = fields.SerializerMethodField()
+    was_published = fields.SerializerMethodField()
 
     class Meta:
         model = Event
@@ -301,6 +302,10 @@ class EventSerializer(KeyMoveSerializer):
 
     def get_ivr(self, obj):
         return obj.ivr
+
+    def get_was_published(self, obj):
+        ''' Whether this or an earlier version was approved; only pending ones need the query '''
+        return obj.approved or Event.objects.filter(id=obj.id, approved=True).exists()
 
     def to_internal_value(self, data):
         request = self.context.get("request")
@@ -483,7 +488,7 @@ class PublicEventSerializer(EventSerializer):
 
 
 class EventHistorySerializer(EventSerializer, HistorySerializer):
-    pass
+    was_published = None  # not worth querying
 
 
 class EventDiffSerializer(EventSerializer, HistorySerializer):
@@ -600,6 +605,7 @@ class RcSerializer(EventSerializer):
     # unused on bulk rcs page; None removes the fields EventSerializer declares
     description = None
     ivr = None
+    was_published = None
 
     # build one cached map for the whole list for performance
     @cached_property
