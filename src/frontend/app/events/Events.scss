@@ -27,6 +27,39 @@
     }
   }
 
+  .filter-select {
+    position: relative;
+    display: inline-flex;
+    vertical-align: middle;
+
+    select {
+      appearance: none;
+      field-sizing: content; // fit the selected option, not the longest
+      max-width: 16rem;
+      padding: 2px 22px 2px 4px;
+      border-radius: 4px;
+      font-size: 14px;
+      text-overflow: ellipsis;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: solid 2px $Focus;
+        outline-offset: -2px; // keep clear of the filter's icon
+      }
+    }
+
+    svg {
+      position: absolute;
+      right: 4px;
+      top: 0;
+      bottom: 0;
+      margin: auto;
+      height: 14px;
+      width: 14px;
+      pointer-events: none;
+    }
+  }
+
   .search {
     .search-input {
       flex: 1;
@@ -144,7 +177,17 @@
           flex: 1;
 
           .situation {
+            display: block;
             font-weight: 700;
+            text-align: left;
+            cursor: pointer;
+
+            // Ring the button, not the card, so focus is distinct from .selected
+            &:focus-visible {
+              outline: solid 2px $Focus;
+              outline-offset: 2px;
+              border-radius: 2px;
+            }
           }
           .event-id {
             font-size: 0.9rem;
