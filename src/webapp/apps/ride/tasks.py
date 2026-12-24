@@ -13,4 +13,5 @@ def clean_email_logs():
     current_time = datetime.datetime.now(ZoneInfo("America/Vancouver"))
 
     # Delete emails older than 7 days
-    Email.objects.filter(date_sent__lt=current_time - datetime.timedelta(days=7)).delete()
+    deleted, _ = Email.objects.filter(date_sent__lt=current_time - datetime.timedelta(days=7)).delete()
+    return {'deleted': deleted}

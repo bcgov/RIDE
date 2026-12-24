@@ -1,10 +1,28 @@
 from email.mime.image import MIMEImage
 from functools import cache
 from pathlib import Path
-import logging
 import re
+import smtplib
 
-logger = logging.getLogger(__name__)
+import structlog
+
+logger = structlog.get_logger(__name__)
+
+
+def describe_smtp_error(error):
+    '''
+    A failure to send an email, for the logs in place of its traceback: the
+    messages of smtplib's errors and Django's invalid address errors hold the
+    addresses
+    '''
+
+    details = {'error_type': type(error).__name__}
+    code = getattr(error, 'smtp_code', None)
+    if isinstance(code, int):
+        details['smtp_code'] = code
+    if isinstance(error, smtplib.SMTPRecipientsRefused):
+        details['refused'] = len(error.recipients)
+    return details
 
 ROAD_ABBREVIATIONS = {
     r"\bHwy\b": "Highway",
@@ -105,7 +123,7 @@ def get_used_email_images(html):
         if (EMAIL_IMAGES_DIR / f'{cid}.png').is_file():
             images[cid] = f'{cid}.png'
         else:
-            logger.error(f'Email image {cid}.png not found')
+            logger.error('email_image_missing', image=f'{cid}.png')
     return images
 
 

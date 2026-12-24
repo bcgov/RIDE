@@ -4,6 +4,7 @@ import { ll2bc } from '../../../components/Map/helpers';
 import { transform_road_abbreviations } from '../../../components/shared/helper';
 
 import { API_HOST } from '../../../env';
+import { apiFetch } from '../../../shared/correlation.js';
 
 
 function getGeoserverParams(layer, cql='', numResults=100) {
@@ -35,7 +36,7 @@ async function getIntersections(coords, subkey, roadName, dispatch, search) {
       onlyCivic: false
     });
 
-    const results = await fetch(
+    const results = await apiFetch(
       `https://geocoder.api.gov.bc.ca/intersections/near.json?${params}`,
       {'mode': 'cors'}
     ).then((body) => body.json());
@@ -106,7 +107,7 @@ async function getLandmarks(location, subkey, dispatch, search) {
     const coords = location.coords;
     const params = new URLSearchParams({ lat: coords[1], lon: coords[0], });
 
-    const results = await fetch(`${API_HOST}/api/landmarks?${params}`, {'mode': 'cors'}).then((body) => body.json());
+    const results = await apiFetch(`${API_HOST}/api/landmarks?${params}`, {'mode': 'cors'}).then((body) => body.json());
 
     // keep a dict of candidates by their description, replacing them if a
     // candidate has the same description with a shorter distance. The end
@@ -211,7 +212,7 @@ async function getCrossroads(location, subkey, dispatch, search) {
     const coords = location.coords;
     const params = new URLSearchParams({ lat: coords[1], lon: coords[0], });
 
-    const results = await fetch(`${API_HOST}/api/crossroads?${params}`, {'mode': 'cors'}).then((body) => body.json());
+    const results = await apiFetch(`${API_HOST}/api/crossroads?${params}`, {'mode': 'cors'}).then((body) => body.json());
 
     for (const crossroad of results) {
       // filter out crossroads not matching the search term when it's present
@@ -292,7 +293,7 @@ async function getMunicipality(coords, subkey, dispatch) {
     coords = ll2bc(coords);
     const cql = `INTERSECTS(SHAPE, POINT(${coords[0]} ${coords[1]}))`;
     const params = getGeoserverParams(LAYERS.municipalities, cql);
-    const results = await fetch(`${HOST}?${params}`, {'mode': 'cors'}).then((body) => body.json());
+    const results = await apiFetch(`${HOST}?${params}`, {'mode': 'cors'}).then((body) => body.json());
     const name = transform_road_abbreviations(results.features[0]?.properties?.ADMIN_AREA_ABBREVIATION);
     if (name) {
       municipality.push({
@@ -388,7 +389,7 @@ export async function getNearbyFromBCGNWS(coords, search='') {
     url.search = new URLSearchParams(params).toString();
     const apiUrl = url.toString();
 
-    const response = await fetch(apiUrl, {mode: 'cors'});
+    const response = await apiFetch(apiUrl, {mode: 'cors'});
     if (!response.ok) {
       const text = await response.text();
       const message = (text.match(/<p><b>Message<\/b>(.*?)<\/p>/imv) || ['', 'No detail provided'])[1];

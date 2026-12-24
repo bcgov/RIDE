@@ -1,6 +1,6 @@
-import logging
 import uuid
 
+import structlog
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models.signals import m2m_changed
@@ -8,7 +8,7 @@ from django.dispatch import receiver
 
 from ..shared.models import BaseModel
 
-log = logging.getLogger()
+logger = structlog.get_logger(__name__)
 
 
 class RIDEUser(AbstractUser):
@@ -26,7 +26,8 @@ def get_task_user():
     try:
         return RIDEUser.objects.get(username='taskuser')
     except RIDEUser.DoesNotExist as e:
-        log.error("Task user does not exist; check migrations in users")
+        # a migration in users creates it
+        logger.error('task_user_missing')
         raise e
 
 

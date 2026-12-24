@@ -31,6 +31,7 @@ import { g2ll } from "../../components/Map/helpers";
 import { addEvent, getVisibility } from '../../components/Map/layers/Events';
 import { clearPins } from '../../components/Map/layers/Pins';
 import { getCookie } from '../shared';
+import { apiFetch } from '../../shared/correlation.js';
 import { API_HOST, CLEARING_TIMEOUT } from '../../env';
 import { AuthContext } from '../../contexts';
 import { patch, getNextUpdate, getPendingNextUpdate } from '../../shared/helpers';
@@ -385,7 +386,10 @@ export class EventForm extends Component {
     }
 
     if (Object.keys(err).length === 0) {
-      fetch(`${API_HOST}/api/events${ event.id ? `/${event.id}` : '' }`, {
+      const url = event.id ? `${API_HOST}/api/events/${event.id}` : `${API_HOST}/api/events`;
+      // not awaited: a request that fails outright is left to the page's
+      // error reporting (shared/errorReporting.js)
+      void apiFetch(url, {
         method: event.id ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',

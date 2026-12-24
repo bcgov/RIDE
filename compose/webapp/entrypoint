@@ -4,14 +4,38 @@ set -o errexit
 set -o pipefail
 set -o nounset
 
+# the lines below say which deployment's start this is, as the app's do
+case "$*" in
+    *start_tasks*) export RUNNING_HUEY=true ;;
+esac
+
 python << END
+import json
+import os
 import sys
 import time
+from datetime import datetime, timezone
 
 import psycopg
 
 suggest_unrecoverable_after = 30
 start = time.time()
+
+
+def log(level, event, **fields):
+    # One JSON line in the shape of the app's (config/logging.py).  On
+    # stderr, which leaves stdout to the command: docker compose run ... > file
+    running_huey = os.environ.get("RUNNING_HUEY", "").lower() in ("1", "true", "yes")
+    print(json.dumps({
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "level": level,
+        "event": event,
+        "logger": "entrypoint",
+        "category": "app",
+        "component": "tasks" if running_huey else "web",
+        **fields,
+    }), file=sys.stderr, flush=True)
+
 
 while True:
     try:
@@ -24,14 +48,15 @@ while True:
         )
         break
     except psycopg.OperationalError as error:
-        sys.stderr.write("Waiting for PostgreSQL to become available...\n")
-
         if time.time() - start > suggest_unrecoverable_after:
-            sys.stderr.write("  This is taking longer than expected. The following exception may be indicative of an unrecoverable error: '{}'\n".format(error))
+            # longer than expected: the error may be one that waiting won't fix
+            log("warning", "waiting_for_postgres", waited_s=round(time.time() - start), error=str(error))
+        else:
+            log("info", "waiting_for_postgres")
 
     time.sleep(1)
-END
 
->&2 echo 'PostgreSQL is available'
+log("info", "postgres_available")
+END
 
 exec "$@"

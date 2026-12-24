@@ -1,3 +1,5 @@
+import { apiFetch } from './correlation.js';
+
 export function getCookie(key) {
   const cookies = document.cookie.split('; ')
   const cookie = cookies.filter(c => c.startsWith(key + '='))
@@ -122,7 +124,7 @@ const request = (url, params={}, headers={}, include_credentials=true, method="G
     options.body = JSON.stringify(params);
   }
 
-  const result = fetch(url, options).then(async (response) => {
+  const result = apiFetch(url, options).then(async (response) => {
     const statusCode = response.status.toString();
 
     // Raise error for 4xx-5xx status codes

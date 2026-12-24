@@ -1,10 +1,10 @@
 import json
-import logging
 import math
 import re
 import time
 
 import requests
+import structlog
 from django.conf import settings
 from django.contrib.gis.gdal import GDALException
 from django.contrib.gis.geos import GEOSException, LineString, Point, WKTWriter
@@ -23,9 +23,11 @@ from apps.events.models import Event
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, Route, ChainUp
 from apps.segments.serializers import SegmentSerializer, RouteSerializer, ChainUpSerializer
+from apps.shared import http
+from apps.shared.audit import audit_bulk
 from apps.users.permissions import IsSuperuser, IsVerifiedUser
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 def get_user_segments(user):
@@ -71,6 +73,10 @@ class ChainUpAPIView(ModelViewSet):
             raise ValidationError({'detail': 'Chain-up can not be changed when active'})
 
         return events
+
+    def repoint_events(self, events, chainup):
+        # update() skips the signals the audit log listens to
+        audit_bulk('updated', Event, events.update(chainup=chainup))
 
     def check_location(self, point, exclude_id=None):
         # snapped pins rarely match to the float, so treat within 10m as the same spot
@@ -157,7 +163,7 @@ class ChainUpAPIView(ModelViewSet):
             extra = {'route': segment.route, **self.line_along(point, segment)}
 
         chainup = serializer.save(user=self.request.user, **extra)
-        events.update(chainup=chainup)
+        self.repoint_events(events, chainup)
 
     @transaction.atomic
     def perform_destroy(self, instance):
@@ -166,7 +172,7 @@ class ChainUpAPIView(ModelViewSet):
         instance.user = self.request.user
         instance.delete()  # soft-delete: new version with deleted=True
 
-        events.update(chainup=instance)
+        self.repoint_events(events, instance)
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
@@ -180,7 +186,7 @@ class ChainUpAPIView(ModelViewSet):
         chainup.user = request.user
         chainup.save()
 
-        events.update(chainup=chainup)
+        self.repoint_events(events, chainup)
         return Response(self.get_serializer(chainup).data)
 
 
@@ -273,8 +279,10 @@ class ITNAPIView(APIView):
 
     def fetch(self, params):
         started = time.monotonic()
-        with requests.get(
-            settings.GBA_URL, params=params, timeout=self.TIMEOUT, stream=True,
+        # Logged when the headers arrive, as stream=True: a download cut off
+        # at DEADLINE is logged by get()
+        with http.call(
+            'gba', 'GET', requests.get, settings.GBA_URL, params=params, timeout=self.TIMEOUT, stream=True,
             headers={'X-API-KEY': settings.GBA_API_KEY, 'Accept': 'application/json'},
         ) as response:
             response.raise_for_status()
@@ -287,7 +295,7 @@ class ITNAPIView(APIView):
 
     def get(self, request):
         if not settings.GBA_URL or not settings.GBA_API_KEY:
-            logger.warning('missing GBA_URL or GBA_API_KEY')
+            logger.warning('itn_lookup_not_configured', category='external', service='gba')
             return Response({'detail': 'ITN lookup is not configured'}, status=503)
 
         wkt = self.get_area(request.query_params)
@@ -311,12 +319,13 @@ class ITNAPIView(APIView):
 
         try:
             body = self.fetch(params)
-        except requests.RequestException as e:
-            logger.warning(f'GBA transport line request failed: {e}')
+        except requests.RequestException as error:
+            # the class only: the message quotes the URL with its query string
+            logger.warning('itn_lookup_failed', category='external', service='gba', error_type=type(error).__name__)
             return Response({'detail': 'ITN lookup failed'}, status=502)
 
         try:
             return Response(json.loads(body))
-        except ValueError:
-            logger.warning('GBA transport line response was not JSON')
+        except ValueError as error:
+            logger.warning('itn_lookup_failed', category='external', service='gba', error_type=type(error).__name__)
             return Response({'detail': 'ITN lookup failed'}, status=502)

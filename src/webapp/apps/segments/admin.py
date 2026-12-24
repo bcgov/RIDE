@@ -1,5 +1,6 @@
 from django.contrib import admin, messages
 
+from ..shared.audit import audit_bulk
 from .models import Segment, Route, ChainUp
 
 
@@ -22,8 +23,8 @@ class RouteAdmin(admin.ModelAdmin):
         name = names.pop()
         first, _duplicates = Route.objects.filter(name=name).order_by('pk')
 
-        ChainUp.objects.filter(route__name=name).update(route=first)
-        Segment.objects.filter(route__name=name).update(route=first)
+        audit_bulk('updated', ChainUp, ChainUp.objects.filter(route__name=name).update(route=first))
+        audit_bulk('updated', Segment, Segment.objects.filter(route__name=name).update(route=first))
 
         self.message_user(request, f'Segments and ChainUps repointed to route {first.pk}')
 

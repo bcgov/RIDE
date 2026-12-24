@@ -3,6 +3,7 @@ import TimeAgo from 'react-timeago';
 
 import { AuthContext } from '../../contexts.js';
 import { API_HOST } from '../../env.js';
+import { apiFetch } from '../../shared/correlation.js';
 
 import Tooltip from '../Tooltip.jsx';
 
@@ -122,7 +123,7 @@ export default function InternalNotes ({ event, dispatch }) {
 
     try {
       setAdding(true);
-      const response = await fetch(`${API_HOST}/api/notes`, {
+      const response = await apiFetch(`${API_HOST}/api/notes`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

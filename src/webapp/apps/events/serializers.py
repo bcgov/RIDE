@@ -1,9 +1,9 @@
-import logging
 import re
 
 from datetime import datetime, timezone
 from functools import cached_property
 
+import structlog
 from django.contrib.gis.geos import Point
 from django.db.models.manager import BaseManager
 
@@ -23,7 +23,7 @@ from apps.shared import tz_finder
 from apps.shared.helpers import transform_road_abbreviations
 from apps.shared.serializers import HistorySerializer, KeyMoveSerializer, UserSerializer, VersionSerializer
 
-log = logging.getLogger('debug')
+logger = structlog.get_logger(__name__)
 
 
 class NoteSerializer(VersionSerializer):
@@ -211,9 +211,8 @@ class EventSerializer(KeyMoveSerializer):
                                                 geometry__contains=point).first()
                 if sa is not None:
                     data['service_area'] = sa.id
-            except Exception as e:
-                log.error(f'getting service area failed for coords {coords} for event {data.get('id')}')
-                log.exception(e)
+            except Exception:
+                logger.exception('service_area_lookup_failed', event_id=data.get('id'), coords=coords)
 
         return super().to_internal_value(data)
 
