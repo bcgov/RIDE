@@ -137,11 +137,7 @@ const request = (url, params={}, headers={}, include_credentials=true, method="G
           throw new HasUserError();
       }
 
-      const open511 = responseData?.open511;
-      const apiMessage = open511
-        ? `Sync to Open511 failed: ${[].concat(open511).join('\n')}`
-        : responseData?.detail;
-      throw new NetworkError(apiMessage, responseData);
+      throw new NetworkError(responseData?.detail, responseData);
     } else if (statusCode.startsWith('5')) {
       throw new ServerError();
     }

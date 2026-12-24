@@ -137,10 +137,8 @@ export class RcsForm extends EventForm {
     // Only proceed if there are no validation errors
     if (Object.keys(errors).length === 0) {
       bulkUpdateRcs(segPks, event).then(({ ok, data }) => {
-        // Show error message on Open511 sync error
         if (!ok) {
-          const messages = data?.open511 || [data?.detail || 'Could not save road conditions'];
-          setAlertContext?.({ message: `Sync to Open511 failed: ${messages.join('\n')}` });
+          setAlertContext?.({ message: data?.detail || 'Could not save road conditions' });
           return;
         }
 

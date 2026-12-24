@@ -196,7 +196,7 @@ def get_ride_event_sub_type(data):
 
 
 def get_ride_event_data(data, ride_fields):
-    """Adds fields previously sourced from Open511, built the same way RIDE builds its Open511 payload."""
+    """Adds fields previously sourced from Open511, built with the same mappings as RIDE's Open511 API."""
     details = data.get('details', {})
     start = data.get('location', {}).get('start') or {}
     timing = data.get('timing', {})

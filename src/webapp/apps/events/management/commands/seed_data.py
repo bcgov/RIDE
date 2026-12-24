@@ -214,8 +214,6 @@ class Command(BaseCommand):
         parser.add_argument('--clear', action='store_true',
                             help='First delete every event, every organization, requests to join one and '
                                  f'the sample users (usernames starting {SAMPLE_USER_PREFIX})')
-        parser.add_argument('--sync', action='store_true',
-                            help='Sync created events to Open511 (off by default)')
 
     def handle(self, *args, **options):
         admins = self.grant_admins()
@@ -256,8 +254,7 @@ class Command(BaseCommand):
 
         # DISABLE_EVENT_NOTIFICATIONS keeps sample events from emailing anyone
         # once notifications are on main; until then nothing reads it
-        overrides = {'DISABLE_OPEN511_SYNC': not options['sync'], 'DISABLE_EVENT_NOTIFICATIONS': True}
-        with override_settings(**overrides), transaction.atomic():
+        with override_settings(DISABLE_EVENT_NOTIFICATIONS=True), transaction.atomic():
             if options['clear']:
                 self.clear()
 

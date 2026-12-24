@@ -5,7 +5,9 @@ from zoneinfo import ZoneInfo
 from timezonefinder import TimezoneFinder
 timezone_finder = TimezoneFinder(in_memory=True)
 
-from apps.events.open511 import get_schedule_description
+from apps.events.enums import Situation
+from apps.events.models import Event
+from apps.events.open511 import get_event_subtypes, get_event_type, get_road_name, get_schedule_description
 
 vancouver = { 'lat': 49.246292, 'lng': -123.116226 }  # Pacific time
 cranbrook = { 'lat': 49.509724, 'lng': -115.766670 }  # aligned with Alberta, with DST
@@ -158,3 +160,38 @@ class TestOpen511(TestCase):
 
             actual = get_schedule_description(schedule['schedule'], fort_st_john_date)
             self.assertEqual(actual, schedule['fort_st_john'])
+
+    def test_event_type_and_subtypes(self):
+        incident = Event(event_type='Incident', situation=0)
+        self.assertEqual(get_event_type(incident.event_type), 'INCIDENT')
+        self.assertEqual(get_event_subtypes(incident), ['HAZARD'])
+
+        planned = Event(event_type='Planned event', situation=Situation.ROAD_MAINTENANCE)
+        self.assertEqual(get_event_type(planned.event_type), 'CONSTRUCTION')
+        self.assertEqual(get_event_subtypes(planned), ['ROAD_MAINTENANCE', 'PLANNED_EVENT'])
+
+        # Ferry situations have no subtype
+        incident.situation = Situation.DEBRIS_IN_WATER
+        self.assertEqual(get_event_subtypes(incident), [])
+
+    def test_road_name_uses_first_matching_alias(self):
+        event = Event(event_type='Incident', start={
+            'name': 'Unknown Road',
+            'ROAD_NAME_FULL': 'Some marker',
+            'ROAD_NAME_ALIAS1': 'Unknown Road',
+            'ROAD_NAME_ALIAS2': 'Hwy 1A',
+            'ROAD_NAME_ALIAS3': 'Highway 1',
+            'ROAD_NAME_ALIAS4': None,
+        })
+        self.assertEqual(get_road_name(event), 'Highway 1A')
+
+    def test_road_name_defaults_to_other_roads(self):
+        event = Event(event_type='Incident', start={
+            'name': 'Unknown Road',
+            'ROAD_NAME_FULL': 'Some marker',
+            'ROAD_NAME_ALIAS1': 'Unknown Road',
+            'ROAD_NAME_ALIAS2': 'Another Unknown Road',
+            'ROAD_NAME_ALIAS3': 'Third Unknown Road',
+            'ROAD_NAME_ALIAS4': None,
+        })
+        self.assertEqual(get_road_name(event), 'Other Roads')
