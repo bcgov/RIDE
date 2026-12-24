@@ -24,7 +24,24 @@ import { getIconAndStroke } from '../../events/icons';
 import { selectFeature } from './helpers';
 import './map.scss';
 
-const Input = (props) => <components.Input {...props} isHidden={false} />;
+const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']);
+const SILENT_FOCUS = { onFocus: () => '' };
+
+const Input = (props) => {
+  const { menuIsOpen, options, isNavigating } = props.selectProps;
+  const expanded = menuIsOpen && options.length > 0;
+
+  return (
+    <components.Input
+      {...props}
+      isHidden={false}
+      aria-haspopup='listbox'
+      aria-expanded={expanded}
+      aria-controls={expanded ? props['aria-controls'] : undefined}
+      aria-activedescendant={expanded && isNavigating ? props['aria-activedescendant'] : undefined}
+    />
+  );
+};
 
 const DropdownIndicator = (props) => {
   const showClear = props.selectProps.inputValue || props.selectProps.value;
@@ -93,9 +110,16 @@ function getIcon(data) {
   return OPTION_ICON[data.source];
 }
 
-const CustomOption = ({ data, label, innerProps, }) => {
+const CustomOption = ({ data, label, innerProps, innerRef, isFocused, selectProps }) => {
+  const isActive = isFocused && selectProps.isNavigating;
+
   return (
-    <div className='option' {...innerProps}>
+    <div
+      {...innerProps}
+      ref={innerRef}
+      className={`option ${isActive ? 'active' : ''}`}
+      aria-selected={isActive}
+    >
       <div className='option-icon'>{getIcon(data)}</div>
       <div className='option-label'>{label}</div>
     </div>
@@ -197,7 +221,7 @@ async function getLocations(addressInput, store) {
         label: event.id,
         location: event.location.start.coords,
         source: 'tickets',
-        icon: <img src={icon} />,
+        icon: <img src={icon} alt='' />,
       }];
     }
     return [];
@@ -240,6 +264,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   const debuggingIsOn = useContext(DebuggingContext);
   const [ base, setBase ] = useState('vector')
   const [ searchInput, setSearchInput ] = useState('');
+  const [ isNavigating, setIsNavigating ] = useState(false);
 
   const click = useCallback((e) => {
     clickHandler(e, eventRef.current);
@@ -282,16 +307,27 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           ref={searchRef}
           inputValue={searchInput}
           controlShouldRenderValue={false}
+          aria-label="Search location"
+          isNavigating={isNavigating}
+          ariaLiveMessages={isNavigating ? undefined : SILENT_FOCUS}
+          onKeyDown={(e) => {
+            const { menuIsOpen, options } = searchRef.current.props;
+            if (isNavigating || !menuIsOpen || !options.length || !NAVIGATION_KEYS.has(e.key)) { return; }
+            setIsNavigating(true);
+            // react-select already has the first suggestion focused, so stay on it
+            if (e.key === 'ArrowDown') { e.preventDefault(); }
+          }}
           onInputChange={(newValue, { action }) => {
+            setIsNavigating(false);
             if (action === 'input-change') {
               setSearchInput(newValue);
             }
           }}
-          blurInputOnSelect={true}
           loadOptions={(input) => getLocations(input, store)}
           placeholder="Search location"
           openMenuOnFocus={false}
-          menuIsOpen={true}
+          openMenuOnClick={false}
+          tabSelectsValue={false}
           noOptionsMessage={(e) => e.inputValue && e.inputValue.length > 2 ? 'No matches' : null }
           components={{
             IndicatorSeparator: () => null,
