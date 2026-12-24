@@ -1,116 +1,218 @@
 @use "../../styles/variables.scss" as *;
 
 .history {
-  padding: 0.5rem;
-  overflow: auto;
-  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 21px;
 
-  .version {
-    background: white;
-    border: solid 1px $Type-Primary;
-    margin-bottom: 0.5rem;
+  // In the event form's tab, which it fills and scrolls in
+  &--panel {
+    gap: 16px;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 16px 2px 16px 12px;  // and 10px of scrollbar
+    overflow-y: auto;
+    @include slim-scrollbar(2px, 3px, 7px);
+  }
+}
+
+.version {
+  position: relative;
+  flex: none;
+  margin: 0;
+  border-radius: 8px;
+  background: $White;
+  overflow: hidden;
+
+  // Drawn over the card, so a thicker border moves nothing
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid $Divider;
     border-radius: 8px;
-    padding: 0.5rem;
+    pointer-events: none;
+  }
 
-    &.selected {
-      border-color: black;
-      border-width: 2px;
+  &--selectable {
+    cursor: pointer;
+
+    &:hover .version-head {
+      background: $BtnHover-Tertiary;
+    }
+  }
+
+  &--selected {
+    &::after {
+      border: 2px solid $Focus;
     }
 
-    header {
-      display: flex;
-      justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0;
-      margin-bottom: 0.5rem;
-
-      .version-number {
-        min-width: 2rem;
-        font-weight: 700;
-      }
-
-      .timestamp {
-        flex: 1;
-      }
-
-      .toggle {
-        align-content: center;
-        text-align: left;
-        min-width: 6rem;
-        font-size: 12px;
-        font-weight: 700;
+    &, &:hover {
+      .version-head {
+        background: $Focus;
+        color: $White;
       }
     }
+  }
+}
 
-    .banner {
-      font-weight: 700;
-      text-align: center;
+.version-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: $Grey20;
+  color: $Type-Primary;
+
+  &--toggle {
+    min-height: 40px;
+  }
+}
+
+.version-select {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+}
+
+.version-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 12px 12px;
+
+  // Only a step in the event's life, and who took it
+  &--step {
+    align-items: center;
+    gap: 4px;
+    padding: 20px 12px 24px;
+  }
+}
+
+.version-milestone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  svg {
+    display: block;
+    width: auto;
+    height: 14px;
+  }
+}
+
+.version-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.version-group-title {
+  @include heading-reset;
+  @include text-lower;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Type-Secondary;
+}
+
+.version-change + .version-change {
+  margin-top: 4px;
+}
+
+.version-change-label {
+  display: flex;
+  gap: 4px;
+  padding: 3px 0;
+
+  svg {
+    display: block;
+    flex: none;
+    width: 19px;
+    height: 11px;
+    margin-top: 5px;
+    color: $Type-Secondary;
+  }
+}
+
+// The new values, then the old
+.version-values {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 24px 0 20px;
+
+  & + & {
+    margin-top: 12px;
+  }
+
+  ins, del {
+    padding: 0 4px;
+    border-radius: 4px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  ins {
+    background: $Sidepanel-bg-cleared;
+    color: $Start-green;
+    text-decoration: none;
+  }
+
+  del {
+    background: $Surface-major;
+    color: $Type-Danger;
+
+    .history--panel & {
+      background: none;
     }
+  }
 
-    div.history-section {
-      border-top: solid 1px $Grey30;
-      padding-top: 0.5rem;
+  // An update's boxes are a little wider, but not in the selected card
+  .version:not(.version--selected) &:has(ins + del) {
+    margin-right: 20px;
+  }
+}
 
-      h5 {
-        margin-bottom: 0.25rem;
-      }
+.version-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Type-Secondary;
+  overflow-wrap: anywhere;
 
-      .sub-item {
-        display: flex;
+  span {
+    @include text-lower;
+  }
 
-        .icon {
-          padding-left: 0.25rem;
-          width: 2rem;
-        }
+  svg {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 10px;
+  }
 
-        .changed {
-          flex: 1;
-          width: calc(100% - 2rem);
-          margin-bottom: 0.25rem;
-
-          .detail {
-            display: none;
-
-            &.show {
-              display: flex;
-              gap: 0.5rem;
-              justify-content: space-between;
-              margin-top: 0.25rem;
-            }
-
-            .updated-grid {
-              display: grid;
-              grid-template-columns: calc(50% - 0.25rem) calc(50% - 0.25rem);
-              width: 100%;
-              gap: 0 0.5rem;
-            }
-
-            .updated {
-              width: calc(50% - 0.5rem);
-              flex: 1;
-              font-weight: normal;
-            }
-
-            .updated, .updated-grid {
-              .label {
-                font-size: 10px;
-                &.Added, &.Removed { display: none;}
-              }
-
-              .value {
-                overflow: hidden;
-                word-wrap: break-word;
-                font-size: 15px;
-                font-weight: normal;
-
-                ul {
-                  list-style-type: disc;
-                }
-              }
-            }
-          }
-        }
-      }
-    }
+  .version-group + & {
+    margin-top: 4px;
   }
 }
