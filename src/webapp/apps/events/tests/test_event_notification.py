@@ -400,15 +400,6 @@ class TestNotificationQueue(NotificationTestCase):
             self.assertEqual(tasks.get_event_subject(incident, KIND.OVERDUE, area),
                              f'[DEV] ({incident.id}) Overdue major incident in 01 - South Island')
 
-    def test_ride_event_sub_type(self):
-        from apps.events.helpers import get_ride_event_sub_type
-
-        self.assertEqual(get_ride_event_sub_type({'type': 'Planned event', 'details': {'situation': 10}}),
-                         'ROAD_CONSTRUCTION')
-        self.assertEqual(get_ride_event_sub_type({'type': 'Planned event', 'details': {'situation': 1}}),
-                         'PLANNED_EVENT')
-        self.assertEqual(get_ride_event_sub_type({'type': 'Incident', 'details': {}}), 'HAZARD')
-
     def test_notification_event_matches_drivebc(self):
         event = self.make_event(
             end={'name': 'Highway 97', 'coords': [-123.3, 48.5],
@@ -423,7 +414,7 @@ class TestNotificationQueue(NotificationTestCase):
         self.assertEqual(notification_event.location_description,
                          'Starts: <br>30 km South of Quesnel<br><br>Ends: <br>12 km Southwest of Kamloops')
         self.assertEqual(notification_event.display_category, EventDisplayCategory.MINOR_DELAYS)
-        self.assertEqual(notification_event.event_sub_type, 'OBSTRUCTION')  # situation 105, as DBC
+        self.assertEqual(notification_event.situation_name, 'Obstruction on roadway')  # situation 105
         self.assertEqual(notification_event.timezone, 'America/Vancouver')
 
 
@@ -445,7 +436,7 @@ class TestNotificationEmails(NotificationTestCase):
 
         self.assertIn('The following <b>new event</b> has been <b>published</b> to DriveBC:', html)
         self.assertIn('Major incident', html)
-        self.assertIn('Obstruction', html)  # DriveBC sub type for situation 105
+        self.assertIn('>Obstruction on roadway</div>', html)  # situation 105
         self.assertIn('Northbound on Highway 97', html.replace('\u200c', '').replace('\xa0', ' '))  # no_autolink
         self.assertIn('30 km South of Quesnel', html)
         self.assertIn('Both lanes closed', html)
@@ -557,12 +548,32 @@ class TestNotificationEmails(NotificationTestCase):
         self.assertIn('acid:sulfuric', html)
         self.assertNotIn('<sulfuric>', {part['Content-ID'] for part in email.attachments})
 
+    def test_situation(self):
+        ''' DBC22-8096: the situation as worded in RIDE, not its Open511 sub type '''
+
+        event = self.make_event(situation=104)
+        email, html = self.send()
+        self.assertIn('>Debris on road</div>', html)
+        self.assertIn('Minor incident - Debris on road\n', email.body)
+        self.assertNotIn('Obstruction', html + email.body)
+
+        event = self.save_version(event, self.submitter, situation=77)
+        email, html = self.send()
+        self.assertIn('>Falling rock</div>', html)
+        self.assertNotIn('Hazard', html + email.body)
+
+        self.save_version(event, self.submitter, status='Inactive')
+        email, html = self.send()
+        self.assertIn('marked as <b>cleared</b>', html)
+        self.assertIn('>Falling rock</div>', html)
+
     def test_road_condition(self):
-        self.make_event(event_type='ROAD_CONDITION', direction='Both directions',
+        self.make_event(event_type='ROAD_CONDITION', direction='Both directions', situation=0,
                         conditions=[{'id': 901, 'label': 'Snow packed'}])
         email, html = self.send()
 
         self.assertIn('Road condition', html)
+        self.assertNotIn('Hazard', html + email.body)  # road conditions have no situation
         self.assertNotIn('>Conditions<', html)  # no conditions section, as DBC
         self.assertIn('<img src="cid:road"', html)
 
