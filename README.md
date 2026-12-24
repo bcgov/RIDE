@@ -302,6 +302,8 @@ With the defaults you get:
 
 - 6 organizations, each with its own run of neighbouring service areas, one
   approver and two submitters
+- the TMCBC Operators organization, which has every service area, as MOTI's
+  RIDE operators do
 - a superuser in no organization, standing in for ministry staff who can edit
   anywhere
 - 100 incidents and planned events in those areas, with 10% left awaiting
@@ -312,9 +314,9 @@ With the defaults you get:
 
 Sample usernames start with `sample_` and have `@example.com` addresses. They
 have no password, so nobody can sign in as them. Your own user (`--user`, which
-defaults to the first superuser) joins two of the organizations, so the area
-and organization filters have something to show. The command prints each
-organization's areas and members as it goes.
+defaults to the first superuser) joins TMCBC Operators and two of the sample
+organizations, so the area and organization filters have something to show. The
+command prints each organization's areas and members as it goes.
 
 The Open511 sync is off while it runs. Pass `--sync` if you want the events
 published.
@@ -324,16 +326,16 @@ published.
 | `-n`, `--count` | Number of events (default 100) |
 | `--pending` | Number of events awaiting approval (default 10% of the count) |
 | `--road-conditions`, `--chain-ups` | How many of each (default 30 and 10) |
-| `--organizations` | Number of sample organizations (default 6). With 0, events can go anywhere and are created by `--user` and `--submitter` |
-| `--user-orgs` | How many organizations `--user` joins (default 2) |
+| `--organizations` | Number of sample organizations, besides TMCBC Operators (default 6). With 0, events can go anywhere and are created by `--user` and `--submitter` |
+| `--user-orgs` | How many sample organizations `--user` joins, besides TMCBC Operators (default 2) |
 | `--user`, `--submitter` | Who joins the organizations, and, with `--organizations 0`, the non-approver who submits the pending events |
 | `--seed` | Random seed, for repeatable data |
 | `--clear` | First delete every event, every organization, requests to join one and the sample users |
 | `--sync` | Publish the new events to Open511 |
 
-Each sample organization needs service areas that no other organization has.
-If `RIDE_ORGS_STRING` already took most of them, the run stops and says how
-many are free. Pass fewer `--organizations`, or `--clear`. Be careful with
+Each sample organization needs service areas that no other organization has,
+apart from TMCBC Operators. If `RIDE_ORGS_STRING` already took most of them, the
+run stops and says how many are free. Pass fewer `--organizations`, or `--clear`. Be careful with
 `--clear`, though. It deletes every organization, not only the sample ones, so
 the ones from `RIDE_ORGS_STRING` go too. Each run is a single transaction, and
 a run that fails leaves nothing behind.
@@ -343,8 +345,9 @@ comma-separated, for example `JSMITH,ABROWN`, and each run makes them
 superusers. An IDIR that has signed in before keeps its user. One that hasn't
 gets an `idir__` user with no password, and `config/adapter.py` links that user
 to the IDIR the first time the person signs in, so nobody else can use it. The
-admins join the same sample organizations as `--user`, as approvers. Only set
-this for PR previews and local stacks. When it's empty, nothing happens.
+admins join the same organizations as `--user`, including TMCBC Operators, as
+approvers. Only set this for PR previews and local stacks. When it's empty,
+nothing happens.
 
 The command only exists in images built with `INCLUDE_SEED_DATA=true`. The
 local stack and dev builds pass it. Test and UAT builds don't, and prod

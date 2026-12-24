@@ -73,6 +73,9 @@ FIRST_NAMES = ['Alex', 'Amrit', 'Avery', 'Casey', 'Ethan', 'Harper', 'Jamie', 'J
 LAST_NAMES = ['Anderson', 'Brown', 'Campbell', 'Chen', 'Dhillon', 'Fraser', 'Gill', 'Kaur', 'Lee', 'MacDonald',
               'Martin', 'Nguyen', 'Park', 'Roy', 'Sandhu', 'Singh', 'Thompson', 'Tremblay', 'Wilson', 'Wong']
 
+# MOTI's RIDE operators, whose organization has every service area
+OPERATORS_ORGANIZATION = 'TMCBC Operators'
+
 # Share of published events created by a superuser in no organization, so
 # "created by my organization" leaves some events out
 OUTSIDE_SHARE = 0.15
@@ -269,6 +272,7 @@ class Command(BaseCommand):
                 submitter = self.get_submitter(options['submitter']) if pending else None
                 self.create_events(user, submitter, segments, impacts, count, pending)
 
+            self.create_operators_organization([user] + admins)
             self.create_road_conditions(organizations, outsider, user, segments, options['road_conditions'])
             self.create_chain_ups(organizations, outsider, user, options['chain_ups'])
 
@@ -389,19 +393,39 @@ class Command(BaseCommand):
             f'Deleted {events} events ({versions} versions), {organizations} organizations, '
             f'{request_count} requests to join an organization and {users} sample users'))
 
+    def create_operators_organization(self, members):
+        '''
+        Create TMCBC Operators, or reuse it, with every service area, and add
+        the members.  Its areas overlap the sample organizations' areas.
+        '''
+
+        organization = Organization.objects.filter(name__iexact=OPERATORS_ORGANIZATION).first()
+        if organization is None:
+            organization = Organization.objects.create(
+                name=OPERATORS_ORGANIZATION, contact_name='Sample contact', contact_id='SAMPLE')
+
+        # not the districts, as the organization form doesn't offer them
+        organization.service_areas.add(*ServiceArea.objects.filter(parent__isnull=False))
+        organization.users.add(*members)
+
+        usernames = ', '.join(dict.fromkeys(member.username for member in members))
+        self.stdout.write(f'{organization.name}: every service area, joined by {usernames}')
+        return organization
+
     def create_organizations(self, count, user, user_orgs, admins=()):
         '''
         Create count organizations, each with a run of neighbouring service
-        areas that no other organization has (the rest stay unassigned), an
-        approver and submitters.  The user and admins (from RIDE_ADMIN_IDIRS)
-        join the same user_orgs of them.  Also creates a superuser in no
-        organization.
+        areas that no other organization has, apart from TMCBC Operators
+        (the rest stay unassigned), an approver and submitters.  The user and
+        admins (from RIDE_ADMIN_IDIRS) join the same user_orgs of them.  Also
+        creates a superuser in no organization.
 
         Returns ([{'organization', 'areas', 'approvers', 'submitters'}], superuser).
         '''
 
         # an organization holding a district can edit in all of its areas
-        held = ServiceArea.objects.filter(organizations__isnull=False)
+        others = Organization.objects.exclude(name__iexact=OPERATORS_ORGANIZATION)
+        held = ServiceArea.objects.filter(organizations__in=others)
         free = list(ServiceArea.objects.filter(parent__isnull=False)
                                        .exclude(geometry=None)
                                        .exclude(id__in=held)
@@ -537,8 +561,9 @@ class Command(BaseCommand):
         self.stdout.write(f'{user.username} joined: '
                           f'{", ".join(entry["organization"].name for entry in joined) or "none"}')
 
-        unassigned = ServiceArea.objects.filter(parent__isnull=False, organizations__isnull=True)
-        self.stdout.write(f'No organization: {", ".join(area_label(area) for area in unassigned) or "none"}')
+        unassigned = ServiceArea.objects.filter(parent__isnull=False).exclude(
+            organizations__in=Organization.objects.exclude(name__iexact=OPERATORS_ORGANIZATION))
+        self.stdout.write(f'No sample organization: {", ".join(area_label(area) for area in unassigned) or "none"}')
 
         self.stdout.write('')
 
