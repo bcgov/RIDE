@@ -157,6 +157,13 @@ export const pinEndActiveStyle = new Style({
   }),
 });
 
+// The pins of a past version are faint, as they may not be where the event is now
+const getPreviewStyle = (style) => {
+  const preview = style.clone();
+  preview.getImage().setOpacity(0.4);
+  return preview;
+};
+
 const drawRoute = (coordinates, context, width, color) => {
   context.lineCap = 'round';
   context.lineJoin = 'round';
@@ -367,9 +374,11 @@ export default {
   pin: {
     start: {
       normal: pinStartNormalStyle, active: pinStartActiveStyle, hover: pinStartHoverStyle,
+      preview: getPreviewStyle(pinStartNormalStyle),
     },
     end: {
       normal: pinEndNormalStyle, active: pinEndActiveStyle, hover: pinEndHoverStyle,
+      preview: getPreviewStyle(pinEndNormalStyle),
     },
     location: {
       normal: pinLocationNormalStyle, active: pinLocationActiveStyle, hover: pinLocationHoverStyle,

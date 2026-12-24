@@ -1,0 +1,59 @@
+@use "../../../styles/variables.scss" as *;
+
+// Date field: white, calendar at the right. The input fills the whole box, over the
+// calendar, so a click anywhere in it lands in the input.
+.ride-date {
+  position: relative;
+  box-sizing: border-box;
+  height: 35px;
+  border: 1px solid $Divider;
+  border-radius: 4px;
+  background: $White;
+
+  &:hover {
+    @include form-control-hover;
+  }
+
+  &:focus-within {
+    @include form-control-focus;
+  }
+
+  &.invalid {
+    border-color: $Error;
+  }
+
+  &-input {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 0 36px 0 11px;
+    border: 0;
+    outline: 0;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    color: $Type-Primary;
+
+    &::placeholder {
+      color: $Type-Disabled;
+    }
+  }
+
+  &-icon {
+    position: absolute;
+    top: 9px;
+    right: 11px;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    color: $Type-Primary;
+  }
+
+  &.invalid &-icon {
+    color: $Type-Danger;
+  }
+}

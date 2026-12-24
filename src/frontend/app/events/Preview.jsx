@@ -10,7 +10,7 @@ import Skeleton from 'react-loading-skeleton';
 import 'react-loading-skeleton/dist/skeleton.css';
 
 // Internal imports
-import { desc } from './forms/Schedule';
+import { scheduleTitle } from './forms/schedules';
 import { getConditionIcon, getPlainIcon } from './icons';
 import { PHRASES_LOOKUP } from './references';
 import { selectFeature } from '../components/Map/helpers';
@@ -147,7 +147,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
         <div className="preview__title">
           <div className="preview__title__name">
             <div className="icons">
-              <img src={icon} alt="" />
+              <img src={icon} />
             </div>
             <div className="name-div">
                 <EventName />
@@ -288,7 +288,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
               { displayed.timing.schedules.length > 0 &&
                 <ul className='inner'>
                   { displayed.timing.schedules.map((schedule) => (
-                    <li key={schedule.id}>{desc(schedule)}</li>
+                    <li key={schedule.id}>{scheduleTitle(schedule)}</li>
                   ))}
                 </ul>
               }

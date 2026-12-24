@@ -710,6 +710,25 @@ export default icons;
 
 // TEMPORARY: fix for lack of "pending" design for icons.  Dynamically add icons
 // for pending state by copying major active events and replacing colors
+const getPendingIcons = (active) => Object.fromEntries(
+  Object.entries(active).map(([state, icon]) => [
+    state,
+    icon
+      .replaceAll('white', '%23D8EAFD')
+      .replaceAll('%23584215', '%231E5189')
+      .replaceAll('%23FACC75', '%235595D9')
+      .replaceAll('%23FCBA19', '%235595D9')
+      .replaceAll('%23F6E24B', '%235595D9')
+
+      .replaceAll('%23EFB4BA', 'white')
+      .replaceAll('%23CE3E39', '%235595D9')
+      .replaceAll('%23953734', '%233470B1'),
+  ])
+);
+
+icons.roadcondition.pending = getPendingIcons(icons.roadcondition.active);
+icons.chainup.pending = getPendingIcons(icons.chainup.active);
+
 let curr, prev;
 ['incident', 'planned'].forEach((type) => {
   const prev = curr;
@@ -728,17 +747,7 @@ let curr, prev;
 
         const prev = curr;
         curr = curr[closure];
-        curr.pending = structuredClone(curr.active);
-        ['active', 'hover', 'static'].forEach((state) => {
-          curr.pending[state] = curr.pending[state].replaceAll('white', '%23D8EAFD');
-          curr.pending[state] = curr.pending[state].replaceAll('%23584215', '%231E5189');
-          curr.pending[state] = curr.pending[state].replaceAll('%23FACC75', '%235595D9');
-          curr.pending[state] = curr.pending[state].replaceAll('%23FCBA19', '%235595D9');
-
-          curr.pending[state] = curr.pending[state].replaceAll('%23EFB4BA', 'white');
-          curr.pending[state] = curr.pending[state].replaceAll('%23CE3E39', '%235595D9');
-          curr.pending[state] = curr.pending[state].replaceAll('%23953734', '%233470B1');
-        });
+        curr.pending = getPendingIcons(curr.active);
         curr = prev;
       });
       curr = prev;
@@ -761,14 +770,14 @@ export function getConditionIcon(id) {
     9: faSun,           // Fog clearing
     10: faCloud,        // Fog patches
     11: faCloudRain,    // Freezing rain
-    12: faRoad,         // Frost heaves
+    12: faIcicles,      // Frost heaves
     13: faCloudRain,    // Heavy rain
     14: faDroplet,       // Heavy slush
     15: faSnowflake,    // Heavy snowfall
     16: faMountain,     // High avalanche hazard
     17: faWater,        // High flood warning
     18: faWind,         // High winds
-    19: faCloud,        // Ice fog
+    19: faSnowBlowing,  // Ice fog
     20: faEyeSlash,      // Limited visibility with fog
     21: faEyeSlash,      // Limited visibility with smoke
     22: faEyeSlash,      // Limited visibility with snow
@@ -789,6 +798,25 @@ export function getConditionIcon(id) {
 
 export function getPlainIcon(event, state='static') {
   return getIconAndStroke(event, state, false)[0];
+}
+
+// The cards of the event lists have their own major and minor icons: a darker red
+// diamond and a narrower triangle. Kept by the map icon they stand in for
+const mapIcons = import.meta.glob('./m*-static.svg', { eager: true, import: 'default' });
+const cardIcons = Object.fromEntries(
+  Object.entries(import.meta.glob('./*-card.svg', { eager: true, import: 'default' }))
+    .map(([path, icon]) => [mapIcons[path.replace('-card', '-static')], icon])
+);
+
+export function getCardIcon(event) {
+  const icon = getPlainIcon(event);
+  return cardIcons[icon] || icon;
+}
+
+// The preview has the cards' narrower triangle, and a clearing in the green of the title beside it
+export function getPreviewIcon(event) {
+  const isMinor = event.details?.severity?.toLowerCase() === 'minor';
+  return (isMinor ? getCardIcon : getPlainIcon)(event).replaceAll('%233B7142', '%2342814A');
 }
 
 export function getIconAndStroke(event, state='static', includePending=true) {

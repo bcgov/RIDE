@@ -1,0 +1,53 @@
+@use "../../../styles/variables.scss" as *;
+
+// Seven 32px toggles, 4px apart; on is tinted like a selected radio tile. A fieldset,
+// without its own border, margin, padding and minimum width.
+.ride-day-toggles {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ride-day-toggle {
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid $Divider;
+  border-radius: 4px;
+  background: $White;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Primary;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+
+  &:hover {
+    border-color: $Input-border;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 1px;
+  }
+
+  &[aria-pressed="true"] {
+    background: $Blue10;
+    border-color: $Focus;
+    color: $BC-Blue;
+  }
+
+  // Overlaps another schedule on this day
+  &.clash {
+    border-color: $Error;
+  }
+
+  @include reduced-motion {
+    transition: none;
+  }
+}

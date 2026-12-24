@@ -8,6 +8,7 @@ export function getTz(datetime, timeZone) {
   if (!datetime) { return undefined; }
   datetime = new Date(datetime);
   if (isNaN(datetime.valueOf())) { return undefined; }
+  timeZone ||= Intl.DateTimeFormat().resolvedOptions().timeZone; // browser time without one
   if (datetime >= TZ_SWITCH) {
     if (timeZone === 'America/Vancouver') {
       return 'PCT';

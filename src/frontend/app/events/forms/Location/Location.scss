@@ -1,0 +1,595 @@
+@use "../../../styles/variables.scss" as *;
+
+// Start and end locations: green circle-dot before the title, 24px under the last list
+.ride-form-card.event-location-card {
+  padding-bottom: 24px;
+
+  // The buttons don't make the 37px header taller, and with one location the road's
+  // name is directly under it
+  .ride-form-card-actions {
+    margin-block: -2px;
+  }
+
+  .ride-form-card-body:not(:has(.tabs-handles)) {
+    padding-top: 0;
+  }
+
+  .ride-form-card-title svg {
+    color: $Start-green;
+  }
+
+  // End location missing on a road condition
+  .event-location-error.ride-field-message {
+    margin: 0;
+  }
+}
+
+// Start / End as a two-part control instead of underlined tabs. Nothing is clipped, as
+// the landmark search opens over the cards below.
+.tabs-control.location-tabs {
+  gap: 12px;
+  height: auto;
+  overflow: visible;
+  background: none;
+
+  .tabs-handles {
+    box-shadow: none;
+
+    .tab-handle {
+      flex: 1;
+      justify-content: center;
+      gap: 8px;
+      height: 29px;
+      border: 1px solid $Divider;
+      color: $Type-Primary;
+
+      &:first-child {
+        border-radius: 4px 0 0 4px;
+      }
+
+      &:last-child {
+        border-radius: 0 4px 4px 0;
+      }
+
+      // One line between the halves, the selected one's
+      &.active + .tab-handle {
+        border-left: 0;
+      }
+
+      &:has(+ .active) {
+        border-right: 0;
+      }
+
+      &:hover:not(.active) {
+        background: $Grey10;
+      }
+
+      &:focus-visible {
+        position: relative;
+        z-index: 1;
+        outline-offset: 2px;
+      }
+
+      &.active {
+        border-color: $Focus;
+        background: $Blue10;
+        box-shadow: none;
+        font-weight: 400;
+        color: $BC-Blue;
+      }
+
+      &.error,
+      &.error:hover {
+        color: $Type-Danger;
+
+        &.active {
+          border-color: $Error;
+          box-shadow: none;
+        }
+      }
+    }
+  }
+
+  .tab-body {
+    height: auto;
+    overflow: visible;
+
+    &.open {
+      background: none;
+    }
+
+    .tab-control {
+      height: auto;
+      overflow: visible;
+    }
+  }
+}
+
+.location-pin {
+  width: 12px;
+  height: 12px;
+}
+
+.location-pin.start,
+.ride-icon-btn.location-center.start {
+  color: $Start-green;
+}
+
+.location-pin.end,
+.ride-icon-btn.location-center.end {
+  color: $Error;
+}
+
+.location-pin.end {
+  height: 14px;
+}
+
+.location-point {
+  display: flex;
+  flex-direction: column;
+}
+
+.location-road {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+
+  // The button is centred on the road's first line
+  .location-center {
+    margin-top: 3px;
+  }
+
+  &-name {
+    @include heading-reset;
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 31px;
+    overflow-wrap: anywhere;
+    color: $Type-Primary;
+
+    &.pending {
+      font-weight: 400;
+      color: $Grey80;
+    }
+  }
+
+  .error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 4px 0;
+
+    .ride-field-message {
+      margin: 0;
+    }
+  }
+}
+
+.location-alias {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Type-Primary;
+
+  label {
+    @include text-lower;
+  }
+
+  // The smaller 24px dropdown
+  &-select {
+    flex: 0 1 248px;
+
+    .ride-field-select-control {
+      height: 24px;
+      padding-top: 1px;  // level with the label
+      font-size: 12px;
+      line-height: 18px;
+      text-overflow: ellipsis;
+    }
+  }
+}
+
+.landmarks {
+  margin-top: 12px;
+
+  &-title {
+    @include heading-reset;
+    padding: 4px 0;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
+    color: $Type-Primary;
+  }
+
+  &-none {
+    max-width: none;
+    margin: 8px 0 0;
+    font-size: 14px;
+    line-height: 21px;
+  }
+
+  &-selected,
+  &-suggested {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+// Landmark icons are 12px high, and these three a bit wider than Font Awesome has them
+.landmark-icon,
+.landmark-filters {
+  svg {
+    display: block;
+    width: auto;
+    height: 12px;
+  }
+
+  [data-icon="city"],
+  [data-icon="input-text"] {
+    width: 15px;
+  }
+
+  [data-icon="road"] {
+    width: 14px;
+  }
+}
+
+// Icon, text and what follows it, wrapping under the text and not the icon.
+// The icon's box is as tall as a line of text.
+.landmark-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 21px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: $Grey80;
+}
+
+button.landmark-icon,
+.landmark-icon[title] {
+  cursor: pointer;
+
+  &:hover {
+    color: $Type-Link;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+}
+
+.landmark-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 21px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: $Type-Primary;
+}
+
+.landmark-selected {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 3px 3px 3px 5px;
+  border: 1px solid $Border-dark;
+  border-radius: 4px;
+  background: $Grey10;
+
+  &.custom {
+    background: $White;
+
+    &:has(.landmark-custom:focus) {
+      @include form-control-focus;
+    }
+  }
+
+  &.dragging {
+    position: relative;
+    z-index: 1;
+    box-shadow: $Shadow-depth-8;
+  }
+
+  // Everything lines up with the first line of the text
+  .event-row-grip {
+    margin: 4px -4px 4px 0;
+  }
+
+  .landmark-icon,
+  .landmark-text,
+  .landmark-custom {
+    margin: 1.5px 0;
+  }
+
+  .ride-icon-btn.landmark-remove {
+    background: none;
+    color: $Type-Secondary;
+
+    &:hover {
+      background: $Grey40;
+    }
+  }
+}
+
+.landmark-custom {
+  flex: 1;
+  min-width: 0;
+  height: 21px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  color: $Type-Primary;
+
+  &::placeholder {
+    color: $Type-Disabled;
+  }
+}
+
+.landmark-count {
+  flex: none;
+  font-size: 12px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+  color: $Grey80;
+}
+
+// A landmark to add, in the list under the search field
+.landmark-suggestion {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 4px;
+
+  &:hover {
+    background: $Grey20;
+  }
+
+  .landmark-icon {
+    margin: 4px 0 4px 8px;
+  }
+}
+
+.landmark-add {
+  display: flex;
+  align-items: flex-start;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 10px 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: -2px;
+  }
+}
+
+.landmark-add svg,
+.landmark-plus {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 12px;
+  margin: 4.5px 0;
+  color: $Type-Secondary;
+}
+
+.landmark-loading {
+  padding: 4px 8px;
+  line-height: 21px;
+}
+
+.landmark-find {
+  align-self: flex-start;
+  padding: 4px 8px;
+}
+
+.landmark-problem {
+  @include form-message;
+  @include form-message-error;
+  padding: 4px 8px;
+}
+
+// The field keeps its place in the card while the flyout around it opens over what follows
+.landmark-search {
+  margin-top: 24px;
+
+  .landmarks-none + & {
+    margin-top: 20px;
+  }
+
+  &-label {
+    @include field-label;
+    display: block;
+  }
+
+  &-space {
+    position: relative;
+    height: 32px;
+    margin-top: 8px;
+  }
+
+  &-box.open {
+    @include flyout-surface;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    box-sizing: border-box;
+    padding: 7px;
+    border: 1px solid $Divider;
+  }
+
+  // Over the label's own ring in the flyout: a border is enough there
+  &-box.open .ride-field-input:focus {
+    border-color: $Focus;
+    outline: none;
+  }
+
+  &-heading {
+    margin-top: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+    color: $Grey80;
+  }
+
+  &-problem.ride-field-message {
+    margin: 4px 8px;
+  }
+}
+
+.landmark-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0 4px;
+  border: 0;
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 12px;
+    background: $Grey10;
+    font: inherit;
+    font-size: 12px;
+    line-height: 18px;
+    color: $Type-Secondary;
+    cursor: pointer;
+
+    &:hover {
+      background: $Grey30;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    // On a 20px line, so a chip with an icon is 28px high and one without 26px
+    svg {
+      box-sizing: content-box;
+      height: 12px;
+      padding: 4px 0;
+      color: $Grey80;
+    }
+
+    &[aria-pressed="true"] {
+      background: $Focus;
+      color: $White;
+
+      svg {
+        color: inherit;
+      }
+    }
+  }
+}
+
+.landmark-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+
+  &.results {
+    gap: 0;
+
+    .landmark-plus {
+      align-self: center;
+    }
+  }
+}
+
+.landmark-option {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover,
+  &.active {
+    background: $Grey20;
+  }
+
+  .landmark-plus {
+    margin-left: -4px;
+  }
+}
+
+// Key hint over the end of the highlighted row's text
+.landmark-enter {
+  position: absolute;
+  bottom: 5.5px;
+  right: 32px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid $Input-border;
+  border-radius: 4px;
+  background: $White;
+  font: inherit;
+  font-size: 10px;
+  line-height: 14px;
+  color: $Grey80;
+
+  svg {
+    display: block;
+    width: 8px;
+    height: 8px;
+  }
+}
+
+// Only "No landmarks found" is shown; the rest is for screen readers
+.landmark-status {
+  max-width: none;
+  margin: 4px 8px;
+  font-size: 14px;
+  line-height: 21px;
+  color: $Grey80;
+
+  &:not(.shown) {
+    @include visually-hidden;
+    margin: 0;
+  }
+}

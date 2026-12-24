@@ -430,16 +430,20 @@ const MIN_ZOOM = {
   'yield': 15,
 };
 
+// Close enough for every one of them
+export const ALL_ROADS_ZOOM = Math.max(...Object.values(MIN_ZOOM));
+
 /* Finds the DRA road segment nearest to coords.  Resolves to { properties,
  * closest, candidates, skipped }: the chosen segment's properties, the nearest
  * point on it, every segment considered (nearest first, with distance in
  * metres), and the segments ignored for their road class or the zoom level.
+ * `zoom` is the map's own, unless another is given.
  */
-export function getDRA(coords, point, map) {
+export function getDRA(coords, point, map, zoom = map.getView().getZoom()) {
   /* Resolution is projection unit per pixel.  For EPSG:3857, the unit is
    * meter; if the resolution is 30, then one pixel represents 30m.
    */
-  const polygon = circular(g2ll(coords), map.getView().getResolution() * 20, 8); // 50 pixel circle
+  const polygon = circular(g2ll(coords), map.getView().getResolutionForZoom(zoom) * 20, 8); // 50 pixel circle
   const actual = [];
   for (let ii = 0; ii < polygon.flatCoordinates.length; ii += 2) {
     const coords = [polygon.flatCoordinates[ii], polygon.flatCoordinates[ii + 1]];
@@ -456,8 +460,6 @@ export function getDRA(coords, point, map) {
     cql_filter: `INTERSECTS(GEOMETRY, POLYGON((${actual.join(', ')})))`,
   });
   const point2 = turf.point(g2ll(coords));
-
-  const zoom = map.getView().getZoom();
 
   const name = 'dra lines';
   map.get('debug').getSource().remove(name);
@@ -630,45 +632,3 @@ export const convertToDateTimeLocalString = (date) => {
 
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
-
-export const selectStyle = {
-  control: (css, state) => ({
-    ...css,
-    width: '100%',
-    borderColor: state?.errors?.situation ? 'red' : 'auto',
-    minHeight: 0,
-  }),
-  container: (css) => ({ ...css, flex: 1, }),
-  input: (css) => ({ ...css, margin: 0, padding: 0 }),
-  dropdownIndicator: (css) => ({ ...css, padding: 0, color: 'black' }),
-  indicatorSeparator: (css) => ({ ...css, display: 'none', }),
-  valueContainer: (css) => ({ ...css, padding: '0px 3px', }),
-  option: (css, { data }) => {
-    if (!data.closed) { return css; }
-    return {
-      ...css,
-      ':after': {
-        content: '" "',
-        backgroundImage: 'url("/images/mapIcons/closure-static.png")',
-        backgroundSize: '18px',
-        display: 'inline-block',
-        width: '16px',
-        height: '16px',
-      },
-    }
-  },
-  singleValue: (css, { data }) => {
-    if (!data.closed) { return css; }
-    return {
-      ...css,
-      ':after': {
-        content: '" "',
-        backgroundImage: 'url("/images/mapIcons/closure-static.png")',
-        backgroundSize: '18px',
-        display: 'inline-block',
-        width: '16px',
-        height: '16px',
-      },
-    }
-  },
-};

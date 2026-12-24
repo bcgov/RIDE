@@ -1,8 +1,10 @@
 import { TZDate } from '@date-fns/tz';
 
 import { LOCATION_BLANK, SCHEDULE_BLANK, getInitialEvent, getLater, days_of_the_week } from './index';
-import { FORM_PHRASE_CATEGORY } from '../references';
-import { getNextUpdate } from '../../shared/helpers';
+import {
+  CONDITIONS_FORMS, DELAYS_FORMS, DETAILS_FORMS, EXTERNAL_FORMS, FORM_CATEGORIES,
+  FORM_PHRASE_CATEGORY, IMPACTS_FORMS, INTERNAL_FORMS, RESTRICTIONS_FORMS,
+} from '../references';
 
 function ensurePendingSet(point) {
   if (!(point.pending instanceof Set)) {
@@ -21,23 +23,11 @@ function convertToTimezone(time, from, to) {
   );
 }
 
-// SonarQube exemption from javascript:S2245 (weak encryption) because random()
-// not used for security purposes (id is used for React keys)
-const id = () => Math.random().toString(36).substr(2, 9); // NOSONAR
-
-function addId(obj) {
-  obj.id = id();
-  return obj;
-}
-
-const numDaysOn = (schedule) => (
-  days_of_the_week.reduce((numOn, day) => numOn + (schedule[day] ? 1 : 0), 0)
-)
-
 export default function eventReducer(event, action) {
   switch (action.type) {
     case 'update event': {
-      if (event.id !== action.value.id) { return event; }
+      // An open form, on either of its tabs, keeps its unsaved edits
+      if (event.id !== action.value.id || event.showForm || event.showHistory) { return event; }
       return {...event, ...action.value};
     }
 
@@ -55,19 +45,45 @@ export default function eventReducer(event, action) {
     }
 
     case 'set type': {
-      let new_type = action.value.type;
-      const timing = { ...event.timing };
-      if (action.value.type === 'Road condition') {
-        new_type = 'ROAD_CONDITION';
-        timing.nextUpdate = getNextUpdate();
-      } else if (action.value.type === 'Incident') {
-        timing.nextUpdate = getLater(event.details.severity);
-        timing.nextUpdateIsDefault = true;
-        timing.startTime = null;
-      } else { // Planned Event
-        timing.nextUpdate = null;
+      const type = action.value.type === 'Road condition' ? 'ROAD_CONDITION' : action.value.type;
+      if (type === event.type) { return event; }
+
+      // Whatever the new type has no card for goes back to blank, so nothing
+      // hidden is saved
+      const blank = getInitialEvent(type);
+      const changed = { ...event, type };
+      if (!DETAILS_FORMS.includes(type)) { changed.details = blank.details; }
+      if (!IMPACTS_FORMS.includes(type)) { Object.assign(changed, { impacts: [], is_closure: false }); }
+      if (!DELAYS_FORMS.includes(type)) { changed.delays = blank.delays; }
+      if (!RESTRICTIONS_FORMS.includes(type)) { changed.restrictions = []; }
+      if (!CONDITIONS_FORMS.includes(type)) { changed.conditions = []; }
+      if (!EXTERNAL_FORMS.includes(type)) { changed.external = blank.external; }
+      if (!INTERNAL_FORMS.includes(type)) { changed.notes = []; }
+
+      // Each type with details has its own situations, and not all have the same categories
+      if (DETAILS_FORMS.includes(type)) {
+        const { category, situation } = changed.details;
+        changed.details = {
+          ...changed.details,
+          category: FORM_CATEGORIES[type]?.includes(category) ? category : null,
+          situation: FORM_PHRASE_CATEGORY[type]?.[situation] ? situation : null,
+        };
       }
-      return {...event, type: new_type, timing};
+
+      if (type === 'ROAD_CONDITION') {
+        changed.timing = blank.timing;
+      } else if (type === 'Incident') {
+        changed.timing = {
+          ...event.timing,
+          nextUpdate: getLater(changed.details.severity),
+          nextUpdateIsDefault: true,
+          startTime: null,
+          schedules: [],
+        };
+      } else { // Planned event
+        changed.timing = { ...event.timing, nextUpdate: null };
+      }
+      return changed;
     }
 
     case 'set start': {
@@ -224,13 +240,9 @@ export default function eventReducer(event, action) {
 
     case 'toggle days': {
       const schedule = structuredClone(event.timing.schedules[action.index]);
-      delete schedule.error;
       const days = Array.isArray(action.days) ? action.days : [action.days];
       for (const day of days) {
         schedule[day] = action.value;
-      }
-      if (numDaysOn(schedule) === 0) {
-        schedule.error = 'Must have at least one day selected';
       }
       event.timing.schedules[action.index] = schedule;
       return {...event};
@@ -238,7 +250,6 @@ export default function eventReducer(event, action) {
 
     case 'set days': {
       const schedule = event.timing.schedules[action.index];
-      delete schedule.error;
       for (const day of days_of_the_week) { schedule[day] = false; }
       const days = Array.isArray(action.days) ? action.days : [action.days];
       for (const day of days) { schedule[day] = true; }
@@ -256,16 +267,20 @@ export default function eventReducer(event, action) {
       return {...event};
     }
 
+    // action.id is the new schedule's id; action.days are the days it starts with
     case 'add schedule': {
-      if (event.timing.schedules.length === action.currentLength) {
-        event.timing.schedules.push(addId(structuredClone(SCHEDULE_BLANK)));
-      }
-      return {...event};
+      if (event.timing.schedules.some((schedule) => schedule.id === action.id)) { return event; }
+      const schedule = { ...structuredClone(SCHEDULE_BLANK), id: action.id };
+      for (const day of action.days || []) { schedule[day] = true; }
+      return {
+        ...event,
+        timing: { ...event.timing, schedules: [...event.timing.schedules, schedule] },
+      };
     }
 
     case 'set severity': {
       event.details.severity = action.value;
-      if (event.timing.nextUpdateIsDefault) {
+      if (event.type === 'Incident' && event.timing.nextUpdateIsDefault) {
         event.timing.nextUpdate = getLater(action.value);
       }
       return {...event};
@@ -344,7 +359,8 @@ export default function eventReducer(event, action) {
     }
 
     case 'set preview': {
-      return { ...event, preview: action.value };
+      // Picking a past version opens the preview, which is what shows it
+      return { ...event, preview: action.value, showPreview: event.showPreview || !!action.value };
     }
 
     case 'set note': {
@@ -369,14 +385,23 @@ export default function eventReducer(event, action) {
     }
 
     case 'reset form': {
-      if (event.showForm && !action.cancel) {
-        return event; // disallow resetting if form is open
+      if ((event.showForm || event.showHistory) && !action.cancel) {
+        return event; // disallow resetting if form is open, on either of its tabs
       }
       if (action.value) {
         const event = structuredClone(typeof(action.value) === 'function' ? action.value() : action.value);
         event.showPreview = !!action.showPreview;
         event.showForm = !!action.showForm;
         event.showHistory = !!action.showHistory;
+
+        // Saved while its road was still being looked up: offer to look it up again
+        if (event.showForm || event.showHistory) {
+          [event.location.start, event.location.end].forEach((point) => {
+            if (point?.name === 'pending') {
+              Object.assign(point, { name: 'error', pending: false, lookupFailed: true });
+            }
+          });
+        }
         return event;
       } else if (action.showForm) {
         return { ...event, showPreview: false };
@@ -393,12 +418,15 @@ export default function eventReducer(event, action) {
       }
     }
 
+    // A note can be saved after its form has closed and another event has opened
     case 'add note': {
+      if (action.eventId !== event.id) { return event; }
       const notes = [action.value, ... event.notes];
       return { ...event, notes }
     }
 
     case 'update note': {
+      if (action.eventId !== event.id) { return event; }
       const notes = event.notes.map((note) => (
         note.id === action.value.id ? action.value : note
       ));

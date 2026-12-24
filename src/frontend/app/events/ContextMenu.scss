@@ -1,0 +1,116 @@
+@use "../styles/variables.scss" as *;
+
+// The box that callers position. The flyout look and the motion are on the list inside
+.context-menu {
+  position: absolute;
+  top: 10rem;
+  left: 10rem;
+  z-index: 1000;
+  width: max-content;
+  visibility: hidden;
+  cursor: default;
+
+  &.open {
+    visibility: visible;
+
+    .context-menu-list {
+      opacity: 1;
+      transform: none;
+      transition: 150ms $Anim-enter;
+      transition-property: opacity, transform, filter;
+    }
+
+    @include reduced-motion {
+      .context-menu-list {
+        transition: none;
+      }
+    }
+  }
+
+  // The last rows stay up for the close motion, then the box hides. Both motions are
+  // transitions, so that a menu closed while it opens fades from where it is
+  &.closing {
+    pointer-events: none;
+    transition: visibility 0s linear 120ms;
+
+    .context-menu-list {
+      transition: 120ms ease-in;
+      transition-property: opacity, transform, filter;
+      @include flyout-closed;
+    }
+
+    @include reduced-motion {
+      transition: none;
+
+      .context-menu-list {
+        transition: none;
+      }
+    }
+  }
+
+  .context-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 200px;
+    padding: 4px;
+    opacity: 0;
+    transform: scale(0.96);
+    transform-origin: top left;
+    @include flyout-surface;
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  &.narrow .context-menu-list {
+    min-width: 180px;
+  }
+
+  .context-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    color: $Type-Primary;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+
+    // Wide icons stand out of their 16px at both sides
+    svg {
+      flex: none;
+      width: 20px;
+      height: 16px;
+      margin-inline: -2px;
+    }
+
+    &.debugging {
+      color: $Type-Link;
+    }
+
+    &:hover, &:focus-visible {
+      background: $Blue10;
+      color: $BC-Blue;
+    }
+
+    &:focus-visible, &:active {
+      outline: 1px solid $Focus;
+      outline-offset: -1px;
+    }
+
+    // Not the disabled attribute: a disabled row still closes the menu
+    &[aria-disabled="true"] {
+      color: $Type-Disabled;
+      cursor: default;
+
+      &:hover {
+        background: none;
+      }
+    }
+  }
+}
