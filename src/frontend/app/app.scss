@@ -1,6 +1,16 @@
 @use "./styles/typography.scss";
 @use "./styles/variables.scss" as *;
 
+// Browsers round the space above some lines of text down, which draws the text too high.
+// This is how much lower it has to start (text-lower in variables.scss, and some paddings):
+// a whole pixel on normal screens, as half of one is lost where a box starts on a half
+:root {
+  --text-lower: 0.5px;
+
+  @media (max-resolution: 1.2dppx) {
+    --text-lower: 1px;
+  }
+}
 
 body {
   background-color: white;
@@ -9,7 +19,7 @@ body {
   flex-direction: column;
   height: 100vh;
   width: 100vw;
-  color: #2d2d2d;
+  color: $Type-Primary;
 
   svg {
     display: inline-block;
@@ -18,45 +28,153 @@ body {
 
   header {
     padding: 0 1rem 0.25rem 1rem;
-    flex: 0;
     color: $BC-Blue;
+  }
 
-    a {
-      display: inline-block;
-      margin-right: 2rem;
-      vertical-align: middle;
+  & > header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex: none;
+    height: 58px;
+    padding: 0 20px 0 24px;
+    // Not a border, so the content centres on the full height
+    box-shadow: inset 0 -1px 0 $Divider;
 
-      &.active {
-        font-weight: bold;
+    // Shorter than its image: the tail of the wordmark hangs below
+    a.logo {
+      position: relative;
+      flex: none;
+      height: 37px;
+      color: $BC-Blue;
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: 4px;
+        border-radius: 2px;
       }
 
-      &.logo {
-        position: relative;
-        div.lozenge {
-          background: $Warning;
-          color: $Info;
-          font-size: 9px;
-          line-height: 0.75rem;
+      .env-badge {
+        position: absolute;
+        top: 0;
+        left: 55px;
+      }
+    }
+
+    .main-nav {
+      flex: 1;
+      align-self: stretch;
+      display: flex;
+      gap: 1rem;
+      min-width: 0;
+      overflow: hidden;
+
+      // Centred by auto margins, so links that do not fit overflow at the end only
+      a:first-child {
+        margin-left: auto;
+      }
+
+      a:last-child {
+        margin-right: auto;
+      }
+
+      a {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 0 1rem;
+        color: $Type-Primary;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        white-space: nowrap;
+        text-decoration: none;
+        box-shadow: inset 0 -2px 0 transparent;
+        transition: color 120ms ease-out, box-shadow 120ms ease-out;
+
+        @include reduced-motion {
+          transition: none;
+        }
+
+        // Reserves the bold width, so the links stay put as the current one turns bold
+        &::after {
+          content: attr(data-label);
+          height: 0;
+          overflow: hidden;
+          visibility: hidden;
           font-weight: bold;
-          text-transform: uppercase;
-          position: absolute;
-          top: 0px;
-          left: 56px;
-          vertical-align: middle;
-          border-radius: 6px;
-          height: 12px;
-          padding: 0px 5px 0 4px;
+        }
+
+        &:hover {
+          color: $Grey80;
+        }
+
+        &.active {
+          color: $Type-Primary;
+          font-weight: bold;
+          box-shadow: inset 0 -2px 0 $Focus;
+        }
+
+        &:focus-visible {
+          outline: 2px solid $Focus;
+          outline-offset: -2px;
+          border-radius: 4px;
         }
       }
+
+      // Closer together, so all links fit beside the buttons
+      @media (max-width: 870px) {
+        gap: 0;
+
+        a {
+          padding: 0 0.5rem;
+        }
+      }
+    }
+
+    // Positioned, so the Admin menu can sit against its right edge
+    .header-actions {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-left: auto;
     }
 
     &.env-dev, &.env-test, &.env-uat {
       color: $White;
 
-      a {
+      a.logo {
         color: $White;
 
-        svg { color: $White; }
+        &:focus-visible {
+          outline-color: $White;
+        }
+      }
+
+      .logo-mountain {
+        fill: $Grey70;
+      }
+
+      .main-nav a {
+        color: $White;
+
+        &:hover {
+          color: rgba($White, 0.8);
+        }
+
+        &.active {
+          color: $White;
+          box-shadow: inset 0 -2px 0 $White;
+        }
+
+        &:focus-visible {
+          outline-color: $White;
+        }
+      }
+
+      .admin-nav-btn[data-focus], .user-nav-btn[data-focus] {
+        outline-color: $White;
       }
     }
 
@@ -73,30 +191,14 @@ body {
     }
   }
 
-  & > header {
-    display: flex;
-    align-items: center;
-
-    padding-top: 0.25rem;
-    box-shadow: 0px 2px 5px rgba(0, 0, 0, 0.25);
-
-    div.right {
-      flex: 1;
-      text-align: right;
-
-      button {
-        cursor: pointer;
-        opacity: 0.5;
-        &.debugging {
-          opacity: 1;
-        }
-      }
-    }
-  }
-
   main {
     flex: 1;
     overflow: hidden;
+
+    // Focused after moving to its page, but not a control
+    h1[tabindex="-1"] {
+      outline: none;
+    }
 
     header {
       padding-top: 1rem;
@@ -105,3 +207,10 @@ body {
   }
 }
 
+// Close motion for elements closed by a class; run it over 120ms ease-in.
+// Headless UI waits only for CSS transitions on leave: use flyout-closed there
+@keyframes flyout-out {
+  to {
+    @include flyout-closed;
+  }
+}

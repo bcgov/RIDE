@@ -3,13 +3,15 @@ import { createContext } from 'react';
 import { applyStyle } from 'ol-mapbox-style';
 import Map from 'ol/Map';
 import MVT from 'ol/format/MVT.js';
-import { ScaleLine } from 'ol/control.js';
+import { ScaleLine, Zoom } from 'ol/control.js';
+import { all, noModifierKeys, platformModifierKey } from 'ol/events/condition.js';
 import { circular } from 'ol/geom/Polygon';
 import VectorTileLayer from 'ol/layer/VectorTile.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import TileLayer from 'ol/layer/Tile.js';
+import { defaults as defaultInteractions, KeyboardPan, KeyboardZoom } from 'ol/interaction.js';
 import PointerInteraction from 'ol/interaction/Pointer.js';
 import { getTransform, transform, transformExtent } from 'ol/proj';
 import VectorTileSource from 'ol/source/VectorTile.js';
@@ -19,6 +21,8 @@ import proj4 from 'proj4';
 import * as turf from '@turf/turf';
 import { MultiLineString } from 'ol/geom';
 import { Feature } from 'ol';
+import { icon } from '@fortawesome/fontawesome-svg-core';
+import { faMinus, faPlus } from '@fortawesome/pro-solid-svg-icons';
 
 import overrides from './overrides.js';
 import { BASE_MAP_URL, MAP_STYLE_URL } from '../../env.js';
@@ -244,12 +248,33 @@ export function createMap() {
     });
   }
 
+  // the control is not React, so the labels are plain SVG elements
+  const zoom = new Zoom({
+    zoomInLabel: icon(faPlus).node[0],
+    zoomOutLabel: icon(faMinus).node[0],
+    duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
+  });
+  // OpenLayers passes right-clicks on controls to the map's contextmenu handlers
+  zoom.element.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  // Arrow, + and - keys move the map from the map itself and its own buttons,
+  // not from the menus, panels and fields that lie over it
+  const onMap = (e) => !!e.originalEvent.target.closest('.ol-viewport, .toggle');
+  const interactions = defaultInteractions({ keyboard: false }).extend([
+    new KeyboardPan({ condition: all(noModifierKeys, onMap) }),
+    new KeyboardZoom({ condition: (e) => !platformModifierKey(e) && onMap(e) }),
+  ]);
+
   // create map
   const map = new Map({
     layers: [vectorLayer, aerialLayer, roadLayer, symbolLayer, debugLayer],
     view: view,
     moveTolerance: 7,
-    controls: [new ScaleLine({ units: 'metric' })],
+    controls: [zoom, new ScaleLine({ units: 'metric' })],
+    interactions,
   });
 
   map.set('base', 'vector')
@@ -495,61 +520,6 @@ export function getDRA(coords, point, map) {
     });
 }
 
-
-export const convertToDateTimeLocalString = (date) => {
-  if (!date) return '';
-
-  const year = date.getFullYear();
-  const month = (date.getMonth() + 1).toString().padStart(2, "0");
-  const day = date.getDate().toString().padStart(2, "0");
-  const hours = date.getHours().toString().padStart(2, "0");
-  const minutes = date.getMinutes().toString().padStart(2, "0");
-
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-}
-
-export const selectStyle = {
-  control: (css, state) => ({
-    ...css,
-    width: '100%',
-    borderColor: state?.errors?.situation ? 'red' : 'auto',
-    minHeight: 0,
-  }),
-  container: (css) => ({ ...css, flex: 1, }),
-  input: (css) => ({ ...css, margin: 0, padding: 0 }),
-  dropdownIndicator: (css) => ({ ...css, padding: 0, color: 'black' }),
-  indicatorSeparator: (css) => ({ ...css, display: 'none', }),
-  valueContainer: (css) => ({ ...css, padding: '0px 3px', }),
-  option: (css, { data }) => {
-    if (!data.closed) { return css; }
-    return {
-      ...css,
-      ':after': {
-        content: '" "',
-        backgroundImage: 'url("/images/mapIcons/closure-static.png")',
-        backgroundSize: '18px',
-        display: 'inline-block',
-        width: '16px',
-        height: '16px',
-      },
-    }
-  },
-  singleValue: (css, { data }) => {
-    if (!data.closed) { return css; }
-    return {
-      ...css,
-      ':after': {
-        content: '" "',
-        backgroundImage: 'url("/images/mapIcons/closure-static.png")',
-        backgroundSize: '18px',
-        display: 'inline-block',
-        width: '16px',
-        height: '16px',
-      },
-    }
-  },
-};
-
 function getLine(coords, name) {
   const f = new Feature({
     geometry: new MultiLineString(coords),
@@ -647,4 +617,58 @@ export function get(obj, path, defaultValue=undefined) {
       .reduce((res, key) => (res !== null && res !== undefined ? res[key] : res), obj);
   const result = travel(/[,[\]]+?/) || travel(/[,[\].]+?/);
   return result === undefined || result === obj ? defaultValue : result;
+};
+
+export const convertToDateTimeLocalString = (date) => {
+  if (!date) return '';
+
+  const year = date.getFullYear();
+  const month = (date.getMonth() + 1).toString().padStart(2, "0");
+  const day = date.getDate().toString().padStart(2, "0");
+  const hours = date.getHours().toString().padStart(2, "0");
+  const minutes = date.getMinutes().toString().padStart(2, "0");
+
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+export const selectStyle = {
+  control: (css, state) => ({
+    ...css,
+    width: '100%',
+    borderColor: state?.errors?.situation ? 'red' : 'auto',
+    minHeight: 0,
+  }),
+  container: (css) => ({ ...css, flex: 1, }),
+  input: (css) => ({ ...css, margin: 0, padding: 0 }),
+  dropdownIndicator: (css) => ({ ...css, padding: 0, color: 'black' }),
+  indicatorSeparator: (css) => ({ ...css, display: 'none', }),
+  valueContainer: (css) => ({ ...css, padding: '0px 3px', }),
+  option: (css, { data }) => {
+    if (!data.closed) { return css; }
+    return {
+      ...css,
+      ':after': {
+        content: '" "',
+        backgroundImage: 'url("/images/mapIcons/closure-static.png")',
+        backgroundSize: '18px',
+        display: 'inline-block',
+        width: '16px',
+        height: '16px',
+      },
+    }
+  },
+  singleValue: (css, { data }) => {
+    if (!data.closed) { return css; }
+    return {
+      ...css,
+      ':after': {
+        content: '" "',
+        backgroundImage: 'url("/images/mapIcons/closure-static.png")',
+        backgroundSize: '18px',
+        display: 'inline-block',
+        width: '16px',
+        height: '16px',
+      },
+    }
+  },
 };

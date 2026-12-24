@@ -57,17 +57,43 @@ export const slice = createSlice({
     byId: {},
     status: 'idle',
     loaded: false,  // DBC22-7322: set after the first refresh
-    error: null
+    error: null,
+    request: null,  // the refresh whose answer counts
   }),
 
-  reducers: {},
+  reducers: {
+    // An event just saved takes the place of its earlier versions, without
+    // waiting for the next refresh
+    eventSaved: {
+      prepare: (event) => ({ payload: parseEventTimes(structuredClone(event)) }),
+      reducer: (state, action) => {
+        const saved = action.payload;
+        Object.entries(state.entities).forEach(([key, event]) => {
+          if (event.id !== saved.id) { return; }
+          if (event.latest_approved && !saved.approved) {
+            event.latest = false;  // still published while the new one awaits approval
+          } else {
+            eventsAdapter.removeOne(state, key);
+          }
+        });
+        eventsAdapter.setOne(state, saved);
+        state.byId[saved.id.split('-')[1]] = eventsAdapter.selectId(saved);
+
+        // A refresh already under way has the event as it was
+        state.status = 'idle';
+        state.request = null;
+      },
+    },
+  },
 
   extraReducers: (builder) => {
     builder
-      .addCase(refreshThunk.pending, (state) => {
+      .addCase(refreshThunk.pending, (state, action) => {
         state.status = 'pending';
+        state.request = action.meta.requestId;
       })
       .addCase(refreshThunk.fulfilled, (state, action) => {
+        if (state.request !== action.meta.requestId) { return; }
         state.status = 'idle';
         state.loaded = true;
         state.byId = action.payload.reduce((acc, curr) => {
@@ -77,11 +103,14 @@ export const slice = createSlice({
         eventsAdapter.setAll(state, action.payload);
       })
       .addCase(refreshThunk.rejected, (state, action) => {
+        if (state.request !== action.meta.requestId) { return; }
         state.status = 'idle';  // keep polling, so a failed refresh doesn't stop updates
         state.error = action.error.message ?? 'Unknown Error';
       });
   }
 });
+
+export const { eventSaved } = slice.actions;
 
 export const {
   selectAll: selectAllEvents,

@@ -14,10 +14,12 @@ export const SEVERITY_OPTIONS = [
   { id: 'minorEvents', name: 'Minors' },
 ];
 
+// adminName, here and below: as an admin reads another user's settings, where it differs (DBC22-7325)
+
 // Everyone sees every status; only approvers receive approval request emails
 export const STATUS_OPTIONS = [
   { id: 'overdue', name: 'Overdue' },
-  { id: 'updateDueSoon', name: 'Update due in the next 15 minutes' },
+  { id: 'updateDueSoon', name: 'Update due in the next 15 minutes', adminName: 'Update due in 15 minutes' },
   { id: 'new', name: 'New' },
   { id: 'updated', name: 'Updated' },
   { id: 'cleared', name: 'Cleared' },
@@ -26,17 +28,19 @@ export const STATUS_OPTIONS = [
   { id: 'approved', name: 'Approved' },
 ];
 
-// adminName: as an admin reads another user's settings (DBC22-7325)
 export const CREATOR_OPTIONS = [
-  { id: 'all', name: 'All events', adminName: 'All events' },
+  { id: 'all', name: 'All events', adminName: 'All event creators' },
   { id: 'organization', name: 'Only events created by my organization',
     adminName: "Only events created by the user's organization" },
   { id: 'me', name: 'Only events created by me', adminName: 'Only events created by the user' },
 ];
 
-// Comma separated option names for ids, e.g. for read-only summaries
+// Comma separated option names for ids, as an admin reads them
 export function getOptionNames(options, ids) {
-  return options.filter((option) => (ids || []).includes(option.id)).map((option) => option.name).join(', ');
+  return options
+    .filter((option) => (ids || []).includes(option.id))
+    .map((option) => option.adminName || option.name)
+    .join(', ');
 }
 
 // Event types that severity applies to

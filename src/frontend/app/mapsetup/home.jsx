@@ -1,5 +1,5 @@
 // React
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 // Navigation
@@ -7,8 +7,7 @@ import { useNavigate } from 'react-router';
 import { useSelector } from 'react-redux';
 
 // External imports
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheckCircle, faXmark } from '@fortawesome/pro-regular-svg-icons';
+import { faCirclePlus, faPencil, faTrashCan } from '@fortawesome/pro-regular-svg-icons';
 
 // OpenLayers
 import Overlay from 'ol/Overlay';
@@ -29,8 +28,8 @@ import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/
 import { selectDistrictById } from '../slices/districts';
 import { getServiceAreas } from '../shared/data/organizations';
 import { getRoutes } from '../shared/data/segments';
+import ConfirmDialog from '../components/shared/ConfirmDialog';
 import RIDEDropdown from '../components/shared/dropdown';
-import '../components/shared/modal.scss';
 
 // Styling
 import './home.scss';
@@ -39,7 +38,7 @@ const LAYERS = ['Chain-ups', 'Road segments', 'Avalanche Areas'];
 
 export function meta() {
   return [
-    { title: 'RIDE Map Setup' },
+    { title: 'RIDE Map settings' },
   ];
 }
 
@@ -85,10 +84,10 @@ export default function Home() {
     if (!authContext?.loginStateKnown) { return; }
 
     if (!authContext.username) {
-      navigate('/');
+      navigate('/', { replace: true });
 
     } else if (!authContext.is_superuser || !authContext.enable_map_setup) {
-      navigate('/events/');
+      navigate('/events/', { replace: true });
     }
   }, [authContext]);
 
@@ -141,7 +140,8 @@ export default function Home() {
       // any new right-click replaces an unconfirmed draft pin
       e.map.get('draft').getSource().clear();
       setCreating(null);
-      menuRef.current.style.left = (e.pixel[0] - 1) + 'px';
+      // to the right of the pointer, clear of the draft pin
+      menuRef.current.style.left = (e.pixel[0] + 23) + 'px';
       menuRef.current.style.top = (e.pixel[1] - 1) + 'px';
 
       if (!feature) {
@@ -155,6 +155,7 @@ export default function Home() {
         setCreating({ feature: draft, panel: false });
         setContextMenu([{
           label: 'Create chain-up',
+          icon: faCirclePlus,
           action: () => {
             setContextMenu([]);
             setCreating({ feature: draft, panel: true });
@@ -173,6 +174,7 @@ export default function Home() {
 
       setContextMenu([{
         label: 'Edit chain-up',
+        icon: faPencil,
         action: unlessActive(() => {
           selectFeature(e.map, feature);
           setSelectedChainup(feature);
@@ -180,6 +182,7 @@ export default function Home() {
         }),
       }, {
         label: 'Delete chain-up',
+        icon: faTrashCan,
         action: unlessActive(() => setDeleting(feature)),
       }]);
     });
@@ -201,6 +204,17 @@ export default function Home() {
     if (created) { addChainup(created); }
     setCreating(null);
   };
+
+  // the menu's own ways to close: Escape, a press outside it or a map move
+  const closeContextMenu = useCallback(() => {
+    setContextMenu([]);
+
+    // an unconfirmed draft pin goes with its menu
+    if (creatingRef.current && !creatingRef.current.panel) {
+      map.get('draft').getSource().clear();
+      setCreating(null);
+    }
+  }, [map]);
 
   const addChainup = (cu) => {
     const feature = chainupFeature(cu);
@@ -259,18 +273,6 @@ export default function Home() {
     (selectedRoute === 'All roads' || cu.route === selectedRoute.id) && (!areaIds || areaIds.has(cu.area))
   ), [selectedRoute, areaIds]);
 
-  // menu stays open until a left-click outside it; right-clicks reopen it elsewhere
-  useEffect(() => {
-    if (!contextMenu.length) { return; }
-
-    const close = (e) => {
-      if (e.button === 0 && !menuRef.current?.contains(e.target)) { setContextMenu([]); }
-    };
-
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [contextMenu]);
-
   // draft pins belong to the chain-up layer
   useEffect(() => {
     if (creating && !creating.panel && selectedLayer !== 'Chain-ups') { finishCreate(null); }
@@ -297,27 +299,29 @@ export default function Home() {
 
   return (
     <div className='mapsetup-home'>
+      <h1 className='sr-only'>Map settings</h1>
+
       <div className={'toolbar'}>
         <div className={'left'}>
           <span>Filter</span>
 
           <RIDEDropdown
-            label={''}
-            extraClasses={'extra-margin-right open-right'}
+            aria-label='Item type'
+            extraClasses={'extra-margin-right fixed-width open-right'}
             items={LAYERS}
             handler={(layer) => setSelectedLayer(layer)}
             value={selectedLayer} />
 
           <RIDEDropdown
-            label={''}
+            aria-label='Service area'
             extraClasses={'extra-margin-right fixed-width'}
             items={['All service areas', ...displayedAreas]}
             handler={(area) => setSelectedArea(area)}
             value={selectedArea} />
 
           <RIDEDropdown
-            label={''}
-            extraClasses={'extra-margin-right'}
+            aria-label='Road'
+            extraClasses={'extra-margin-right fixed-width'}
             items={['All roads', ...displayedRoutes]}
             handler={(route) => setSelectedRoute(route)}
             value={selectedRoute} />
@@ -329,7 +333,7 @@ export default function Home() {
           <SetupChainUpsLayer filter={filter} visible={selectedLayer === 'Chain-ups'} />
           <SetupSegmentsLayer visible={selectedLayer === 'Road segments'} />
           <SetupAvalancheAreasLayer visible={selectedLayer === 'Avalanche Areas'} />
-          <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} closeOnLeave={false} />
+          <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={closeContextMenu} closeOnLeave={false} />
 
           { editing && tooltip &&
             <EditChainUp
@@ -354,35 +358,17 @@ export default function Home() {
         </Map>
       </MapContext.Provider>
 
-      { deleting &&
-        <div className='modal-root confirm-delete'>
-          <div className='modal-dialog'>
-            <div className='modal-backdrop' />
-
-            <div className='modal-outer'>
-              <div className='modal-center'>
-                <dialog open className='modal-panel' aria-modal='true'>
-                  <div className='modal-content'>
-                    <div className='modal-header'>
-                      <div className='modal-title-container'>
-                        <p className='modal-title'>Are you sure you want to delete this Chain-up location?</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className='modal-actions'>
-                    <button type='button' className='modal-deactivate-btn' onClick={confirmDelete}>
-                      <FontAwesomeIcon icon={faCheckCircle} /> Yes
-                    </button>
-                    <button type='button' className='modal-cancel-btn' onClick={() => setDeleting(null)}>
-                      <FontAwesomeIcon icon={faXmark} /> No
-                    </button>
-                  </div>
-                </dialog>
-              </div>
-            </div>
-          </div>
-        </div>
-      }
+      <ConfirmDialog
+        open={!!deleting}
+        title='Delete chain-up?'
+        confirmLabel='Delete'
+        confirmIcon={faTrashCan}
+        danger
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      >
+        Are you sure you want to delete {deleting?.get('raw').name}?
+      </ConfirmDialog>
 
       { tooltip && chainup && !editing && createPortal(
         <>

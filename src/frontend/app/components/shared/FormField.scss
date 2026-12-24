@@ -1,0 +1,248 @@
+@use "../../styles/variables.scss" as *;
+
+.ride-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+
+  &-label {
+    @include field-label;
+  }
+
+  &-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  // A <p>, so reset the global paragraph styles; 4px under the control
+  &-message {
+    @include form-message;
+    margin: -4px 0 0;
+  }
+
+  &-error {
+    @include form-message-error;
+  }
+}
+
+// Text field (Headless Input or a plain <input>) and textarea
+.ride-field-input {
+  @include form-control;
+
+  &:hover {
+    @include form-control-hover;
+  }
+
+  &:focus-visible {
+    @include form-control-focus;
+  }
+
+  &:disabled {
+    @include form-control-disabled;
+  }
+}
+
+textarea.ride-field-input {
+  display: block;
+  height: 70px;
+  min-height: 70px;
+  padding: 8px 7px;
+  resize: none;
+}
+
+// A text field and its error icon
+.ride-field-control {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+// Native dropdown (FieldSelect), with its chevron over the right end
+.ride-field-select {
+  position: relative;
+  display: flex;
+  min-width: 0;
+
+  &-control {
+    @include form-control;
+    appearance: none;
+    padding-right: 35px;
+    cursor: pointer;
+
+    &:hover {
+      @include form-control-hover;
+    }
+
+    &:focus-visible {
+      @include form-control-focus;
+    }
+
+    &:disabled {
+      @include form-control-disabled;
+    }
+
+    // An empty choice ("None"), or a first option that only prompts, like a placeholder
+    &:not(:hover):has(option:is([disabled], [value=""]):checked) {
+      color: $Type-Disabled;
+    }
+
+    // The open list doesn't take the grey
+    option:not(:disabled) {
+      color: $Type-Primary;
+    }
+  }
+
+  &-icon {
+    @include form-control-icon;
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    color: $Type-Secondary;
+    pointer-events: none;
+  }
+}
+
+// react-select in the form field style: give the Select className and
+// classNamePrefix "form-select". Two classes deep to hold over its own styles.
+.form-select {
+  .form-select__control {
+    @include form-control;
+    height: auto;
+    min-height: 32px;
+    padding: 0;
+    box-shadow: none;
+    cursor: pointer;
+    transition: none;
+
+    &:hover {
+      @include form-control-hover;
+
+      .form-select__placeholder {
+        color: $Type-Primary;
+      }
+    }
+
+    // react-select forces outline off, so the ring is a shadow
+    &--is-focused, &--is-focused:hover {
+      border-color: $Border-dark;
+      background-color: $White;
+      box-shadow: 0 0 0 2px $White, 0 0 0 4px $Focus;
+    }
+
+    &--is-disabled {
+      @include form-control-disabled;
+
+      .form-select__single-value {
+        color: $Type-Disabled;
+      }
+    }
+  }
+
+  .form-select__value-container {
+    padding: 0 0 0 7px;
+  }
+
+  .form-select__single-value,
+  .form-select__input-container {
+    margin: 0;
+    padding: 0;
+    color: $Type-Primary;
+  }
+
+  .form-select__placeholder {
+    margin: 0;
+    color: $Type-Disabled;
+  }
+
+  .form-select__dropdown-indicator {
+    padding: 0 7px 0 8px;
+
+    // Also over react-select's own hover
+    &, &:hover {
+      color: $Type-Secondary;
+    }
+
+    svg {
+      @include form-control-icon;
+    }
+  }
+
+  .form-select__menu {
+    margin: 4px 0;
+    border-radius: 4px;
+    box-shadow: $Shadow-depth-8;
+    z-index: 2;
+  }
+
+  .form-select__menu-list {
+    padding: 4px 0;
+  }
+
+  .form-select__option {
+    padding: 6px 8px;
+    font-size: 14px;
+    line-height: 20px;
+    color: $Type-Primary;
+    cursor: pointer;
+
+    &--is-focused {
+      background-color: $Grey20;
+    }
+
+    &--is-selected {
+      background-color: $Blue10;
+      color: $BC-Blue;
+    }
+
+    &:active {
+      background-color: $Grey30;
+    }
+  }
+}
+
+// Error state: red border, and an icon at the right end or before the chevron
+.ride-field-error-icon {
+  display: none;
+}
+
+.ride-field[data-invalid] {
+  .ride-field-input,
+  .ride-field-select-control,
+  .form-select .form-select__control {
+    border-color: $Error;
+  }
+
+  .ride-field-error-icon {
+    @include form-control-error-icon;
+  }
+
+  .ride-field-control .ride-field-input {
+    padding-right: 36px;
+  }
+
+  textarea ~ .ride-field-error-icon {
+    top: 9px;
+    transform: none;
+  }
+
+  .ride-field-select {
+    .ride-field-select-control {
+      padding-right: 63px;
+    }
+
+    .ride-field-error-icon {
+      right: 36px;
+    }
+  }
+
+  // In the row of react-select's own indicators
+  .form-select .ride-field-error-icon {
+    position: static;
+    margin-left: 8px;
+    transform: none;
+  }
+}

@@ -1,0 +1,55 @@
+@use "../../styles/variables.scss" as *;
+
+// In over 240ms and out over 120ms. Pages may place it with `translate`, which moves in the
+// same time, but leave `transform` to the slide
+.ride-slide {
+  transition: 240ms $Anim-enter;
+  transition-property: transform, translate, margin;
+
+  &[data-slide="closing"] {
+    transition-duration: 120ms;
+    transition-timing-function: ease-in;
+  }
+
+  @include reduced-motion {
+    transition: none;
+  }
+}
+
+.ride-slide--left[data-closed] {
+  transform: translateX(-100%);
+}
+
+.ride-slide--right[data-closed] {
+  transform: translateX(100%);
+}
+
+// Toasts centred on the map move with a panel beside it. With one panel coming as another
+// goes, they take the time of the one that comes
+:root:has(.ride-slide--beside) {
+  --alert-motion: 240ms #{$Anim-enter};
+
+  &:has(.ride-slide--beside[data-slide="closing"]):not(:has(.ride-slide--beside[data-slide="open"][data-transition])) {
+    --alert-motion: 120ms ease-in;
+  }
+}
+
+// Beside a map: the margin takes back its room, so it leaves by its edge at its full width and
+// what is next to it follows
+.ride-slide--beside {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--ride-slide-width, 392px);
+
+  &[data-closed] {
+    transform: none;
+  }
+
+  &.ride-slide--left[data-closed] {
+    margin-left: calc(-1 * var(--ride-slide-width, 392px));
+  }
+
+  &.ride-slide--right[data-closed] {
+    margin-right: calc(-1 * var(--ride-slide-width, 392px));
+  }
+}

@@ -1,0 +1,74 @@
+@use "../../styles/variables.scss" as *;
+
+// Bold 12/18 text with a 4px gap after its icon
+.ride-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+
+  svg {
+    display: block;
+    flex: none;
+    width: 13px;
+    height: 10px;
+  }
+
+  &-text {
+    @include text-lower;
+  }
+
+  &--awaiting {
+    padding: 2px 8px;
+    border-radius: 32px;
+    background: $Blue10;
+    color: $BC-Blue;
+
+    svg {
+      width: 12px;
+      height: 12px;
+    }
+  }
+
+  &--clearing,
+  &--adhoc {
+    padding: 0 6px;
+    line-height: 20px;
+  }
+
+  &--clearing {
+    background: $Surface-clearing;
+    color: $Type-clearing;
+  }
+
+  &--adhoc {
+    background: $Grey-invert;
+    color: $Type-Primary;
+  }
+
+  &--cleared {
+    background: $Surface-cleared;
+    color: $White;
+  }
+
+  &--expired {
+    background: $Grey70;
+    color: $Type-Primary;
+
+    svg {
+      width: 8px;
+    }
+  }
+
+  &--overdue {
+    padding: 2px 8px;
+    border-radius: 16px;
+    background: $Error;
+    color: $White;
+  }
+}

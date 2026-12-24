@@ -74,19 +74,15 @@ h1 {
 }
 
 h2 {
-  font-size: 2rem;
-  font-weight: 700;
+  @include type-h2;
 }
 
 h3 {
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 36px;
+  @include type-h3;
 }
 
 h4 {
-  font-size: 1.25rem;
-  font-weight: 700;
+  @include type-h4;
   color: $BC-Blue;
 }
 
@@ -156,7 +152,7 @@ ul {
 }
 
 .red-text {
-  color: $Error;
+  color: $Type-Danger;
 }
 
 .blue-text {

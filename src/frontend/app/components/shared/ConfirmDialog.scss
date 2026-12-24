@@ -1,0 +1,11 @@
+@use "../../styles/variables.scss" as *;
+
+// Resets the global paragraph styles
+.confirm-dialog-text {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+  @include type-body;
+}

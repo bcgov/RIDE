@@ -73,8 +73,8 @@ export const clickedPointStyle = new Style({
 export const pinStartNormalStyle = new Style({
   image: new Icon({
     src:'/pin-start.svg',
-    width: 28,
-    height: 28,
+    width: 29,
+    height: 29,
     opacity: 1,
     displacement: [0, 0],
   }),
@@ -133,7 +133,6 @@ export const pinLocationActiveStyle = new Style({
 export const pinEndNormalStyle = new Style({
   image: new Icon({
     src:'/pin-end.svg',
-    width: 28,
     height: 28,
     opacity: 1,
     displacement: [0, 14],
@@ -143,7 +142,6 @@ export const pinEndNormalStyle = new Style({
 export const pinEndHoverStyle = new Style({
   image: new Icon({
     src:'/pin-end.svg',
-    width: 32,
     height: 32,
     opacity: 1,
     displacement: [0, 16],
@@ -153,31 +151,36 @@ export const pinEndHoverStyle = new Style({
 export const pinEndActiveStyle = new Style({
   image: new Icon({
     src:'/pin-end.svg',
-    width: 30,
     height: 30,
     opacity: 1,
     displacement: [0, 15],
   }),
 });
 
-export const routeNormalStyle = new Style({
-  stroke: new Stroke({
-    color: [0, 154, 255, 0.5],
-    width: 12,
-  })
+const drawRoute = (coordinates, context, width, color) => {
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.lineWidth = width;
+  context.strokeStyle = color;
+  context.beginPath();
+  coordinates.forEach(([x, y]) => context.lineTo(x, y));
+  context.stroke();
+};
+
+// Blue with a light blue edge. A style has only one stroke, so this one draws both itself.
+// Own drawings go over the layer's images; the zIndex keeps it under the pins
+const getRouteStyle = (width) => new Style({
+  zIndex: -1,
+  renderer: (coordinates, { context, pixelRatio }) => {
+    drawRoute(coordinates, context, (width + 4) * pixelRatio, '#91C4FA');
+    drawRoute(coordinates, context, width * pixelRatio, '#2A69BB');
+  },
+  // The pointer is looked up in CSS pixels, whatever pixelRatio is given here
+  hitDetectionRenderer: (coordinates, { context }) => drawRoute(coordinates, context, width + 4, '#000'),
 });
-export const routeHoverStyle = new Style({
-  stroke: new Stroke({
-    color: [0, 154, 255, 0.75],
-    width: 14,
-  })
-});
-export const routeActiveStyle = new Style({
-  stroke: new Stroke({
-    color: [0, 154, 255, 0.95],
-    width: 12,
-  })
-});
+
+export const routeNormalStyle = getRouteStyle(4.5);
+export const routeHoverStyle = getRouteStyle(6.5);
 
 export const route2NormalStyle = new Style({
   stroke: new Stroke({
@@ -372,7 +375,7 @@ export default {
       normal: pinLocationNormalStyle, active: pinLocationActiveStyle, hover: pinLocationHoverStyle,
     },
     route: {
-        normal: routeNormalStyle, active: routeActiveStyle, hover: routeHoverStyle,
+        normal: routeNormalStyle, active: routeNormalStyle, hover: routeHoverStyle,
     },
     route2: {
         normal: route2NormalStyle, active: route2ActiveStyle, hover: route2HoverStyle,

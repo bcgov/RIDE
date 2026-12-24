@@ -202,7 +202,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
 
   return (
     <div className='edit-chainup'>
-      <h3 className='header'>{creating ? 'Create' : 'Edit'} chain-up</h3>
+      <h2 className='header'>{creating ? 'Create' : 'Edit'} chain-up</h2>
 
       <div className='card'>
         <strong>Details</strong>
@@ -226,7 +226,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
 
         <div className='field'>
           <span className='label'>Direction</span>
-          <RIDEDropdown label={''} items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
+          <RIDEDropdown aria-label='Direction' items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
         </div>
 
         <div className={shown.name ? 'error' : ''}>
@@ -248,7 +248,7 @@ export default function EditChainUp({ map, feature, serviceAreas, tooltip, onClo
           { pending.size > 0
             ? <div className='loading-select'>{snap}<Spinner size='sm' label='' /></div>
             : <RIDEDropdown
-                label={''}
+                aria-label='Snap to'
                 items={snapItems}
                 handler={(item) => {
                   // drop the distance from the label

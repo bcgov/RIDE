@@ -1,88 +1,120 @@
 @use "../../styles/variables.scss" as *;
 
-.fade-out {
-  opacity: 1;
-  transition: opacity 0.5s ease-out;
-}
+// The alert and the hint share one spot, centred at the bottom without a transform, which the
+// motion keyframes use. --alert-shift moves the centre right, or left below 0, and
+// --alert-lift moves it up. --alert-motion is the time and easing of both
+.alerts {
+  position: fixed;
+  left: max(0px, 2 * var(--alert-shift, 0px));
+  right: max(0px, -2 * var(--alert-shift, 0px));
+  bottom: calc(24px + var(--alert-lift, 0px) + env(safe-area-inset-bottom, 0px));
+  z-index: 10000;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: end;
+  pointer-events: none;
+  transition: var(--alert-motion, 0s);
+  transition-property: left, right, bottom;
 
-.fade-out.hidden {
-  opacity: 0;
+  @include reduced-motion {
+    transition: none;
+  }
 }
 
 .alert {
-  position: fixed;
-  left: 50%;
-  bottom: 0;
-  transform: translate(-50%, -50%);
-  background-color: $Grey100;
-  padding: 0.5rem 0.75rem;
-  border-radius: 4px;
-  box-shadow: 0px 1.937px 4.358px 0px rgba(0, 0, 0, 0.13), 0px 0.363px 1.089px 0px rgba(0, 0, 0, 0.10);
-  z-index: 10000;
-  text-wrap: nowrap;
-  color: white;
+  grid-area: 1 / 1;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  gap: 10px;
+  width: max-content;
+  // Closer to the sides in a narrow window, where long text would wrap too early
+  max-width: max(100% - 120px, min(372px, 100% - 32px));
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: $Grey100;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  color: $White;
+  line-height: 27px;
+  pointer-events: auto;
+  animation: alert-in 240ms $Anim-enter;
 
-  animation: fade-in 0.3s;
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 100;
+  // Closed: the close motion, then out of reach
+  &.hidden {
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s linear 120ms;
+    animation: flyout-out 120ms ease-in forwards;
+  }
+
+  @include reduced-motion {
+    &, &.hidden {
+      animation: none;
+      transition: none;
     }
   }
 
-  .alert-close-btn {
-    padding: 0;
-    font-size: 0.75rem;
-    width: 20px;
-    height: 20px;
-    border-radius: 10px;
-    margin: 0 0 0 1rem;
-
-    @media (max-width: 767px) {
-      top: 0.75rem;
-      right: 0.75rem;
-    }
+  // Icons sit on the first line
+  > svg {
+    flex: none;
+    width: 14px;
+    height: 1lh;
   }
 
-  .content {
+  .alert-text {
+    min-width: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    @include type-body;
+  }
+
+  .alert-undo {
+    flex: none;
     display: flex;
-    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    @include type-body;
 
-    &__text {
-      margin: 0;
-      font-size: 16px;
-
-      svg {
-        margin-right: .5rem;
-      }
-
-      p {
-        font-size: 0.875rem;
-        color: white;
-        margin: 0;
-
-        &.feedback {
-          color: $Info;
-        }
-      }
-
-      a {
-        color: white;
-      }
+    // As wide as "10s", so the alert keeps its size through the countdown
+    .alert-seconds {
+      min-width: 26px;
+      text-align: right;
     }
 
-    &__undo {
-      margin-left: 1rem;
-
-      button {
-        margin-left: .5rem;
-        text-decoration: underline;
-        cursor: pointer;
-      }
+    button {
+      text-decoration: underline;
+      cursor: pointer;
     }
+  }
+
+  button {
+    color: $White;
+    border-radius: 2px;
+
+    &:focus-visible {
+      outline: 2px solid $White;
+      outline-offset: 2px;
+    }
+  }
+
+  .alert-dismiss {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 1lh;
+    padding-right: 4px;
+    cursor: pointer;
+
+    svg {
+      width: 11px;
+      height: 12px;
+    }
+  }
+}
+
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
 }

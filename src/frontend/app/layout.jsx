@@ -2,18 +2,21 @@
 import { useEffect, useRef, useState } from 'react';
 
 // Navigation
-import { NavLink, Outlet, useSearchParams } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 
 // Redux
 import { useDispatch } from 'react-redux';
 
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBug } from '@fortawesome/pro-solid-svg-icons';
+import { faBug } from '@fortawesome/pro-regular-svg-icons';
 
 // Internal imports
 import { AlertContext, AuthContext, DebuggingContext } from './contexts';
 import { API_HOST, ENVIRONMENT, SHOW_DEBUG_CONTROL } from './env.js';
-import Alert from "./components/shared/Alert";
+import AdminNavigation from "./components/shared/AdminNavigation";
+import Alert, { getAlertDuration } from "./components/shared/Alert";
+import EnvBadge from "./components/shared/EnvBadge";
+import HeaderButton from "./components/shared/HeaderButton";
+// import ReportBugButton from "./components/shared/ReportBugButton";
 import UserNavigation from "./components/shared/UserNavigation";
 
 import Logo from './shared/icons/Logo.jsx';
@@ -29,9 +32,6 @@ import {
   refreshTrafficImpacts,
 } from './slices';
 
-// Styling
-import './layout.scss';
-
 function getInitialDebuggingContext() {
   if (!SHOW_DEBUG_CONTROL) return false;
 
@@ -41,25 +41,18 @@ function getInitialDebuggingContext() {
 let callingSession = false;
 let sessionStateKnown = false;
 
-function getEnv() {
-  if (globalThis.location.host.startsWith('localhost')) {
-    return <div className="lozenge">local</div>
-  } else if (['dev', 'test', 'uat'].includes(ENVIRONMENT)) {
-    return <div className="lozenge">{ENVIRONMENT}</div>
-  }
-}
-
 export default function Layout() {
   /* Setup */
   // Routing
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
 
   // Refs
-  const isInitialAlertMount = useRef(true);
-  const timeout = useRef();
+  const mainRef = useRef();
+  const shownPathRef = useRef(pathname);
 
   // States
   const [alertContext, setAlertContext] = useState();
+  const [hint, setHint] = useState(null);  // an instruction that stays up, with no time of its own
   const [authContext, setAuthContext] = useState(getInitialAuthContext());
   const [debuggingIsOn, setDebuggingIsOn] = useState(getInitialDebuggingContext());
 
@@ -90,36 +83,39 @@ export default function Layout() {
 
   // Effects
   useEffect(() => {
-    if (isInitialAlertMount.current) {
-      isInitialAlertMount.current = false;
-      return;
-    }
+    if (!alertContext) { return; }
 
-    if (alertContext) {
-      // Clear existing close alert timers
-      if (timeout.current) {
-        clearTimeout(timeout.current);
-      }
+    // Close the alert after its own time; a newer alert restarts the clock
+    const timeout = setTimeout(() => {
+      setAlertContext(null);
+    }, getAlertDuration(alertContext));
 
-      // Set new close alert timer to reference
-      timeout.current = setTimeout(() => {
-        setAlertContext(null);
-      }, 10000);
-    }
-
+    return () => clearTimeout(timeout);
   }, [alertContext]);
 
+  // Moving to another page starts the keyboard and screen readers at its heading,
+  // unless the page has already put the focus in one of its own fields
   useEffect(() => {
-    if (searchParams.get('inactive')) {
-      setAlertContext({
-        message: 'Your account has been disabled. Please contact a RIDE administrator for access.'
-      });
+    if (pathname === shownPathRef.current) { return; }
+    shownPathRef.current = pathname;
 
-      // DBC22-7322: keep other params, e.g. ?event= links from notification emails
-      searchParams.delete('inactive');
-      setSearchParams(searchParams, { replace: true });
-    }
-  }, []);
+    const focusHeading = () => {
+      const heading = mainRef.current?.querySelector('h1');
+      if (!heading || mainRef.current.contains(document.activeElement)) { return; }
+
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    };
+
+    // A header menu gives the focus back to its button two frames after a click
+    let frame;
+    const wait = (frames) => {
+      frame = requestAnimationFrame(() => (frames ? wait(frames - 1) : focusHeading()));
+    };
+    wait(2);
+
+    return () => cancelAnimationFrame(frame);
+  }, [pathname]);
 
   /* Helpers */
   function getInitialAuthContext() {
@@ -174,58 +170,68 @@ export default function Layout() {
   const showRoadConditionsLink = has_organization;
   const showChainUpsLink = has_organization && authContext.is_superuser;
 
+  // The sign-in page has its own logo and no header
+  const isSignInPage = pathname === '/' && authContext.loginStateKnown && !authContext.username;
+
+  // Debug mode only changes the map on Events
+  const isEventsPage = pathname.startsWith('/events');
+
   /* Rendering */
   // Main component
   return (
     <>
-      <header className={`env-${ENVIRONMENT}`}>
+      { !isSignInPage && <header className={`env-${ENVIRONMENT}`}>
         <NavLink to="/" className="logo">
           <Logo />
-          { getEnv() }
+          <EnvBadge />
         </NavLink>
 
         {authContext.username &&
-          <>
-            <NavLink to="/events/">Events</NavLink>
-
-            { showUsersLink &&
-              <NavLink to="/users/">Users</NavLink>
-            }
+          <nav className="main-nav" aria-label="Main">
+            <NavLink to="/events/" data-label="Events">Events</NavLink>
 
             { showRoadConditionsLink &&
-              <NavLink to="/segments/">Road Conditions</NavLink>
+              <NavLink to="/segments/" data-label="Road conditions">Road conditions</NavLink>
             }
 
             { showChainUpsLink &&
-              <NavLink to="/chainups/">Chain-Ups</NavLink>
+              <NavLink to="/chainups/" data-label="Chain-ups">Chain-ups</NavLink>
             }
-
-            { showChainUpsLink && authContext.enable_map_setup &&
-              <NavLink to="/mapsetup/">Map setup</NavLink>
-            }
-          </>
+          </nav>
         }
 
-        {(SHOW_DEBUG_CONTROL || debuggingIsOn) &&
-          <div className='right debug-toggle'>
-            <button
-              className={debuggingIsOn ? 'debugging' : ''}
-              aria-label={debuggingIsOn ? 'debug mode on' : 'debug mode off'}
+        <div className="header-actions">
+          {/* Off Events it is hidden but keeps its space, so the links do not move */}
+          {(SHOW_DEBUG_CONTROL || debuggingIsOn) &&
+            <HeaderButton
+              icon={faBug}
+              aria-pressed={debuggingIsOn}
+              style={{ visibility: isEventsPage ? 'visible' : 'hidden' }}
               onClick={() => { localStorage.setItem('debugging', !debuggingIsOn); setDebuggingIsOn(!debuggingIsOn)}}
-            ><FontAwesomeIcon icon={faBug} /></button>
-          </div>
-        }
+            >
+              Debug
+            </HeaderButton>
+          }
 
-        <UserNavigation authContext={authContext} />
-      </header>
+          {/* Report bug: commented out until what it opens has a wireframe */}
+          {/* {authContext.username && <ReportBugButton />} */}
 
-      <main>
+          <AdminNavigation
+            showUsers={showUsersLink}
+            showMapSettings={showChainUpsLink && authContext.enable_map_setup}
+          />
+
+          <UserNavigation authContext={authContext} />
+        </div>
+      </header> }
+
+      <main ref={mainRef}>
         <DebuggingContext value={debuggingIsOn}>
           <AuthContext.Provider value={{authContext, setAuthContext}}>
-            <AlertContext value={{alertContext, setAlertContext}}>
+            <AlertContext value={{alertContext, setAlertContext, hint, setHint}}>
               <Outlet />
 
-              <Alert />
+              <Alert showHint />
             </AlertContext>
           </AuthContext.Provider>
         </DebuggingContext>

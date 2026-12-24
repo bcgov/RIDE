@@ -1,0 +1,41 @@
+@use "../../styles/variables.scss" as *;
+
+// 21px lines: a 16px icon box, 8px, then 14/21 text
+.ride-date-user {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: $Type-Secondary;
+
+  &-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 21px;  // more with enlarged text
+    white-space: nowrap;
+
+    svg {
+      display: block;
+      flex: none;
+      width: 16px;
+      height: 13px;
+    }
+  }
+
+  &.overdue {
+    color: $Error;
+  }
+
+  // Darker on the grey of a hovered row and the blue of an open one, to stay readable
+  tr:is(:hover, [aria-current="true"]) &.overdue {
+    color: $Type-Danger;
+  }
+
+  tr[aria-current="true"] &:not(.overdue) {
+    color: $Type-Primary;
+  }
+
+  .ride-status-pill {
+    margin-top: 2px;
+  }
+}

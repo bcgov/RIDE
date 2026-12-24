@@ -1,3 +1,5 @@
+@use "../../styles/variables.scss" as *;
+
 .road-data-panel {
   position: absolute;
   top: 4rem;
@@ -8,7 +10,7 @@
   overflow: auto;
   padding: 0.5rem 0.75rem;
   background: white;
-  border: 1px solid #0066cc;
+  border: 1px solid $Type-Link;
   border-radius: 4px;
   box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);
   font-size: 0.8rem;
@@ -21,7 +23,12 @@
     align-items: center;
     gap: 0.5rem;
 
-    .road-data-coords { color: #555; }
+    h2 {
+      @include heading-reset;
+      font-weight: 700;
+    }
+
+    .road-data-coords { color: $Grey80; }
 
     .road-data-close {
       margin-left: auto;
@@ -33,21 +40,23 @@
 
   section { margin-top: 0.5rem; }
 
-  h4 {
+  h3 {
     margin: 0 0 0.25rem;
     font-size: 0.75rem;
+    line-height: 24px;
+    letter-spacing: normal;
     text-transform: uppercase;
-    color: #0066cc;
+    color: $Type-Link;
   }
 
   p { margin: 0; }
 
   .road-data-name { font-weight: bold; }
-  .road-data-error { color: #a12622; }
-  .road-data-note { margin-top: 0.25rem; color: #555; }
-  .road-data-warning { margin: 0.25rem 0; padding: 0.15rem 0.35rem; background: #fdf2cc; border-left: 3px solid #a12622; }
+  .road-data-error { color: $Type-Danger; }
+  .road-data-note { margin-top: 0.25rem; color: $Grey80; }
+  .road-data-warning { margin: 0.25rem 0; padding: 0.15rem 0.35rem; background: $Gold20; border-left: 3px solid $Type-Danger; }
 
-  table.road-data-facts th { width: 11rem; font-weight: normal; color: #555; }
+  table.road-data-facts th { width: 11rem; font-weight: normal; color: $Grey80; }
 
   // wide tables scroll sideways rather than squeeze every cell onto several lines
   .road-data-scroll {
@@ -63,10 +72,10 @@
     th, td {
       padding: 0.1rem 0.35rem;
       text-align: left;
-      border-bottom: 1px solid #ddd;
+      border-bottom: 1px solid $Divider;
     }
 
     th { font-weight: bold; }
-    tr.picked td { background: #fdf2cc; }
+    tr.picked td { background: $Gold20; }
   }
 }

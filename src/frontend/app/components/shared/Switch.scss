@@ -1,0 +1,126 @@
+@use "../../styles/variables.scss" as *;
+
+.ride-switch-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  &--before {
+    flex-direction: row-reverse;
+  }
+}
+
+.ride-switch-label {
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Secondary;
+  cursor: pointer;
+}
+
+// The track is twice as wide as it is high, unless a page sets --switch-width;
+// the handle is a ring as high as the track
+.ride-switch {
+  --switch-height: 14px;
+  --switch-track: var(--switch-width, calc(2 * var(--switch-height)));
+
+  position: relative;
+  flex: none;
+  display: block;
+  width: var(--switch-track);
+  height: var(--switch-height);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: $Grey-invert;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+
+  // Room to click: 24px high or more
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -7px -4px;
+  }
+
+  &--small {
+    --switch-height: 10px;
+  }
+
+  &--large {
+    --switch-height: 20px;
+  }
+
+  &-handle {
+    display: block;
+    box-sizing: border-box;
+    width: var(--switch-height);
+    height: var(--switch-height);
+    border: 2px solid $Input-border;
+    border-radius: 50%;
+    background: $White;
+    transition: transform 150ms ease;
+  }
+
+  &:is(:hover, :focus-visible) &-handle {
+    border-color: $Border-dark;
+  }
+
+  &[data-checked] {
+    background: $BC-Blue;
+
+    .ride-switch-handle {
+      border-color: $BC-Blue;
+      transform: translateX(calc(var(--switch-track) - var(--switch-height)));
+    }
+
+    &:hover {
+      background: $BtnHover-Primary;
+
+      .ride-switch-handle {
+        border-color: $BC-Blue;
+      }
+    }
+
+    &:active, &:focus-visible {
+      background: $BtnActive-Primary;
+
+      .ride-switch-handle {
+        border-color: $BtnActive-Primary;
+      }
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  @include reduced-motion {
+    &, .ride-switch-handle {
+      transition: none;
+    }
+  }
+}
+
+.ride-switch-field[data-disabled], .ride-switch-field[data-pending] {
+  .ride-switch, .ride-switch:is(:hover, :active, :focus-visible) {
+    background: $Grey-invert;
+    cursor: not-allowed;
+
+    .ride-switch-handle {
+      border-color: $Divider;
+      background: $Grey10;
+    }
+  }
+
+  .ride-switch-label {
+    color: $Type-Disabled;
+    cursor: not-allowed;
+  }
+}
+
+.ride-switch-field[data-pending] {
+  .ride-switch, .ride-switch-label {
+    cursor: progress;
+  }
+}

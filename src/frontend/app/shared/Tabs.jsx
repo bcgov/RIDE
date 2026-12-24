@@ -1,62 +1,110 @@
-import { createContext, useState } from 'react';
+import { createContext, useId, useRef, useState } from 'react';
 
 import './Tabs.scss';
 
+// One tab. Props:
+//   name: its key; label: the text on its handle
+//   default: open first, even if it shows up late; otherwise the first tab is
+//   count: number in a red badge after the label; none when 0 or not given
 function Tab({ children }) {
   return <div className='tab-control'>{children}</div>;
 }
 
-const getDefault = (children) => {
-  if (!Array.isArray(children)) {
-    return children?.props?.name;
-  }
-  let def = children.filter((child) => child).find((child) => child.props.default);
-  return (def || children[0])?.props.name;
-}
-
 export const TabContext = createContext('');
 
-export default function Tabs({ children, onChange, hideSingleTabHandle, errors, inert }) {
-  const [currentTab, setCurrentTab] = useState(getDefault(children));
+/* Every tab's body stays mounted, the closed ones hidden by CSS; inside one,
+ * TabContext has the open tab's name.
+ * Props:
+ *   children: Tabs.Tab elements; falsy ones are skipped
+ *   onChange: called with the name of a newly opened tab
+ *   hideSingleTabHandle: no handles while there is only one tab
+ *   errors: { [name]: true } turns a tab's handle red
+ *   label: accessible name for the row of handles
+ *   cropped: handles only as wide as their text, 24px apart and from the sides
+ *   className
+ */
+export default function Tabs(props) {
+  const { children, onChange, hideSingleTabHandle, errors, label, cropped, className } = props;
 
-  let tabs = Array.isArray(children) ? children : [children];
-  tabs = tabs.filter((child) => child);
+  const [selected, setSelected] = useState();
+  const baseId = useId();
+  const handlesRef = useRef();
 
-  const hasMultipleTabs = tabs.length > 1;
-  const showHandles = hasMultipleTabs || !hideSingleTabHandle;
+  const tabs = (Array.isArray(children) ? children : [children]).filter((child) => child);
+  const names = tabs.map((child) => child.props.name);
+
+  // The opening tab is fixed on the first render that has a default one, so a later
+  // change of `default` doesn't move the user; a selected tab that goes away falls back
+  const [initial, setInitial] = useState();
+  const preferred = tabs.find((child) => child.props.default)?.props.name;
+  const fallback = names.includes(initial) ? initial : (preferred || names[0]);
+  if (initial === undefined && preferred) { setInitial(preferred); }
+  const currentTab = names.includes(selected) ? selected : fallback;
+
+  const showHandles = tabs.length > 1 || !hideSingleTabHandle;
+
+  const open = (name) => {
+    if (currentTab !== name) {
+      setSelected(name);
+      onChange?.(name);
+    }
+  };
+
+  const onKeyDown = (e) => {
+    const index = names.indexOf(currentTab);
+    const next = {
+      ArrowRight: (index + 1) % names.length,
+      ArrowLeft: (index - 1 + names.length) % names.length,
+      Home: 0,
+      End: names.length - 1,
+    }[e.key];
+    if (next === undefined) { return; }
+
+    e.preventDefault();
+    open(names[next]);
+    handlesRef.current.children[next].focus();
+  };
 
   return (
     <TabContext.Provider value={currentTab}>
-      <div className='tabs-control' inert={inert}>
+      <div className={`tabs-control ${cropped ? 'tabs-control--cropped' : ''} ${className || ''}`}>
         { showHandles &&
-          <div className='tabs-handles'>
-            {tabs.filter(child => child).map((child) => {
-              const name = child.props.name;
+          <div className='tabs-handles' role='tablist' aria-label={label} ref={handlesRef}>
+            {tabs.map((child) => {
+              const { name, label: tabLabel, count } = child.props;
+              const isOpen = currentTab === name;
               return (
                 <button
                   type="button"
+                  role="tab"
+                  id={`${baseId}-${name}-tab`}
+                  aria-selected={isOpen}
+                  aria-controls={`${baseId}-${name}-panel`}
+                  tabIndex={isOpen ? 0 : -1}
                   key={`${name}-handle`}
-                  className={`tab-handle ${currentTab === name ? 'active' : ''} ${(errors || {})[name] ? 'error' : ''}`}
+                  className={`tab-handle ${isOpen ? 'active' : ''} ${(errors || {})[name] ? 'error' : ''}`}
+                  onKeyDown={onKeyDown}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (currentTab !== name) {
-                      setCurrentTab(name);
-                      onChange?.(name);
-                    }
+                    open(name);
                   }}
                 >
-                  {child.props.label}
+                  {tabLabel}
+                  {!!count && <span className='tab-count'>{count}</span>}
                 </button>
               );
             })}
           </div>
         }
 
-        {tabs.filter((child) => child).map((child) => {
+        {tabs.map((child) => {
           const name = child.props.name;
           return (
             <div
-              key={`${name}-handle`}
+              key={`${name}-body`}
+              role={showHandles ? 'tabpanel' : undefined}
+              id={`${baseId}-${name}-panel`}
+              aria-labelledby={showHandles ? `${baseId}-${name}-tab` : undefined}
               className={`tab-body ${currentTab === name ? 'open' : ''}`}
             >{child}</div>
           );

@@ -17,6 +17,8 @@
     .left {
       display: flex;
       align-items: center;
+
+      > span { margin-right: 20px; }
     }
 
     .open-right .ride-dropdown-menu {
@@ -55,29 +57,6 @@
     }
   }
 
-  .context-menu {
-    padding: 10px;
-    margin-left: 24px;
-
-    .context-option {
-      font-size: 12px;
-      line-height: 24px;
-      font-weight: 700;
-    }
-  }
-
-  .modal-root.confirm-delete .modal-dialog .modal-outer .modal-center .modal-panel {
-    width: 320px;
-    border: none; // reset native <dialog> chrome
-    padding: 0;
-    color: inherit;
-
-    .modal-content .modal-header .modal-title-container .modal-title {
-      font-size: 1rem;
-      padding: 1rem;
-    }
-  }
-
   .edit-chainup {
     position: absolute;
     top: 0;
@@ -97,6 +76,7 @@
       padding: 12px;
       font-size: 24px;
       line-height: 36px;
+      letter-spacing: -0.2px;
     }
 
     .card {
@@ -131,7 +111,7 @@
 
     .ride-dropdown {
       .ride-dropdown-label { display: none; }
-      .ride-dropdown-button { width: 100%; height: auto; padding: 4px 12px; font-size: 16px; }
+      .ride-dropdown-control { flex: 1; }
       .ride-dropdown-menu { left: 0; right: 0; width: auto; }
     }
 
@@ -152,21 +132,16 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 4px 12px;
-      background: $Grey10;
-      border: 1px solid #000000;
+      height: 32px;
+      padding: 0 8px;
+      background: $White;
+      border: 1px solid $Divider;
       border-radius: 4px;
-      color: $Grey70;
+      font-size: 14px;
+      color: $Type-Disabled;
 
       .spinner-container { width: auto; height: auto; }
       .spinner-icon { width: 20px; height: 20px; }
-    }
-
-    .ride-textinput-input {
-      padding: 4px 12px;
-      background: $Grey10;
-      border: 1px solid #000000;
-      border-radius: 4px;
     }
 
     .actions {

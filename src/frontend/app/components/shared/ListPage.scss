@@ -1,0 +1,248 @@
+@use "../../styles/variables.scss" as *;
+
+// The page fills the space under the header and the table's rows scroll inside it
+.ride-list-page {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 16px 24px 24px;
+  overflow: auto;
+  background: $Grey10;
+
+  &-card {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 360px;  // on a very short window the page scrolls
+    padding: 23px;
+    border: 1px solid $Divider;
+    border-radius: 8px;
+    background: $White;
+  }
+
+  &-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    flex: none;
+  }
+
+  &-title {
+    @include heading-reset;
+    @include type-h2;
+    color: $Type-Primary;
+  }
+
+  &-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+
+    .ride-dropdown, .ride-dropdown-control {
+      width: 204.5px;
+    }
+  }
+}
+
+.ride-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid $Divider;
+  border-radius: 8px;
+
+  // 57px and the header row's top line
+  &-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    flex: none;
+    box-sizing: border-box;
+    min-height: 57px;
+    padding: 12px 11px;
+    font-size: 14px;
+    line-height: 21px;
+    color: $Type-Secondary;
+  }
+
+  // Cut to the box's corners here, not by the box: the menus in the bar reach past it
+  &-scroll {
+    min-height: 0;
+    border-radius: 0 0 7px 7px;
+    overflow: auto;
+    scroll-padding-top: 47px;  // what takes the focus stops under the header row, not behind it
+
+    &:first-child {
+      border-radius: 7px;
+    }
+  }
+
+  &-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 14px;
+    line-height: 21px;
+    color: $Type-Secondary;
+
+    th, td {
+      box-sizing: border-box;
+      padding: 8px 24px 8px 0;
+      text-align: left;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+
+      &:first-child {
+        padding-left: 11px;
+      }
+    }
+
+    // Lines are shadows: borders of a sticky cell in a table scroll away in some browsers
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      height: 47px;
+      padding-block: 0;
+      background: $Blue10;
+      box-shadow: inset 0 1px 0 $Blue20, inset 0 -1px 0 $Blue20;
+      font-weight: 700;
+      vertical-align: middle;
+      color: $BC-Blue;
+    }
+
+    td {
+      height: 79px;
+      transition: background-color 120ms ease-out;
+
+      @include reduced-motion {
+        transition: none;
+      }
+    }
+
+    // The circle of a button is the stripe's own colour, so there it is darker
+    tbody tr:nth-child(even) {
+      --icon-btn-circle: #{$Grey-invert};
+
+      td {
+        background: $Grey10;
+      }
+    }
+
+    tbody tr:hover td {
+      background: $Grey20;
+    }
+  }
+
+  // Lines between the rows, none under the last
+  &--divided &-table {
+    tbody tr:nth-child(even) {
+      --icon-btn-circle: initial;
+
+      td {
+        background: none;
+      }
+    }
+
+    tbody tr:hover td {
+      background: $Grey10;
+    }
+
+    tbody tr:not(:last-child) td {
+      border-bottom: 1px solid $Divider;
+    }
+  }
+
+  // Rows that open
+  & &-table tbody tr[tabindex="0"] {
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: -2px;  // inside, as the box cuts off what is past the row
+    }
+  }
+
+  // The open row, ahead of the stripes and the hover. Dates are in DateUserCell
+  & &-table tbody tr[aria-current="true"] {
+    --icon-btn-circle: initial;
+
+    td {
+      background: $Blue20;
+      color: $Type-Primary;
+    }
+
+    td:first-child .ride-list-name {
+      color: $BC-Blue;
+    }
+
+    .ride-list-reference {
+      color: $Type-Primary;
+    }
+
+    .ride-list-open-bold {
+      font-weight: 700;
+    }
+  }
+
+  // 28px in, under the text of a name with a checkbox
+  &-reference {
+    margin-top: 4px;
+    font-size: 14px;
+    line-height: 21px;
+    color: $Type-Secondary;
+  }
+
+  &-name {
+    @include type-body;
+    line-height: 24px;
+    color: $Type-Primary;
+
+    .checkbox-container {
+      align-items: flex-start;
+      font: inherit;
+    }
+
+    .checkbox {
+      margin-top: 4px;
+    }
+
+    &:has(.checkbox-container) .ride-list-reference {
+      margin-left: 28px;
+    }
+
+    // Drawn a pixel lower beside a name with a reference
+    &:has(.ride-list-reference) .checkbox {
+      margin-top: 5px;
+    }
+  }
+
+  &-table .checkbox-container {
+    gap: 12px;
+  }
+
+  &-loading {
+    padding: 48px 12px;
+  }
+
+  // a <p>, so reset the global paragraph styles
+  &-empty {
+    max-width: none;
+    margin: 0;
+    padding: 32px 12px;
+    font-size: 14px;
+    line-height: 21px;
+    text-align: center;
+    color: $Type-Secondary;
+  }
+
+  &-hidden {
+    @include visually-hidden;
+  }
+}

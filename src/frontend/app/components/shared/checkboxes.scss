@@ -1,3 +1,5 @@
+@use "../../styles/variables.scss" as *;
+
 .extra-margin-right {
   margin-right: 1rem;
 }
@@ -13,16 +15,28 @@
   &-label {
     width: 150px;
     margin-right: 1rem;
+    font-size: .875rem;
   }
 
+  // The padding keeps the focus ring inside the scrolling box
   &-items {
     flex: 1;
+    min-width: 0;
     height: 132px;
+    padding: 4px;
     overflow-y: auto;
 
     &-row {
-      display: flex;
-      align-items: center;
+      &:not(:first-child) {
+        margin-top: 4px;
+      }
     }
+  }
+
+  // a <p>, so reset the global paragraph styles
+  &-error {
+    @include form-message;
+    @include form-message-error;
+    margin: 4px 0 0;
   }
 }

@@ -188,7 +188,7 @@ export default function RoadDataPanel({ data, onClose }) {
   return (
     <div className={`road-data-panel ${side}`}>
       <div className="road-data-header">
-        <strong>Road data</strong>
+        <h2>Road data</h2>
         <span className="road-data-coords">{coords[1].toFixed(5)}, {coords[0].toFixed(5)}</span>
         <button type="button" className="road-data-close" onClick={onClose} aria-label="Close road data">
           <FontAwesomeIcon icon={faXmark} />
@@ -196,7 +196,7 @@ export default function RoadDataPanel({ data, onClose }) {
       </div>
 
       <section>
-        <h4>Area</h4>
+        <h3>Area</h3>
         <table className="road-data-facts">
           <tbody>
             <tr>
@@ -215,7 +215,7 @@ export default function RoadDataPanel({ data, onClose }) {
       </section>
 
       <section>
-        <h4>RIDE name</h4>
+        <h3>RIDE name</h3>
         {!dra && !draError && <p>Loading DRA…</p>}
         {draError && <p className="road-data-error">DRA lookup failed: {draError}</p>}
         {dra && !picked && (
@@ -238,7 +238,7 @@ export default function RoadDataPanel({ data, onClose }) {
 
       {dra?.candidates?.length > 0 && (
         <section>
-          <h4>DRA segments considered</h4>
+          <h3>DRA segments considered</h3>
           <div className="road-data-scroll">
             <table>
               <thead>
@@ -269,7 +269,7 @@ export default function RoadDataPanel({ data, onClose }) {
       )}
 
       <section>
-        <h4>ITN lines nearby</h4>
+        <h3>ITN lines nearby</h3>
         {!itn && !itnError && <p>Loading ITN…</p>}
         {itnError && <p className="road-data-error">ITN lookup failed: {itnError}</p>}
         {truncatedNote(itnTruncated, 'ITN')}
@@ -298,7 +298,7 @@ export default function RoadDataPanel({ data, onClose }) {
       </section>
 
       <section>
-        <h4>Ministry road inventory</h4>
+        <h3>Ministry road inventory</h3>
         {!rfi && !rfiError && <p>Loading road inventory…</p>}
         {rfiError && <p className="road-data-error">Road inventory lookup failed: {rfiError}</p>}
         {truncatedNote(rfiTruncated, 'The inventory')}
@@ -337,7 +337,7 @@ export default function RoadDataPanel({ data, onClose }) {
       </section>
 
       <section>
-        <h4>Location references</h4>
+        <h3>Location references</h3>
         {!references && !referencesError && <p>Loading landmarks and crossroads…</p>}
         {referencesError && <p className="road-data-error">Lookup failed: {referencesError}</p>}
         {references && !dra && !draError && <p>Waiting for DRA…</p>}

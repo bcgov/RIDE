@@ -5,25 +5,16 @@
     margin-right: 1rem;
   }
 
-  &.org-form {
-    .ride-textinput-label {
-      width: 150px;
-    }
-
-    .ride-textinput-input {
-      flex: 1;
-    }
-
-    &:not(:last-child) {
-      margin-bottom: .75rem;
-    }
-  }
-
   &-container {
     display: flex;
     flex-direction: row;
     align-items: center;
     width: 100%;
+
+    // messages go on their own line under the input
+    &:has(> .ride-textinput-message) {
+      flex-wrap: wrap;
+    }
   }
 
   &-label {
@@ -31,12 +22,59 @@
     margin-right: 1.25rem;
   }
 
+  // sizes like the input alone, and holds the error icon
+  &-control {
+    position: relative;
+    display: flex;
+  }
+
   &-input {
-    resize: none;
-    border-radius: .25rem;
-    border: 1px solid black;
-    background: $Grey10;
-    padding: .25rem .75rem;
-    font-size: 0.875rem;
+    @include form-control;
+    flex: 1 1 auto;
+    width: auto;
+
+    &:hover {
+      @include form-control-hover;
+    }
+
+    &:focus-visible {
+      @include form-control-focus;
+    }
+
+    &:disabled {
+      @include form-control-disabled;
+    }
+  }
+
+  &--medium &-input {
+    height: 36px;
+  }
+
+  &--large &-input {
+    height: 40px;
+    padding: 0 11px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  // specific enough to hold over pages that restyle the input
+  .ride-textinput-control .ride-textinput-input[data-invalid] {
+    border-color: $Error;
+    padding-right: 36px;
+  }
+
+  &-control &-icon {
+    @include form-control-error-icon;
+  }
+
+  // a <p>, so reset the global paragraph styles
+  &-message {
+    @include form-message;
+    width: 100%;
+    margin: 4px 0 0;
+  }
+
+  &-error {
+    @include form-message-error;
   }
 }
