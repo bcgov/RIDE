@@ -4,7 +4,8 @@ from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
-from apps.events.management.commands.seed_data import Command
+from apps.events.management.commands.seed_data import OPERATORS_ORGANIZATION, Command
+from apps.organizations.models import Organization, ServiceArea
 
 
 class TestGrantAdmins(TestCase):
@@ -84,7 +85,7 @@ class TestGrantAdmins(TestCase):
         self.assertIn('Already admin: idir__JSMITH', output)
 
     @override_settings(RIDE_ADMIN_IDIRS=['JSMITH', 'ABROWN'])
-    def test_admins_join_the_users_organizations(self):
+    def test_admins_work_in_the_users_organizations(self):
         user = get_user_model().objects.create_superuser(username='admin')
         admins = Command(stdout=StringIO(), stderr=StringIO()).grant_admins()
         command = Command(stdout=StringIO(), stderr=StringIO())
@@ -94,12 +95,48 @@ class TestGrantAdmins(TestCase):
         joined = {entry['organization'] for entry in organizations
                   if user in entry['approvers']}
         self.assertEqual(len(joined), 2)
-        self.assertEqual(set(user.organizations.all()), joined)
         for admin in admins:
-            self.assertEqual(set(admin.organizations.all()), joined)
             for entry in organizations:
                 self.assertEqual(admin in entry['approvers'], entry['organization'] in joined)
                 self.assertNotIn(admin, entry['submitters'])
         # --user isn't added twice when it's also an admin
         for entry in organizations:
             self.assertLessEqual(entry['approvers'].count(user), 1)
+
+
+class TestOperatorsOrganization(TestCase):
+    def setUp(self):
+        self.command = Command(stdout=StringIO(), stderr=StringIO())
+        self.user = get_user_model().objects.create_superuser(username='admin')
+
+    def test_has_every_service_area_and_the_members(self):
+        tester = get_user_model().objects.create_user(username='idir__JSMITH')
+
+        organization = self.command.create_operators_organization([self.user, tester])
+
+        areas = ServiceArea.objects.filter(parent__isnull=False)
+        self.assertTrue(areas.exists())
+        self.assertEqual(organization.name, 'TMCBC Operators')
+        self.assertEqual(set(organization.service_areas.all()), set(areas))
+        self.assertEqual(set(organization.users.all()), {self.user, tester})
+
+    def test_rerun_reuses_it(self):
+        first = self.command.create_operators_organization([self.user])
+        second = self.command.create_operators_organization([self.user])
+
+        self.assertEqual(first, second)
+        self.assertEqual(Organization.objects.filter(name=OPERATORS_ORGANIZATION).count(), 1)
+
+    def test_leaves_its_areas_free_for_sample_organizations(self):
+        self.command.create_operators_organization([self.user])
+
+        organizations, _ = self.command.create_organizations(3, self.user, 2)
+
+        self.assertEqual(len(organizations), 3)
+
+    def test_is_the_members_only_organization(self):
+        # the Users screen shows and saves only a user's first organization
+        organization = self.command.create_operators_organization([self.user])
+        self.command.create_organizations(3, self.user, 2)
+
+        self.assertEqual(list(self.user.organizations.all()), [organization])
