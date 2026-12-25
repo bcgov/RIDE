@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 
 // Navigation
 import { useNavigate } from 'react-router';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 // External imports
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -27,6 +27,7 @@ import ContextMenu from '../events/ContextMenu';
 import EditChainUp, { areaLabel, DIRECTIONS } from './EditChainUp';
 import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
 import { selectDistrictById } from '../slices/districts';
+import { refreshServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 import { getServiceAreas } from '../shared/data/organizations';
 import { getRoutes } from '../shared/data/segments';
 import RIDEDropdown from '../components/shared/dropdown';
@@ -91,6 +92,13 @@ export default function Home() {
       navigate('/events/');
     }
   }, [authContext]);
+
+  // DBC22-8102: the edit panel finds a pin's service area from the boundaries
+  const storeDispatch = useDispatch();
+  const isVerified = !!authContext?.is_verified;
+  useEffect(() => {
+    if (isVerified) { storeDispatch(refreshServiceAreaBoundaries()); }
+  }, [isVerified, storeDispatch]);
 
   useEffect(() => {
     getServiceAreas().then(setServiceAreas);

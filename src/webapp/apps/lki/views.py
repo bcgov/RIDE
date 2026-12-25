@@ -98,7 +98,9 @@ def search(request):
     }
 
     url = 'https://geocoder.api.gov.bc.ca/intersections/near.json'
-    response = requests.get(url, params=params)
+    # DBC22-8102: gunicorn's threaded worker doesn't end a request that
+    # hangs, so a stalled geocoder would hold a thread for good
+    response = requests.get(url, params=params, timeout=(3, 10))  # (connect, read) seconds
     for result in response.json()['features']:
         name = result.get('properties', {}).get('fullAddress', '')
         if term in name.lower():

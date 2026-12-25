@@ -18,7 +18,7 @@ from rest_framework.viewsets import ModelViewSet
 from rest_framework.response import Response
 
 from apps.organizations.models import Organization, ServiceArea
-from apps.shared.models import SiteSettings
+from apps.shared.models import SiteSettings, limited_wait
 
 from apps.shared.helpers import attach_email_images, get_used_email_images
 
@@ -81,9 +81,13 @@ class RIDEUserAPIView(ModelViewSet):
     permission_classes = [permissions.IsAdminUser]
     # permission_classes = [permissions.AllowAny]   # For development
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
-        # without the list's prefetches; super().update gets the full user
-        user = get_object_or_404(RIDEUser, pk=kwargs[self.lookup_field])
+        # without the list's prefetches; super().update gets the full user.
+        # DBC22-8102: locked, as saving writes every field, which would undo
+        # another change made at the same time (e.g. disabling the user)
+        with limited_wait():
+            user = get_object_or_404(RIDEUser.objects.select_for_update(), pk=kwargs[self.lookup_field])
 
         # Approver role handling
         is_approver = request.data.get('is_approver', None)
@@ -248,7 +252,8 @@ def make_request(request):
 
     # DBC22-6697: one request at a time per user (e.g. a double click)
     with transaction.atomic():
-        user = RIDEUser.objects.select_for_update().get(pk=request.user.pk)
+        with limited_wait():
+            user = RIDEUser.objects.select_for_update().get(pk=request.user.pk)
         # given one meanwhile; requests are resolved on assignment
         if user.organizations.exists():
             return Response(status=400,

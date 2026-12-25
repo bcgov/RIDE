@@ -264,6 +264,7 @@ class Event(VersionedModel):
         previous_uuid = self.uuid
 
         with transaction.atomic():
+            self.lock_versions(self.id)  # before latest_approved is moved
             self.latest_approved = self.approved
             if self.approved:
                 Event.objects\
@@ -396,7 +397,10 @@ class Event(VersionedModel):
                 response = requests.get(
                     settings.ROUTE_PLANNER_API_URL + 'route.json',
                     params=payload,
-                    headers={'apiKey': settings.ROUTE_PLANNER_API_KEY })
+                    headers={'apiKey': settings.ROUTE_PLANNER_API_KEY },
+                    # DBC22-8102: gunicorn's threaded worker doesn't end a
+                    # request that hangs
+                    timeout=(3, 20))  # (connect, read) seconds
                 if response.ok:
                     tlids |= set(response.json()['tlids'])
                 else:

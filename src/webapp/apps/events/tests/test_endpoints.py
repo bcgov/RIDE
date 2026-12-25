@@ -123,6 +123,24 @@ class TestEventEndpoints(TestCase):
         self.client.force_login(superuser)
         assert self.client.get('/api/events/internal').status_code == 200
 
+    def test_internal_one_event(self):
+        ''' DBC22-8102: the versions of one event, as the whole list gives them '''
+
+        for login in self.logins():
+            assert self.client.get('/api/events/internal?id=RIDE-1').status_code == 403, login
+
+        self.client.force_login(self.verified)
+        everything = self.client.get('/api/events/internal').json()
+        linked = self.client.get('/api/events/internal?id=RIDE-1').json()
+
+        assert sorted(e['version'] for e in linked) == [0, 1]
+        assert linked == [e for e in everything if e['id'] == 'RIDE-1']
+        assert self.client.get('/api/events/internal?id=RIDE-9').json() == []
+
+        # not relevant: cleared more than a week ago
+        Event.objects.filter(id='RIDE-2').update(status='Inactive', last_inactivated='2020-01-01T00:00:00Z')
+        assert self.client.get('/api/events/internal?id=RIDE-2').json() == []
+
     def test_event_list_disabled(self):
         # permissions are checked first, so 403 unless in an organization
         for login in self.logins():

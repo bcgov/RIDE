@@ -122,6 +122,8 @@ class ChainUpAPIView(ModelViewSet):
     def perform_create(self, serializer):
         data = serializer.validated_data
         point = data['primary_point']
+        # DBC22-8102: before the location is checked, or two at once find it free
+        ChainUp.lock_ids()
         self.check_location(point)
 
         # route always comes from geometry; any client-sent route is ignored
@@ -129,7 +131,6 @@ class ChainUpAPIView(ModelViewSet):
         route = segment.route
 
         # ids are numeric strings shared by all versions; next one across every version
-        ChainUp.lock_ids()
         last_id = max((int(i) for i in ChainUp.objects.values_list('id', flat=True) if i and i.isdigit()), default=0)
         last_order = ChainUp.current.filter(area=data['area'], route=route).aggregate(m=Max('sorting_order'))['m']
 
@@ -143,6 +144,18 @@ class ChainUpAPIView(ModelViewSet):
             secondary_mp=0,
             **self.line_along(point, segment),
         )
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):  # and partial_update, which calls it
+        # DBC22-8102: as creating does, before the chain-up is loaded.  Events'
+        # toggle takes the same lock, so it can't be made active meanwhile
+        ChainUp.lock_ids()
+        return super().update(request, *args, **kwargs)
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        ChainUp.lock_ids()  # as update
+        return super().destroy(request, *args, **kwargs)
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -172,6 +185,7 @@ class ChainUpAPIView(ModelViewSet):
     @transaction.atomic
     def restore(self, request, pk):
         ''' Undo a delete; pk may be any version's uuid. '''
+        ChainUp.lock_ids()  # as update
         chainup = get_object_or_404(ChainUp.objects, uuid=pk)
         chainup = get_object_or_404(ChainUp.objects, id=chainup.id, latest=True, deleted=True)
         events = Event.objects.filter(chainup__id=chainup.id, event_type=EventType.CHAIN_UP)
@@ -235,7 +249,8 @@ class ITNAPIView(APIView):
     DEFAULT_RADIUS = 400  # metres
     MAX_RADIUS = 2000
     GBA_SRID = 3005  # BC Albers, the layer's native CRS, in metres
-    # Production runs one sync gunicorn worker with a 30s timeout. The read
+    # Production runs one gunicorn worker with a few threads
+    # (start_openshift.sh), and a slow download holds one of them. The read
     # timeout only limits gaps between bytes, so DEADLINE caps the whole
     # download: worst case is about connect + DEADLINE + read = 25s.
     TIMEOUT = (3, 10)  # (connect, read) seconds

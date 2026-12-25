@@ -19,4 +19,5 @@ python manage.py createsuperuser \
 echo 'creating superuser done; starting service'
 
 export DJANGO_SETTINGS_MODULE=config.settings
-gunicorn -b 0.0.0.0 --reload config.wsgi 2> /tmp/gunicorn.log
+# DBC22-8102: threaded as in OpenShift (start_openshift.sh)
+gunicorn -b 0.0.0.0 --reload --threads "${GUNICORN_THREADS:-4}" config.wsgi 2> /tmp/gunicorn.log
