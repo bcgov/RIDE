@@ -406,7 +406,8 @@ class TestThreadedRequests(TransactionTestCase):
                 codes = [r.status_code for r in responses]
                 assert codes in ([202, 400], [409, 200], [409, 204]), [r.content for r in responses]
                 for event in Event.current.filter(status='Active'):
-                    assert event.chainup.latest and not event.chainup.deleted
+                    assert event.chainup.latest
+                    assert not event.chainup.deleted
 
     def test_changed_chainup_not_switched_on(self):
         self.client.force_login(self.user)
