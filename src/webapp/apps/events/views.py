@@ -11,7 +11,7 @@ from rest_framework import status
 from rest_framework import viewsets
 from rest_framework.views import APIView
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import MethodNotAllowed, NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, MethodNotAllowed, NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -22,6 +22,7 @@ from apps.events.serializers import EventSerializer, EventHistorySerializer, Eve
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
 from apps.shared import tz_finder
+from apps.shared.models import SaveBusy
 from apps.shared.serializers import ReadOnly
 from apps.users.permissions import IsSuperuser, IsVerifiedUser
 from .enums import EventType
@@ -88,17 +89,11 @@ class Events(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         return super().create(request, *args, **kwargs)
 
-    @transaction.atomic
-    def update(self, request, *args, **kwargs):
-        # locked before the event is read, so an overlapping save isn't undone
-        Event(id=kwargs['id']).lock_versions()
-        return super().update(request, *args, **kwargs)
-
     def save_active(self, event, **changes):
         ''' Save changes to the event's current version, unless it was cleared meanwhile '''
 
         with transaction.atomic():
-            event.lock_versions()
+            Event.lock_versions(event.id)
             # duplicated events have several latest approved versions
             versions = Event.current.filter(id=event.id).order_by('-version', '-last_updated')
             event, *duplicates = versions
@@ -200,11 +195,38 @@ class Events(viewsets.ModelViewSet):
     def internal(self, request):
         ''' DBC22-8073: relevant events with every detail, for RIDE's map '''
 
-        serializer = EventSerializer(self.get_relevant(), many=True)
+        queryset = self.get_relevant()
+
+        # DBC22-8102: one event's versions, so a linked event can open before
+        # the whole list arrives
+        event_id = request.query_params.get('id')
+        if event_id:
+            queryset = queryset.filter(id=event_id)
+
+        serializer = EventSerializer(queryset, many=True)
         return Response(serializer.data)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):  # and partial_update, which calls it
+        # DBC22-8102: before the event is loaded, so that a change saved
+        # meanwhile is kept
+        Event.lock_versions(kwargs[self.lookup_field])
+        return super().update(request, *args, **kwargs)
 
     def partial_update(self, request, *args, **kwargs):
         return super().partial_update(request, *args, **kwargs)
+
+
+def lock_and_load(events):
+    ''' DBC22-8102: the first of these events, read once no other save of it is under way; call inside atomic '''
+
+    event = events.first()
+    if event is None:
+        return None
+
+    Event.lock_versions(event.id)
+    return events.first()
+
 
 def validate_allowed_segments(user, segPks):
     if user.is_superuser:
@@ -254,6 +276,16 @@ class RoadConditions(Events):
 
         return queryset
 
+    def lock_events(self, events):
+        '''
+        DBC22-8102: take every lock before the first event is changed, so a
+        busy one leaves them all as they were, and in one order, so that two
+        batches never wait for each other; call inside atomic.
+        '''
+
+        for event_id in sorted({event.id for event in events}):
+            Event.lock_versions(event_id)
+
     @action(detail=False, methods=['post'], url_path='clear')
     def clear_rcs(self, request):
         event_pks = request.data.get('eventPks', [])
@@ -269,14 +301,16 @@ class RoadConditions(Events):
             )
 
         cleared_events = []
-        for event in existing_events:
-            event = self.save_active(
-                event,
-                status='Inactive',
-                last_inactivated=datetime.datetime.now(tz=datetime.timezone.utc),
-                meta={'source': 'clear_rcs'},
-            )
-            cleared_events.append(RcSerializer(event, context=self.get_serializer_context()).data)
+        with transaction.atomic():
+            self.lock_events(existing_events)
+            for event in existing_events:
+                event = self.save_active(
+                    event,
+                    status='Inactive',
+                    last_inactivated=datetime.datetime.now(tz=datetime.timezone.utc),
+                    meta={'source': 'clear_rcs'},
+                )
+                cleared_events.append(RcSerializer(event, context=self.get_serializer_context()).data)
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': cleared_events}, status=status.HTTP_202_ACCEPTED)
 
@@ -295,11 +329,13 @@ class RoadConditions(Events):
             )
 
         confirmed_events = []
-        for event in existing_events:
-            event = self.save_active(
-                event, next_update=get_default_next_update(), meta={'source': 'confirm_rcs'},
-            )
-            confirmed_events.append(RcSerializer(event).data)
+        with transaction.atomic():
+            self.lock_events(existing_events)
+            for event in existing_events:
+                event = self.save_active(
+                    event, next_update=get_default_next_update(), meta={'source': 'confirm_rcs'},
+                )
+                confirmed_events.append(RcSerializer(event).data)
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': confirmed_events}, status=status.HTTP_202_ACCEPTED)
 
@@ -323,11 +359,13 @@ class RoadConditions(Events):
                 # one transaction per segment; a failure leaves the others saved
                 with transaction.atomic():
                     segment = Segment.objects.get(uuid=seg_pk)
-                    segment.lock_versions()  # so overlapping requests don't each create an event
 
                     # updates the segment's active rc; with none, a new event
-                    # (and id) is created
-                    existing_event = Event.objects.filter(segment=segment, event_type=EventType.ROAD_CONDITION, latest=True, status='Active').first()
+                    # (and id) is created.  DBC22-8102: one at a time, or two
+                    # requests at once each find none and create one
+                    Event.lock_ids()
+                    existing_event = lock_and_load(
+                        Event.objects.filter(segment=segment, event_type=EventType.ROAD_CONDITION, latest=True, status='Active'))
 
                     # Convert segment geometry to GeoJSON format
                     geometry_geojson = None
@@ -379,6 +417,10 @@ class RoadConditions(Events):
             except ValidationError as exc:
                 errors.append(exc.detail)
 
+            except SaveBusy as exc:
+                # DBC22-8102: with the segments already saved, for the page to show
+                return Response({'detail': exc.detail, 'data': updated_events}, status=exc.status_code)
+
         # Open511 sync errors from each segment, as one list
         if errors:
             return Response(
@@ -387,6 +429,12 @@ class RoadConditions(Events):
             )
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': updated_events}, status=status.HTTP_202_ACCEPTED)
+
+
+class ChainUpChanged(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = 'This chain-up has been changed or deleted. Please reload the page.'
+    default_code = 'changed'
 
 
 class ChainUps(Events):
@@ -402,15 +450,6 @@ class ChainUps(Events):
     list = viewsets.ModelViewSet.list
     # not inherited: they return every event type, so only events/ has them
     relevant = internal = None
-
-    def lock_chainups(self, chainup_pks):
-        '''
-        Make overlapping requests for the same chain-ups wait, so they don't
-        each create an event; all at once and in id order to avoid deadlocks.
-        '''
-
-        for chainup in ChainUp.objects.filter(uuid__in=chainup_pks).order_by('id'):
-            chainup.lock_versions()
 
     @action(detail=False, methods=['post'], url_path='toggle')
     def toggle_chainups(self, request):
@@ -428,11 +467,19 @@ class ChainUps(Events):
         toggled_events = []
         try:
             with transaction.atomic():
-                self.lock_chainups(chainupPks)
+                # DBC22-8102: one at a time, or two requests at once each find
+                # no active event and create one; and not while a chain-up is
+                # edited, which is refused once it's active
+                ChainUp.lock_ids()
+                Event.lock_ids()
                 for chainup_pk in chainupPks:
                     try:
                         chainup = ChainUp.objects.get(uuid=chainup_pk)
-                        existing_event = Event.objects.filter(chainup=chainup, event_type=EventType.CHAIN_UP, latest=True).order_by('-created').first()
+                        # DBC22-8102: edited meanwhile; the page has the old version
+                        if not chainup.latest or chainup.deleted:
+                            raise ChainUpChanged()
+                        existing_event = lock_and_load(
+                            Event.objects.filter(chainup=chainup, event_type=EventType.CHAIN_UP, latest=True).order_by('-created'))
 
                         is_active = bool(existing_event and existing_event.status == 'Active')
                         if active == is_active:  # already done, e.g. by an overlapping request
@@ -505,7 +552,8 @@ class ChainUps(Events):
         reconfirmed_events = []
         try:
             with transaction.atomic():
-                self.lock_chainups(chainupPks)
+                # DBC22-8102: not alongside a toggle, which locks the same events
+                Event.lock_ids()
                 existing_events = Event.current.filter(chainup_id__in=chainupPks, event_type=EventType.CHAIN_UP)
                 for event in existing_events:
                     if event.status != 'Active':
@@ -544,6 +592,18 @@ class Notes(viewsets.ModelViewSet):
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         return super().create(request, *args, **kwargs)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):  # and partial_update, which calls it
+        # DBC22-8102: before the note is loaded, or saving undoes a delete or
+        # another edit made meanwhile
+        Note.lock_versions(kwargs[self.lookup_field])
+        return super().update(request, *args, **kwargs)
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        Note.lock_versions(kwargs[self.lookup_field])  # as update
+        return super().destroy(request, *args, **kwargs)
 
     def _check_note_event_permission(self, user, creator_user_id):
         if user.is_superuser or user.is_approver:

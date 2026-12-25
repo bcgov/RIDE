@@ -282,7 +282,7 @@ class Event(VersionedModel):
         with transaction.atomic():
             # an overlapping save's new version is invisible to the update
             # below, which would leave both versions latest_approved
-            self.lock_versions()
+            self.lock_versions(self.id)
 
             self.latest_approved = self.approved
             if self.approved:
@@ -416,7 +416,10 @@ class Event(VersionedModel):
                 response = requests.get(
                     settings.ROUTE_PLANNER_API_URL + 'route.json',
                     params=payload,
-                    headers={'apiKey': settings.ROUTE_PLANNER_API_KEY })
+                    headers={'apiKey': settings.ROUTE_PLANNER_API_KEY },
+                    # DBC22-8102: gunicorn's threaded worker doesn't end a
+                    # request that hangs
+                    timeout=(3, 20))  # (connect, read) seconds
                 if response.ok:
                     tlids |= set(response.json()['tlids'])
                 else:

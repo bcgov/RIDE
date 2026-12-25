@@ -3,7 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } 
 
 // Navigation
 import { useNavigate, useSearchParams } from 'react-router';
-import { shallowEqual, useSelector } from 'react-redux';
+import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 import { createSelector } from '@reduxjs/toolkit';
 
 // OpenLayers
@@ -29,7 +29,7 @@ import Preview from './Preview';
 import Queue from './Queue';
 import Events from './Events';
 
-import { memoizedPending, selectAllEvents, selectEventsLoaded } from '../slices/events';
+import { fetchLinkedEvent, memoizedPending, selectAllEvents, selectLinkedEventReady } from '../slices/events';
 import { rememberReturnPath } from '../shared/helpers';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 
@@ -79,7 +79,10 @@ export default function Home() {
     (state) => linkedEventId.current ? selectAllEvents(state).filter((e) => e.id === linkedEventId.current) : NO_EVENTS,
     shallowEqual,
   );
-  const eventsLoaded = useSelector(selectEventsLoaded);
+  // DBC22-8102: from the linked event's own request, or the first refresh if
+  // that request fails
+  const linkedReady = useSelector(selectLinkedEventReady);
+  const storeDispatch = useDispatch();
   const pending = createSelector(
     [memoizedPending],
     (events) => events.filter((event) => (authContext.service_areas || []).includes(event.service_area)),
@@ -121,10 +124,19 @@ export default function Home() {
     }
   }
 
+  // DBC22-8102: ask for the linked event on its own, without waiting for the
+  // map or the whole list.  Events are only served to users in an organization.
+  const isVerified = !!authContext?.is_verified;
+  useEffect(() => {
+    if (linkedEventId.current && isVerified) {
+      storeDispatch(fetchLinkedEvent(linkedEventId.current));
+    }
+  }, [isVerified, storeDispatch]);
+
   // DBC22-7322: open the event linked from a notification email
   useEffect(() => {
     const id = linkedEventId.current;
-    if (!id || !map || !authContext.username || !eventsLoaded) { return; }
+    if (!id || !map || !authContext.username || !linkedReady) { return; }
 
     linkedEventId.current = null;
     setSearchParams((params) => { params.delete('event'); return params; }, { replace: true });
@@ -154,7 +166,7 @@ export default function Home() {
     centerMap(linked.location.start.coords);
     dispatch({ type: 'reset form', value: linked, showPreview: true, showForm });
     selectFeature(map, map.get('events')?.getSource().get(linked.id));
-  }, [map, linkedVersions, eventsLoaded, authContext]);
+  }, [map, linkedVersions, linkedReady, authContext]);
 
   const showOverlay = !!((event.showForm || event.showHistory) && event.location.start.name);
 
