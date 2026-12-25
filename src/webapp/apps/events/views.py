@@ -88,6 +88,30 @@ class Events(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         return super().create(request, *args, **kwargs)
 
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        # locked before the event is read, so an overlapping save isn't undone
+        Event(id=kwargs['id']).lock_versions()
+        return super().update(request, *args, **kwargs)
+
+    def save_active(self, event, **changes):
+        ''' Save changes to the event's current version, unless it was cleared meanwhile '''
+
+        with transaction.atomic():
+            event.lock_versions()
+            # duplicated events have several latest approved versions
+            versions = Event.current.filter(id=event.id).order_by('-version', '-last_updated')
+            event, *duplicates = versions
+            active = event.status == 'Active'
+            if active:
+                for name, value in changes.items():
+                    setattr(event, name, value)
+            if active or duplicates:  # saving also removes the duplicates
+                event.user = self.request.user
+                event.save()
+
+        return event
+
     @action(detail=False, methods=['post'], url_path='description')
     def preview_description(self, request):
         # Builds preview description / IVR from an unsaved form payload.
@@ -246,11 +270,12 @@ class RoadConditions(Events):
 
         cleared_events = []
         for event in existing_events:
-            event.status = 'Inactive'
-            event.last_inactivated = datetime.datetime.now(tz=datetime.timezone.utc)
-            event.user = request.user
-            event.meta = {'source': 'clear_rcs'}
-            event.save()
+            event = self.save_active(
+                event,
+                status='Inactive',
+                last_inactivated=datetime.datetime.now(tz=datetime.timezone.utc),
+                meta={'source': 'clear_rcs'},
+            )
             cleared_events.append(RcSerializer(event, context=self.get_serializer_context()).data)
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': cleared_events}, status=status.HTTP_202_ACCEPTED)
@@ -271,10 +296,9 @@ class RoadConditions(Events):
 
         confirmed_events = []
         for event in existing_events:
-            event.next_update = get_default_next_update()
-            event.user = request.user
-            event.meta = {'source': 'confirm_rcs'}
-            event.save()
+            event = self.save_active(
+                event, next_update=get_default_next_update(), meta={'source': 'confirm_rcs'},
+            )
             confirmed_events.append(RcSerializer(event).data)
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': confirmed_events}, status=status.HTTP_202_ACCEPTED)
@@ -299,6 +323,7 @@ class RoadConditions(Events):
                 # one transaction per segment; a failure leaves the others saved
                 with transaction.atomic():
                     segment = Segment.objects.get(uuid=seg_pk)
+                    segment.lock_versions()  # so overlapping requests don't each create an event
 
                     # updates the segment's active rc; with none, a new event
                     # (and id) is created
@@ -378,24 +403,48 @@ class ChainUps(Events):
     # not inherited: they return every event type, so only events/ has them
     relevant = internal = None
 
+    def lock_chainups(self, chainup_pks):
+        '''
+        Make overlapping requests for the same chain-ups wait, so they don't
+        each create an event; all at once and in id order to avoid deadlocks.
+        '''
+
+        for chainup in ChainUp.objects.filter(uuid__in=chainup_pks).order_by('id'):
+            chainup.lock_versions()
+
     @action(detail=False, methods=['post'], url_path='toggle')
     def toggle_chainups(self, request):
+        ''' Enable or disable each chain-up as `active` says, or switch it if that isn't sent '''
+
         chainupPks = request.data.get('chainupPks', [])
         event_data = request.data.get('eventData', {})
         if not isinstance(chainupPks, list) or not isinstance(event_data, dict):
             return Response({'error': 'invalid chainupPks or eventData'}, status=status.HTTP_400_BAD_REQUEST)
 
+        active = request.data.get('active')
+        if active not in (None, True, False):
+            return Response({'error': 'active must be a boolean'}, status=status.HTTP_400_BAD_REQUEST)
+
         toggled_events = []
         try:
             with transaction.atomic():
+                self.lock_chainups(chainupPks)
                 for chainup_pk in chainupPks:
                     try:
                         chainup = ChainUp.objects.get(uuid=chainup_pk)
                         existing_event = Event.objects.filter(chainup=chainup, event_type=EventType.CHAIN_UP, latest=True).order_by('-created').first()
 
+                        is_active = bool(existing_event and existing_event.status == 'Active')
+                        if active == is_active:  # already done, e.g. by an overlapping request
+                            if existing_event:
+                                toggled_events.append(
+                                    ChainUpEventSerializer(existing_event, context={'request': request}).data
+                                )
+                            continue
+
                         # an active chain-up is cleared on the same event;
                         # otherwise a new event is created
-                        next_status = 'Inactive' if existing_event and existing_event.status == 'Active' else 'Active'
+                        next_status = 'Inactive' if is_active else 'Active'
 
                         geometry_geojson = None
                         if chainup.geometry:
@@ -456,13 +505,12 @@ class ChainUps(Events):
         reconfirmed_events = []
         try:
             with transaction.atomic():
+                self.lock_chainups(chainupPks)
                 existing_events = Event.current.filter(chainup_id__in=chainupPks, event_type=EventType.CHAIN_UP)
                 for event in existing_events:
                     if event.status != 'Active':
                         continue
-                    event.next_update = get_chainup_next_update()
-                    event.user = request.user
-                    event.save()
+                    event = self.save_active(event, next_update=get_chainup_next_update())
                     reconfirmed_events.append(ChainUpEventSerializer(event, context={'request': request}).data)
         except ValidationError as exc:
             # Roll back the whole batch and surface the Open511 sync error to the frontend

@@ -264,6 +264,10 @@ class Event(VersionedModel):
         previous_uuid = self.uuid
 
         with transaction.atomic():
+            # an overlapping save's new version is invisible to the update
+            # below, which would leave both versions latest_approved
+            self.lock_versions()
+
             self.latest_approved = self.approved
             if self.approved:
                 Event.objects\

@@ -169,7 +169,9 @@ export class EventForm extends Component {
   }
 
   handleSubmit = (e, submitLabel, overrides={}) => {
-    e.target.disabled = true;
+    // currentTarget, as target is the icon when that's what was clicked
+    const button = e.currentTarget;
+    button.disabled = true;
     e.preventDefault();
     const err = {};
     const { event, map, dispatch, visibleLayers, cancel, setAlertContext, computed } = this.props;
@@ -415,12 +417,12 @@ export class EventForm extends Component {
             message: `${event_type} successfully ${label}`,
           });
         })
-        .finally(() => e.target.disabled = false);
+        .finally(() => button.disabled = false);
 
     } else {
       if (err.ivr) { setAlertContext?.({ message: err.ivr }); }
       console.log('Errors', err);
-      e.target.disabled = false;
+      button.disabled = false;
     }
   }
 
@@ -669,8 +671,10 @@ export class EventForm extends Component {
               <button
                 type="button"
                 className={`secondary ${pendingNextUpdate ? '' : 'disabled'}`}
-                onClick={() => {
+                onClick={(e) => {
                   if (pendingNextUpdate) {
+                    const button = e.currentTarget;
+                    button.disabled = true;
                     patch(
                       `${API_HOST}/api/events/${event.id}`,
                       { timing: { nextUpdate: pendingNextUpdate.toISOString() } },
@@ -684,7 +688,7 @@ export class EventForm extends Component {
 
                     }).catch((error) => {
                       this.props.setAlertContext?.({ message: error.message });
-                    });
+                    }).finally(() => button.disabled = false);
                   }
                 }}
               >

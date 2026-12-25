@@ -92,7 +92,9 @@ export function getInitialRc() {
 export class RcsForm extends EventForm {
   /* Handlers */
   handleSubmit = (e) => {
-    e.target.disabled = true;
+    // currentTarget, as target is the icon when that's what was clicked
+    const button = e.currentTarget;
+    button.disabled = true;
     e.preventDefault();
     const { segPks, event, callback, setAlertContext, computed } = this.props;
     const errors = {};
@@ -148,10 +150,10 @@ export class RcsForm extends EventForm {
           callback({ status: data.status, data: data.data });
         }
 
-      }).finally(() => e.target.disabled = false);
-    } else if (errors['ivr']) {
-      setAlertContext?.({ message: errors['ivr'] });
-      e.target.disabled = false;
+      }).finally(() => button.disabled = false);
+    } else {
+      if (errors['ivr']) { setAlertContext?.({ message: errors['ivr'] }); }
+      button.disabled = false;
     }
   }
 
