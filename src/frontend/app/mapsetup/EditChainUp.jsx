@@ -31,16 +31,17 @@ export const DIRECTIONS = {
 const DIRECTION_ITEMS = Object.entries(DIRECTIONS).map(([value, name]) => ({ value, name }));
 
 // on-road sources only; municipality/place centroids would pull the pin off the highway
-const SNAP_SOURCES = new Set(['landmarks', 'crossroads', 'intersections']);
+export const SNAP_SOURCES = new Set(['landmarks', 'crossroads', 'intersections']);
 
 export const areaLabel = (area) => area ? `${area.sortingOrder} - ${area.name}` : '';
 
-function roadLabel(road) {
+export function roadLabel(road) {
   if (!road) { return 'Custom location'; }
-  return road.alias ? `${road.name} (${road.alias})` : road.name;
+  // an alias that only repeats the name adds nothing
+  return road.alias && road.alias !== road.name ? `${road.name} (${road.alias})` : road.name;
 }
 
-function areaAt(boundaries, lnglat) {
+export function areaAt(boundaries, lnglat) {
   return Object.values(boundaries || {}).find((b) => b?.geometry && turf.booleanPointInPolygon(lnglat, b.geometry));
 }
 
