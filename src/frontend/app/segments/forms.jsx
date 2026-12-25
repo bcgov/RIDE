@@ -94,7 +94,7 @@ export class RcsForm extends EventForm {
   handleSubmit = (e) => {
     e.target.disabled = true;
     e.preventDefault();
-    const { segPks, event, callback, setAlertContext, computed } = this.props;
+    const { segPks, event, callback, showSaved, setAlertContext, computed } = this.props;
     const errors = {};
 
     // Validate nextUpdate time cannot be null
@@ -137,10 +137,13 @@ export class RcsForm extends EventForm {
     // Only proceed if there are no validation errors
     if (Object.keys(errors).length === 0) {
       bulkUpdateRcs(segPks, event).then(({ ok, data }) => {
-        // Show error message on Open511 sync error
         if (!ok) {
+          // DBC22-8102: some segments may have been saved before the error
+          showSaved?.(data?.data || []);
+
+          const prefix = data?.open511 ? 'Sync to Open511 failed: ' : '';
           const messages = data?.open511 || [data?.detail || 'Could not save road conditions'];
-          setAlertContext?.({ message: `Sync to Open511 failed: ${messages.join('\n')}` });
+          setAlertContext?.({ message: prefix + messages.join('\n') });
           return;
         }
 

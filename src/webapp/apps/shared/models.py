@@ -1,12 +1,16 @@
 import json
 import uuid
+from contextlib import contextmanager
 
 from dictdiffer import diff
 
 from django.conf import settings
-from django.db import connection, models, transaction
+from django.db import OperationalError, connection, models, transaction
 from django.db.models.signals import pre_delete
 from django.utils import timezone
+
+from psycopg.errors import LockNotAvailable
+from rest_framework.exceptions import APIException
 
 EXCLUDED = [
     '_state', 'uuid', 'id', 'version', 'latest', 'created', 'last_updated', 'user',
@@ -161,6 +165,42 @@ class VersionedManager(models.Manager):
         return super().get_queryset().filter(latest=True, deleted=False)
 
 
+LOCK_TIMEOUT = '20s'
+IDLE_TIMEOUT = '30s'
+
+
+class SaveBusy(APIException):
+    status_code = 503
+    default_detail = 'Another change is still being saved. Please try again.'
+    default_code = 'busy'
+
+
+@contextmanager
+def limited_wait():
+    '''
+    DBC22-8102: for taking a lock that lasts until the transaction ends; use
+    inside atomic.  gunicorn's threaded worker doesn't end a request that
+    hangs, so waiting for the lock is limited, and the database ends a
+    transaction whose client is gone.
+    '''
+
+    with connection.cursor() as cursor:
+        # true: for this transaction only
+        cursor.execute("SELECT set_config('lock_timeout', %s, true), "
+                       "set_config('idle_in_transaction_session_timeout', %s, true)", [LOCK_TIMEOUT, IDLE_TIMEOUT])
+    try:
+        yield
+    except OperationalError as e:
+        if isinstance(e.__cause__, LockNotAvailable):
+            raise SaveBusy() from e
+        raise
+
+
+def wait_for_lock(sql, params):
+    with limited_wait(), connection.cursor() as cursor:
+        cursor.execute(sql, params)
+
+
 class VersionedModel(models.Model):
     '''
     A versioned model keeps a history of all changes.
@@ -293,6 +333,7 @@ class VersionedModel(models.Model):
         '''
         with transaction.atomic():
             if not kwargs.get('force_update'):
+                self.lock_versions(self.id)
                 history = type(self).objects.filter(id=self.id).order_by('version')
 
                 # propogate created timestamp to all versions
@@ -345,9 +386,22 @@ class VersionedModel(models.Model):
 
     @classmethod
     def lock_ids(cls):
-        ''' Serialize new-id picks for this model until the transaction ends; call inside atomic. '''
-        with connection.cursor() as cursor:
-            cursor.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', [cls._meta.db_table])
+        '''
+        Serialize new-id picks for this model until the transaction ends; call
+        inside atomic.  Taken before lock_versions, never after.
+        '''
+        wait_for_lock('SELECT pg_advisory_xact_lock(hashtext(%s))', [cls._meta.db_table])
+
+    @classmethod
+    def lock_versions(cls, id):
+        '''
+        DBC22-8102: one save at a time for this id, until the transaction ends;
+        call inside atomic, before reading the versions.  Otherwise two saves
+        at once read the same latest version and both follow it.  To change a
+        saved version, lock before loading it too, or the save undoes whatever
+        was saved in between.
+        '''
+        wait_for_lock('SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))', [cls._meta.db_table, str(id)])
 
     def get_current(self):
         return self if self.latest else type(self).current.get(id=self.id)

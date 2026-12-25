@@ -262,6 +262,9 @@ export default function Home() {
           setCheckedSegs([]);
         }
       }
+    }).catch((error) => {
+      console.error(error);
+      setAlertContext({ message: 'Could not clear road conditions. Please try again.' });
     });
   }
 
@@ -288,16 +291,23 @@ export default function Home() {
           setCheckedSegs([]);
         }
       }
+    }).catch((error) => {
+      console.error(error);
+      setAlertContext({ message: 'Could not reconfirm road conditions. Please try again.' });
     });
   }
 
-  const bulkUpdateCallback = (response) => {
+  const showSaved = (rcs) => {
     // Update road conditions map
     const newRcsMap = {...rcsMap};
-    response.data.forEach(rc => {
+    rcs.forEach(rc => {
       newRcsMap[rc.segment] = rc;
     });
     setRcsMap(newRcsMap);
+  }
+
+  const bulkUpdateCallback = (response) => {
+    showSaved(response.data);
 
     // Send alert
     const message = checkedSegs.length === 1
@@ -542,6 +552,7 @@ export default function Home() {
                   dispatch={dispatch}
                   computed={computed}
                   callback={bulkUpdateCallback}
+                  showSaved={showSaved}
                   setAlertContext={setAlertContext} />
               </div>
             </div>

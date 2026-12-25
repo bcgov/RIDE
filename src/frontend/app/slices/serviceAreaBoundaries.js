@@ -11,6 +11,10 @@ const url = `${API_HOST}/api/service_areas/boundaries`;
 // data must be an array of non-zero length, and the geometry coordinates must not be empty
 const validList = (data) => Array.isArray(data) && data.length > 1 && data[0].geometry?.coordinates[0];
 
+// DBC22-8102: whether the browser kept a copy, which refreshing reads without
+// a request
+const isKept = async () => !!(await (await caches.open('boundaries')).match(url));
+
 const refreshThunk = createAsyncThunk(
   'serviceAreaBoundaries/refresh',
   async () => {
@@ -49,8 +53,11 @@ const refreshThunk = createAsyncThunk(
     return data;
   },
   {
+    // DBC22-8102: asked for by each page that uses them, so only the first
+    // request loads them
     condition(arg, thunkApi) {
-      return selectStatus(thunkApi.getState()) === 'idle';
+      const state = thunkApi.getState().serviceAreaBoundaries;
+      return state.status === 'idle' && state.ids.length === 0;
     }
   }
 );
@@ -87,6 +94,7 @@ export const {
   selectById: selectServiceAreaBoundaryById,
 } = adapter.getSelectors((state) => state.serviceAreaBoundaries);
 export {
+  isKept as serviceAreaBoundariesKept,
   refreshThunk as refreshServiceAreaBoundaries,
   selectStatus as selectServiceAreaBoundariesStatus,
 };

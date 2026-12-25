@@ -134,6 +134,16 @@ DATABASES = {
         'PASSWORD': env('DB_PASSWORD'),
         'HOST': env('DB_HOST'),
         'PORT': env.int('DB_PORT'),
+        # DBC22-8102: gunicorn's threaded worker doesn't end a request that
+        # hangs, so a dead connection is given up in about 30s.  Slow queries
+        # aren't cut off: a live server still answers the keepalives.
+        'OPTIONS': {
+            'connect_timeout': 10,  # seconds
+            'keepalives_idle': 10,
+            'keepalives_interval': 5,
+            'keepalives_count': 4,
+            'tcp_user_timeout': 30000,  # milliseconds
+        },
     }
 }
 
