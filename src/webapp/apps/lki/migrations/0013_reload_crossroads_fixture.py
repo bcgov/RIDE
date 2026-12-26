@@ -16,13 +16,10 @@ class Migration(migrations.Migration):
 
         call_command('loaddata', 'crossroads.json', app_label='lki')
 
-    def reverse_fixture(apps, schema_editor):
-        pass
-
     dependencies = [
         ('lki', '0012_load_crossroads_fixture'),
     ]
 
     operations = [
-        migrations.RunPython(load_fixture, reverse_fixture)
+        migrations.RunPython(load_fixture, migrations.RunPython.noop)
     ]
