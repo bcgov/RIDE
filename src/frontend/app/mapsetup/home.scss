@@ -87,9 +87,11 @@
   }
 }
 
-// Names the page, as no link of the main menu does
+// Names the page, as no link of the main menu does. Under the cards of the pins, which are in
+// the same container
 .mapsetup-page-label {
   position: absolute;
+  z-index: -1;
   top: 12px;
   left: 12px;
   display: flex;

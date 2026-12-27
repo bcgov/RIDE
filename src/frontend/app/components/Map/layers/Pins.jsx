@@ -112,6 +112,34 @@ function withTimeout(promise) {
 }
 
 
+/* The location of a pin once its road is known: the pending location with the
+ * road's properties, its display name and aliases, and road abbreviations
+ * expanded.  `properties` is empty when no road was found.
+ */
+export function pinLocation(location, properties, timezone) {
+  // Prioritize Highway name with number
+  const name = transform_road_abbreviations(getRoadName(properties)) || 'error';
+
+  const aliases = [...new Set(getRoadNames(properties))].filter((alias) => !repeatsRoad(alias, name));
+
+  const resolved = {
+    ... location,
+    ... properties,
+    ... timezone,
+    name,
+    alias: aliases[0],
+    aliases,
+    pending: false,
+    nearbyPending: true
+  };
+
+  // apply road abbreviation expansions
+  return Object.fromEntries(
+    Object.entries(resolved).map(([key, val]) => [key, transform_prop_value(val)])
+  );
+}
+
+
 /* Handler for any event that triggers updating the point and related info
   * (such as dragging the pin to a new location):
   *   1. reset the form data for the point
@@ -175,24 +203,7 @@ export async function applyPinLocationUpdate(e, point, dispatch, snapped, search
 
   updateRoute(e.map);
 
-  // Prioritize Highway name with number
-  const name = transform_road_abbreviations(getRoadName(properties)) || 'error';
-
-  const aliases = [...new Set(getRoadNames(properties))].filter((alias) => !repeatsRoad(alias, name));
-
-  Object.assign(location, {
-    ... properties,
-    name,
-    alias: aliases[0],
-    aliases,
-    pending: false,
-    nearbyPending: true
-  });
-
-  // apply road abbreviation expansions
-  location = Object.fromEntries(
-    Object.entries(location).map(([key, val]) => [key, transform_prop_value(val)])
-  );
+  location = pinLocation(location, properties);
 
   dispatch({ type: point.action, value: location, });
 

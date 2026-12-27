@@ -1,0 +1,70 @@
+@use "../styles/variables.scss" as *;
+
+// The card of a point in the avalanche area panel. Linked while the pointer is on it or on
+// its pin; active once its title is clicked or it has the focus
+.mapsetup-editor .point-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid $Divider;
+  border-radius: 8px;
+  transition: border-color 120ms, background-color 120ms, box-shadow 120ms;
+
+  @include reduced-motion {
+    transition: none;
+  }
+
+  // 2px without moving the content
+  &:hover, &.linked {
+    border-color: $BC-Blue;
+    background: $Blue10;
+    box-shadow: inset 0 0 0 1px $BC-Blue;
+  }
+
+  &.active, &:focus-within {
+    border-color: $Focus;
+    box-shadow: inset 0 0 0 1px $Focus;
+  }
+
+  .point-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    h4 {
+      @include heading-reset;
+      flex: 1;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 20px;
+    }
+
+    // as tall as the start icon here; the callout keeps 12 by 16px
+    .point-marker.end {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  // the heading, as a button that pans to the pin
+  .point-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+  }
+}
