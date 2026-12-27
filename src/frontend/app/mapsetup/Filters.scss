@@ -1,0 +1,236 @@
+@use "../styles/variables.scss" as *;
+
+// Over the map's top right corner
+.map-filters-open {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  padding-inline: 8px;
+  border-color: $Grey110;
+  box-shadow: $Shadow-depth-8;
+
+  &:hover, &:focus-visible {
+    background: $Grey40;
+    color: $Type-Primary;
+  }
+
+  &[aria-expanded="true"] {
+    background: $Type-Primary;
+    color: $White;
+  }
+
+  svg {
+    height: 14px;
+    padding: 0;
+  }
+}
+
+// 8px under the button. Ends above the zoom control: 52px top, 56px control, 12px inset,
+// 8px gap
+.map-filters {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 128px);
+  overflow: hidden;
+  @include flyout-surface;
+  background: $Grey10;
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Primary;
+  transform-origin: top right;
+
+  &[data-closed] {
+    pointer-events: none;
+    @include flyout-closed;
+  }
+
+  &[data-leave] {
+    transition: opacity 120ms ease-in, transform 120ms ease-in, filter 120ms ease-in;
+
+    @include reduced-motion {
+      transition: none;
+    }
+  }
+
+  &-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 16px;
+    border-bottom: 1px solid $Divider;
+    background: $White;
+
+    h2 {
+      @include heading-reset;
+      flex: 1;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 23px;
+    }
+  }
+
+  // Stays above the sections, which scroll
+  &-search {
+    position: relative;
+    flex: none;
+    padding: 8px 8px 0;
+
+    input {
+      @include form-control;
+      padding-right: 32px;
+
+      &:hover {
+        @include form-control-hover;
+      }
+
+      &:focus-visible {
+        @include form-control-focus;
+      }
+    }
+  }
+
+  &-search-icon {
+    position: absolute;
+    top: 17px;
+    right: 17px;
+    display: block;
+    width: 14px;
+    height: 14px;
+    color: $Type-Disabled;
+    pointer-events: none;
+  }
+
+  &-clear {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: $Type-Primary;
+    cursor: pointer;
+
+    &:hover {
+      background: $Grey40;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+    }
+
+    svg {
+      display: block;
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  &-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 8px;
+    mask-image: linear-gradient(
+      to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%
+    );
+  }
+
+  &-section {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+
+    &:not(.collapsed) + & {
+      margin-top: 4px;
+    }
+
+    &.collapsed {
+      padding-bottom: 12px;
+    }
+
+    h3 {
+      @include heading-reset;
+      padding-left: 8px;
+      font-weight: 700;
+      line-height: 16px;
+    }
+
+    // Its text is on the panel's 16px left edge
+    h3 button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: -2px 0 -2px -4px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      font: inherit;
+      color: $Type-Primary;
+      cursor: pointer;
+      transition: background-color 120ms ease-out;
+
+      &:hover {
+        background: $Grey-invert;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+      }
+
+      // Points up while the section is open
+      svg {
+        width: 12px;
+        height: 12px;
+        transform-origin: 50% 56.25%;
+        transition: transform 120ms ease-out;
+      }
+
+      &[aria-expanded="true"] svg {
+        transform: rotate(180deg);
+      }
+
+      @include reduced-motion {
+        &, svg {
+          transition: none;
+        }
+      }
+    }
+  }
+
+  &-rows {
+    padding: 8px;
+    border-radius: 4px;
+    background: $White;
+
+    .ride-radio-tiles {
+      gap: 2px;
+    }
+
+    .ride-radio-tile-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &-empty {
+    margin: 0;
+    padding: 4px 8px;
+    font-size: 14px;
+    line-height: 20px;
+    color: $Grey80;
+  }
+}

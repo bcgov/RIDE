@@ -27,7 +27,8 @@ function layerStyle(feature) {
 
 function applyFilter(map, filter) {
   map?.get('chainups')?.getSource().getFeatures().forEach((feature) => {
-    feature.set('visible', !filter || filter(feature.get('raw')));
+    // the one being edited stays
+    feature.set('visible', !filter || feature.get('canDrag') || filter(feature.get('raw')));
   });
 }
 
