@@ -4,6 +4,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
+  isolation: isolate;  // the focused tile is raised over the others only
 
   &--gap-small {
     column-gap: 8px;
@@ -86,7 +87,9 @@
     border-color: $Error;
   }
 
+  // Over the next tile, which would cover the ring where they are close together
   &:has(> [data-focus]) {
+    z-index: 1;
     outline: 2px solid $Focus;
     outline-offset: 2px;
   }

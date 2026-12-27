@@ -141,6 +141,8 @@
     gap: 8px;
     min-height: 0;
     overflow-y: auto;
+    // A row reached with the arrow keys stops with its focus ring clear of the faded edge
+    scroll-padding-block: 30px;
     padding: 12px 8px;
     mask-image: linear-gradient(
       to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%
