@@ -83,59 +83,62 @@ export default function EventCard(props) {
   /* Rendering */
   // Main Component
   return (
-    <li className={`event-card ${selected ? 'selected' : ''}`} onClick={onOpen}>
-      <div className="event-card-head">
-        <span className={`event-card-status event-card-status--${request ? 'request' : event.timingStatus}`}>
-          <FontAwesomeIcon icon={request ? faCircleExclamationOutline : status.icon} aria-hidden="true" />
-          {request || status.text}
-        </span>
+    <li>
+      {/* Takes the clicks of all that is in it; the button below is the control */}
+      <div className={`event-card ${selected ? 'selected' : ''}`} role="none" onClick={onOpen}>
+        <div className="event-card-head">
+          <span className={`event-card-status event-card-status--${request ? 'request' : event.timingStatus}`}>
+            <FontAwesomeIcon icon={request ? faCircleExclamationOutline : status.icon} aria-hidden="true" />
+            {request || status.text}
+          </span>
 
-        {event.timingStatus !== 'none' &&
-          <TimePill event={event} />
-        }
+          {event.timingStatus !== 'none' &&
+            <TimePill event={event} />
+          }
 
-        {onEdit &&
-          <IconButton
-            icon={faPenToSquare}
-            label={`Edit ${event.id}`}
-            tooltip="Edit"
-            variant="flyout"
-            className="event-card-edit"
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }} />
-        }
-      </div>
-
-      <div className="event-card-title">
-        <div className="event-card-text">
-          {/* Its click goes on to the card, for keyboard users */}
-          <button type="button" className="event-card-open" aria-current={selected || undefined}>{title}</button>
-
-          {situation &&
-            <div className="event-card-situation">{situation}</div>
+          {onEdit &&
+            <IconButton
+              icon={faPenToSquare}
+              label={`Edit ${event.id}`}
+              tooltip="Edit"
+              variant="flyout"
+              className="event-card-edit"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit();
+              }} />
           }
         </div>
 
-        <img className="event-card-icon" src={getCardIcon(event)} alt="" />
+        <div className="event-card-title">
+          <div className="event-card-text">
+            {/* Its click goes on to the card, for keyboard users */}
+            <button type="button" className="event-card-open" aria-current={selected || undefined}>{title}</button>
+
+            {situation &&
+              <div className="event-card-situation">{situation}</div>
+            }
+          </div>
+
+          <img className="event-card-icon" src={getCardIcon(event)} alt="" />
+        </div>
+
+        <EventCardLocation event={event} />
+
+        {onReview &&
+          <button
+            type="button"
+            className="event-card-review"
+            aria-label={`Review ${event.id}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onReview();
+            }}>
+            Review
+            <FontAwesomeIcon icon={faChevronRight} aria-hidden="true" />
+          </button>
+        }
       </div>
-
-      <EventCardLocation event={event} />
-
-      {onReview &&
-        <button
-          type="button"
-          className="event-card-review"
-          aria-label={`Review ${event.id}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onReview();
-          }}>
-          Review
-          <FontAwesomeIcon icon={faChevronRight} aria-hidden="true" />
-        </button>
-      }
     </li>
   );
 }

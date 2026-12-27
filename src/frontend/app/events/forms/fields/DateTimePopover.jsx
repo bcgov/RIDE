@@ -106,7 +106,10 @@ export default function DateTimePopover(props) {
   useLayoutEffect(() => {
     const popover = ref.current;
     const update = () => place(popover, anchorRef.current);
+    // A <dialog> takes the focus as it opens, unless it is inert: the focus stays in the field
+    popover.inert = true;
     popover.showPopover?.();
+    popover.inert = false;
     update();
 
     window.addEventListener('scroll', update, true);
@@ -145,106 +148,109 @@ export default function DateTimePopover(props) {
   /* Rendering */
   // Main Component
   return (
-    <div
+    <dialog
       ref={ref}
       id={id}
       popover="manual"
-      role="dialog"
       aria-label={`Choose ${label.toLowerCase()}`}
       className="ride-datetime-popover"
-      tabIndex={-1}
-      // A click here leaves the focus where it is, unless it is on the time
-      onMouseDown={(e) => { if (!e.target.closest('.ride-datetime-time')) { e.preventDefault(); } }}>
-      <div className="ride-datetime-head">
-        <button type="button" aria-label="Previous month" onClick={() => setCurrent(fromDay(addMonths(currentDay, -1)))}>
-          <FontAwesomeIcon icon={faChevronLeft} aria-hidden="true" />
-        </button>
-        <span id={`${baseId}-month`} aria-live="polite">{format(currentDay, 'MMMM yyyy')}</span>
-        <button type="button" aria-label="Next month" onClick={() => setCurrent(fromDay(addMonths(currentDay, 1)))}>
-          <FontAwesomeIcon icon={faChevronRight} aria-hidden="true" />
-        </button>
-      </div>
+      tabIndex={-1}>
+      <div
+        role="none"
+        className="ride-datetime-popover-body"
+        // A click here leaves the focus where it is, unless it is on the time
+        onMouseDown={(e) => { if (!e.target.closest('.ride-datetime-time')) { e.preventDefault(); } }}>
+        <div className="ride-datetime-head">
+          <button type="button" aria-label="Previous month" onClick={() => setCurrent(fromDay(addMonths(currentDay, -1)))}>
+            <FontAwesomeIcon icon={faChevronLeft} aria-hidden="true" />
+          </button>
+          <span id={`${baseId}-month`} aria-live="polite">{format(currentDay, 'MMMM yyyy')}</span>
+          <button type="button" aria-label="Next month" onClick={() => setCurrent(fromDay(addMonths(currentDay, 1)))}>
+            <FontAwesomeIcon icon={faChevronRight} aria-hidden="true" />
+          </button>
+        </div>
 
-      <div role="grid" aria-labelledby={`${baseId}-month`} onKeyDown={onGridKeyDown}>
-        <div role="row" className="ride-datetime-weekdays">
-          {WEEKDAYS.map((day) => (
-            <span key={day} role="columnheader" aria-label={day}>{day.slice(0, 2)}</span>
+        <div role="grid" aria-labelledby={`${baseId}-month`} tabIndex={-1} onKeyDown={onGridKeyDown}>
+          <div role="row" className="ride-datetime-weekdays">
+            {WEEKDAYS.map((day) => (
+              <span key={day} role="columnheader" aria-label={day}>{day.slice(0, 2)}</span>
+            ))}
+          </div>
+
+          {weeks.map((week) => (
+            <div key={fromDay(week[0])} role="row" className="ride-datetime-week">
+              {week.map((date) => {
+                const day = fromDay(date);
+                const isSelected = day === selected;
+                return (
+                  <span key={day} role="gridcell" aria-selected={isSelected}>
+                    <button
+                      ref={day === current ? dayRef : undefined}
+                      type="button"
+                      className={isSameMonth(date, currentDay) ? '' : 'other-month'}
+                      tabIndex={day === current ? 0 : -1}
+                      aria-label={`${format(date, 'EEEE, MMMM d, yyyy')}${isSelected ? ', selected' : ''}`}
+                      aria-current={day === today ? 'date' : undefined}
+                      onClick={() => {
+                        setCurrent(day);
+                        onPick(day);
+                      }}>
+                      {date.getDate()}
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
           ))}
         </div>
 
-        {weeks.map((week) => (
-          <div key={fromDay(week[0])} role="row" className="ride-datetime-week">
-            {week.map((date) => {
-              const day = fromDay(date);
-              const isSelected = day === selected;
-              return (
-                <span key={day} role="gridcell" aria-selected={isSelected}>
-                  <button
-                    ref={day === current ? dayRef : undefined}
-                    type="button"
-                    className={isSameMonth(date, currentDay) ? '' : 'other-month'}
-                    tabIndex={day === current ? 0 : -1}
-                    aria-label={`${format(date, 'EEEE, MMMM d, yyyy')}${isSelected ? ', selected' : ''}`}
-                    aria-current={day === today ? 'date' : undefined}
-                    onClick={() => {
-                      setCurrent(day);
-                      onPick(day);
-                    }}>
-                    {date.getDate()}
-                  </button>
-                </span>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-
-      {onTypeTime &&
-        <div className="ride-datetime-foot">
-          <label className={`ride-datetime-time ${badTime && timeTouched ? 'invalid' : ''}`}>
-            <input
-              type="text"
-              value={typedTime ?? formatTime(value.slice(11))}
-              placeholder={formatTime(now.slice(11))}
-              autoComplete="off"
-              spellCheck={false}
-              aria-label={`Time${zone ? `, ${zone}` : ''}`}
-              aria-invalid={(badTime && timeTouched) || undefined}
-              aria-describedby={badTime && timeTouched ? `${baseId}-time-error` : undefined}
-              onChange={(e) => onTypeTime(e.target.value)}
-              onFocus={(e) => e.target.select()}
-              onBlur={() => {
-                setTimeTouched(true);
-                onTimeBlur();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
+        {onTypeTime &&
+          <div className="ride-datetime-foot">
+            <label className={`ride-datetime-time ${badTime && timeTouched ? 'invalid' : ''}`}>
+              <input
+                type="text"
+                value={typedTime ?? formatTime(value.slice(11))}
+                placeholder={formatTime(now.slice(11))}
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={zone ? `Time, ${zone}` : 'Time'}
+                aria-invalid={(badTime && timeTouched) || undefined}
+                aria-describedby={badTime && timeTouched ? `${baseId}-time-error` : undefined}
+                onChange={(e) => onTypeTime(e.target.value)}
+                onFocus={(e) => e.target.select()}
+                onBlur={() => {
                   setTimeTouched(true);
-                  onConfirm();
-                }
-              }} />
-            <span aria-hidden="true">{zone}</span>
-          </label>
+                  onTimeBlur();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    setTimeTouched(true);
+                    onConfirm();
+                  }
+                }} />
+              <span aria-hidden="true">{zone}</span>
+            </label>
 
-          <button
-            type="button"
-            className="ride-datetime-confirm"
-            aria-label="Set date and time"
-            onClick={() => {
-              setTimeTouched(true);
-              onConfirm();
-            }}>
-            <FontAwesomeIcon icon={faCircleCheck} aria-hidden="true" />
-          </button>
-        </div>
-      }
+            <button
+              type="button"
+              className="ride-datetime-confirm"
+              aria-label="Set date and time"
+              onClick={() => {
+                setTimeTouched(true);
+                onConfirm();
+              }}>
+              <FontAwesomeIcon icon={faCircleCheck} aria-hidden="true" />
+            </button>
+          </div>
+        }
 
-      {badTime && timeTouched &&
-        <p id={`${baseId}-time-error`} role="alert" className="ride-field-message ride-field-error">
-          Enter a time like 9:00 AM, 930 or 5p
-        </p>
-      }
-    </div>
+        {badTime && timeTouched &&
+          <p id={`${baseId}-time-error`} role="alert" className="ride-field-message ride-field-error">
+            Enter a time like 9:00 AM, 930 or 5p
+          </p>
+        }
+      </div>
+    </dialog>
   );
 }

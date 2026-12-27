@@ -95,6 +95,7 @@
 
   // Text that couldn't be read and was put back
   &-problem.ride-field-message {
+    display: block;
     margin: 4px 0 0;
 
     &:empty {

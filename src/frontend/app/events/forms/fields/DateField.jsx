@@ -106,7 +106,7 @@ export default function DateField(props) {
   /* Rendering */
   // Main Component
   return (
-    <div onBlur={onBlur} onKeyDown={onKeyDown}>
+    <div role="none" onBlur={onBlur} onKeyDown={onKeyDown}>
       <div ref={boxRef} className={`ride-date ${invalid ? 'invalid' : ''}`}>
         <input
           id={id}

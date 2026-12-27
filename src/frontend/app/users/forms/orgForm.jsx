@@ -77,6 +77,7 @@ export default function OrgForm(props) {
     }
 
     setSubmitting(true);
+    const change = initialOrg ? 'updated' : 'added';
     const payload = {
       id: initialOrg?.id,
       name: name,
@@ -92,7 +93,7 @@ export default function OrgForm(props) {
 
       setAlertContext({
         type: 'success',
-        message: `Organization successfully ${initialOrg ? 'updated' : 'added'}`,
+        message: `Organization successfully ${change}`,
         undoHandler: () => initialOrg ? undoUpdateSubmit() : undoAddSubmit(result.payload.id)
       });
 
@@ -102,7 +103,7 @@ export default function OrgForm(props) {
       const isDuplicate = err?.payload?.data?.error === 'unique_name';
       const message = isDuplicate
         ? 'Organization name already exists. Can not add again.'
-        : `The organization could not be ${initialOrg ? 'updated' : 'added'}. Please try again.`;
+        : `The organization could not be ${change}. Please try again.`;
       if (!isDuplicate) { console.error(err); }
 
       if (!openRef.current) {

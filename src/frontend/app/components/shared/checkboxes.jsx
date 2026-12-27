@@ -32,9 +32,8 @@ export default function RIDECheckBoxes(props) {
   /* Rendering */
   // Main Component
   return (
-    <div
+    <fieldset
       className={`ride-checkboxes ${extraClasses || ''}`}
-      role="group"
       aria-label={ariaLabel}
       aria-labelledby={label ? labelId : undefined}
       aria-describedby={error ? errorId : undefined}>
@@ -70,6 +69,6 @@ export default function RIDECheckBoxes(props) {
           <p id={errorId} className={'ride-checkboxes-error'}>{error}</p>
         }
       </div>
-    </div>
+    </fieldset>
   );
 }

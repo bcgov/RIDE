@@ -86,32 +86,25 @@ function matchEvent(event, term) {
   return phrases.toLowerCase().includes(term);
 }
 
+// The point is on the road, by its name or the alias in use
+function isOnRoad(point, name) {
+  return name === point?.name?.toLowerCase() ||
+    (point?.useAlias && name === point?.alias?.toLowerCase());
+}
+
 function matchRoad(event, road) {
-  const start = event?.location?.start;
-  const end = event?.location?.end;
+  const points = [event?.location?.start, event?.location?.end];
   const roadLabel = road?.label || '';
 
   if (event.segment?.route) { return event.segment.route === road?.value; }
 
   if (roadLabel.startsWith('Highway ')) {
     const route = roadLabel.split(' ').pop();
-    if (route) {
-      if (start?.HIGHWAY_ROUTE_NUMBER === route) { return true; }
-      if (end?.HIGHWAY_ROUTE_NUMBER === route) { return true; }
-    }
-  } else {
-    const route = roadLabel.toLowerCase().replaceAll(/[^a-z ]*/g, '');
-    if (route === start?.name?.toLowerCase() ||
-        (start?.useAlias && route === start?.alias?.toLowerCase())) {
-      return true;
-    }
-    if (route === end?.name?.toLowerCase() ||
-        (end?.useAlias && route === end?.alias?.toLowerCase())) {
-      return true;
-    }
+    return !!route && points.some((point) => point?.HIGHWAY_ROUTE_NUMBER === route);
   }
 
-  return false;
+  const name = roadLabel.toLowerCase().replaceAll(/[^a-z ]*/g, '');
+  return points.some((point) => isOnRoad(point, name));
 }
 
 const MIN_SEARCH_LENGTH = 3;
@@ -160,10 +153,9 @@ function getAuthorName(event) {
 
 const getSortableRoadName = (event) => {
   const name = (event.location?.start?.name || '').toLowerCase();
-  const matches = name.match(/^hwy (\d+)(\w*)$/);
+  const matches = name.match(/^hwy (\d+)([a-z_]\w*)?$/);
   if (matches) {
-    let hwyNum = `000${matches[1]}`;
-    hwyNum = hwyNum.slice(hwyNum.length - 3);
+    const hwyNum = `000${matches[1]}`.slice(-3);
     return `0hwy ${hwyNum}${matches[2] || ''}`;
   }
   return `1${name}`;

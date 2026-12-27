@@ -26,7 +26,8 @@ export default function useComputedText(event) {
 
     let ignore = false;
     const handle = setTimeout(() => {
-      getComputedText(event).then((value) => { if (!ignore) { setComputed({ key: requestKey, value }); } });
+      // it never fails: without an answer the text is empty
+      void getComputedText(event).then((value) => { if (!ignore) { setComputed({ key: requestKey, value }); } });
     }, 250);
 
     return () => {

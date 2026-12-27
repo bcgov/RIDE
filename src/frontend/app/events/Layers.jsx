@@ -258,7 +258,7 @@ export default function Layers({ coveredEvent }) {
       <Tabs label="Map options" cropped onChange={changeTab}>
         <Tabs.Tab name="layers" label="Layers">
           {Object.entries(LAYERS).map(([group, layers]) => (
-            <div key={group} className="layers-group" role="group" aria-label={group}>
+            <fieldset key={group} className="layers-group" aria-label={group}>
               <h3>{group}</h3>
 
               <div className="layers-rows">
@@ -270,7 +270,7 @@ export default function Layers({ coveredEvent }) {
                     onChange={(value) => dispatch(set({[key]: value}))} />
                 ))}
               </div>
-            </div>
+            </fieldset>
           ))}
         </Tabs.Tab>
 

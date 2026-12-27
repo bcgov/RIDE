@@ -119,7 +119,7 @@ export function useChainUpPin(map, callout, feature) {
 
     // route comes from geometry on the backend, same lookup as create
     if (creating) {
-      getChainUpRoute(lnglat)
+      void getChainUpRoute(lnglat)
         .catch(() => null) // 400: nothing nearby
         .then((route) => {
           if (current !== lookup.current) { return; }
@@ -128,7 +128,8 @@ export function useChainUpPin(map, callout, feature) {
     }
     if (!properties) { return; }
 
-    getNearby('set start', { ...properties, name: roadName, coords: lnglat }, (action) => {
+    // a source that fails is among the answers; some roads have no name
+    void getNearby('set start', { ...properties, name: roadName || '', coords: lnglat }, (action) => {
       if (current !== lookup.current) { return; }
       if (action.type === 'add to pending') {
         update((prev) => ({ pending: new Set(prev.pending).add(action.value) }));

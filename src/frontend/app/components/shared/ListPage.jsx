@@ -102,7 +102,7 @@ export function ListTable(props) {
         }
 
         {!loading && empty &&
-          <p className="ride-list-empty" role="status">{empty}</p>
+          <output className="ride-list-empty">{empty}</output>
         }
       </div>
     </div>

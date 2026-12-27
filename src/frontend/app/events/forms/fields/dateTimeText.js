@@ -7,8 +7,8 @@ import { getTz, tzAware } from '../shared';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH = `(${MONTHS.join('|')})[a-z]*`;
-const DAY = '(\\d{1,2})(?:st|nd|rd|th)?';
-const REST = '(?: (20\\d{2}))?(?: (.+))?';
+const DAY = String.raw`(\d{1,2})(?:st|nd|rd|th)?`;
+const REST = String.raw`(?: (20\d{2}))?(?: (.+))?`;
 
 const ISO = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[t ](.+))?$/;
 const MONTH_FIRST = new RegExp(`^${MONTH} ${DAY}${REST}$`);
@@ -37,7 +37,7 @@ function comingDate(month, day, today) {
 }
 
 // Lower case without commas, single spaced
-const tidy = (text) => text.toLowerCase().replace(/,/g, ' ').replace(/ at /, ' ').replace(/\s+/g, ' ').trim();
+const tidy = (text) => text.toLowerCase().replaceAll(',', ' ').replace(/ at /, ' ').replace(/\s+/g, ' ').trim();
 
 // The date that tidied text starts with, null for a day that doesn't exist, and the text
 // after it; undefined when it doesn't start with a date. A weekday before a date is left
@@ -52,10 +52,14 @@ function readDate(value, today) {
       isWeekday: true,
     };
   }
-  if ((match = value.match(ISO))) {
+
+  match = value.match(ISO);
+  if (match) {
     return { date: makeDate(match[1], match[2], match[3]), rest: match[4] };
   }
-  if ((match = value.match(MONTH_FIRST) || value.match(DAY_FIRST))) {
+
+  match = value.match(MONTH_FIRST) || value.match(DAY_FIRST);
+  if (match) {
     const monthFirst = MONTHS.includes(match[1]);
     const month = MONTHS.indexOf(monthFirst ? match[1] : match[2]) + 1;
     const day = monthFirst ? match[2] : match[1];
@@ -92,7 +96,7 @@ export function parseDateTime(text, { current, now, timeZone, zone }) {
   if (!date) { return null; }
 
   // 24:00 could mean either midnight
-  const hours = time ? !/^24/.test(time) && parseTime(time) : (current || now).slice(11);
+  const hours = time ? !time.startsWith('24') && parseTime(time) : (current || now).slice(11);
   if (!hours) { return null; }
 
   let result = `${date}T${hours}`;

@@ -217,6 +217,50 @@ function getIvrProblem(computed) {
     `IVR message exceeds ${IVR_MAX_LENGTH} characters (currently ${length}).` : null;
 }
 
+// The first buttons of the footer: to save the event, and to clear a saved one. An approver
+// clears an event whose clearing was requested, or rejects that
+function MainActions({ event, isApprover, submitLabel, className, onSubmit, onClear }) {
+  const clearingRequested = isApprover && !event.approved && event.status === 'Inactive';
+
+  if (clearingRequested) {
+    return (
+      <>
+        <Button icon={faTrashCan} bold onClick={onClear}>
+          Clear
+        </Button>
+
+        <Button
+          variant="tertiary"
+          icon={faCircleX}
+          bold
+          onClick={(e) => onSubmit(e, 'Reject Clear', { status: 'Active' })}
+        >
+          Reject Clear
+        </Button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Button
+        icon={submitLabel === 'Request approval' ? faPaperPlane : faCircleCheck}
+        bold
+        className={className}
+        onClick={(e) => onSubmit(e, submitLabel)}
+      >
+        {submitLabel}
+      </Button>
+
+      { event.id &&
+        <Button variant="tertiary" icon={faTrashCan} bold onClick={onClear}>
+          Clear
+        </Button>
+      }
+    </>
+  );
+}
+
 // Preview toggle in the form head; greyed out until there is something to preview
 function PreviewToggle({ pressed, disabled, onClick }) {
   return (
@@ -507,7 +551,7 @@ export class EventForm extends Component {
     }[submitLabel] || 'Event submitted';
 
     if (Object.keys(err).length === 0) {
-      const save = () => fetch(`${API_HOST}/api/events${ event.id ? `/${event.id}` : '' }`, {
+      const save = () => fetch(event.id ? `${API_HOST}/api/events/${event.id}` : `${API_HOST}/api/events`, {
         method: event.id ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -540,7 +584,8 @@ export class EventForm extends Component {
 
       // Not known yet after a change, such as one made by leaving a field for this button
       const getText = computed === null ? getComputedText(event) : Promise.resolve(computed);
-      getText.then((text) => {
+      // Can't fail: the text is empty when it can't be had, and save shows its own errors
+      void getText.then((text) => {
         const problem = getIvrProblem(text);
         if (!problem) { return save(); }
         setAlertContext?.({ message: problem });
@@ -624,8 +669,6 @@ export class EventForm extends Component {
     // when creating (but not when editing), user may switch types of event
     const switchType = !event.id && CHANGE_TYPE_FORMS.includes(event.type);
 
-    const clearingRequested = this.context.authContext.is_approver && !event.approved && event.status === 'Inactive';
-
     const submitLabel = this.getLabel();
 
     const status = event.id && previewStatus(event);
@@ -645,38 +688,13 @@ export class EventForm extends Component {
 
     } else if (event.location.start.name) {
       footer = <>
-        { clearingRequested
-          ? <>
-              <Button icon={faTrashCan} bold onClick={() => this.setState({ clearing: true })}>
-                Clear
-              </Button>
-
-              <Button
-                variant="tertiary"
-                icon={faCircleX}
-                bold
-                onClick={(e) => this.handleSubmit(e, 'Reject Clear', { status: 'Active' })}
-              >
-                Reject Clear
-              </Button>
-            </>
-          : <>
-              <Button
-                icon={submitLabel === 'Request approval' ? faPaperPlane : faCircleCheck}
-                bold
-                className={half}
-                onClick={(e) => this.handleSubmit(e, submitLabel)}
-              >
-                {submitLabel}
-              </Button>
-
-              { event.id &&
-                <Button variant="tertiary" icon={faTrashCan} bold onClick={() => this.setState({ clearing: true })}>
-                  Clear
-                </Button>
-              }
-            </>
-        }
+        <MainActions
+          event={event}
+          isApprover={authContext.is_approver}
+          submitLabel={submitLabel}
+          className={half}
+          onSubmit={this.handleSubmit}
+          onClear={() => this.setState({ clearing: true })} />
 
         { event.id && event.type === 'ROAD_CONDITION' &&
           <Button

@@ -231,10 +231,8 @@
     padding: 48px 12px;
   }
 
-  // a <p>, so reset the global paragraph styles
   &-empty {
-    max-width: none;
-    margin: 0;
+    display: block;
     padding: 32px 12px;
     font-size: 14px;
     line-height: 21px;

@@ -38,7 +38,8 @@ export function EventCardLocation({ event }) {
   /* Helpers */
   const { start, end } = event.location;
   const alias = start?.useAlias && start.alias;
-  const road = `${start?.name || event.chainup?.name || ''}${alias ? ` (${alias})` : ''}`;
+  const name = start?.name || event.chainup?.name || '';
+  const road = alias ? `${name} (${alias})` : name;
 
   const startLines = getPointLines(start);
   const endLines = getPointLines(end);

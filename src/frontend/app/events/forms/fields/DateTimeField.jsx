@@ -227,8 +227,8 @@ export default function DateTimeField(props) {
   /* Rendering */
   // Main Component
   return (
-    <div className={`ride-datetime-field ${className || ''}`} onBlur={onBlur} onKeyDown={onKeyDown}>
-      <div ref={boxRef} className="ride-datetime" onClick={() => ref.current.focus()}>
+    <div role="none" className={`ride-datetime-field ${className || ''}`} onBlur={onBlur} onKeyDown={onKeyDown}>
+      <div ref={boxRef} role="none" className="ride-datetime" onClick={() => ref.current.focus()}>
         <FontAwesomeIcon
           icon={dateOnly ? faCalendarDays : faCalendarClock}
           className="ride-datetime-icon"
@@ -301,7 +301,7 @@ export default function DateTimeField(props) {
           onConfirm={confirm} />
       }
 
-      <p id={problemId} role="status" className="ride-field-message ride-datetime-problem">{problem}</p>
+      <output id={problemId} className="ride-field-message ride-datetime-problem">{problem}</output>
     </div>
   );
 }

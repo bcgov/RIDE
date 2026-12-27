@@ -80,8 +80,9 @@ function pointChanges(diff, location, point) {
 
 function locationChanges({ diff, location }) {
   const isLinear = !!(location.end?.name || diff.end);
+  const startPoint = isLinear ? 'start ' : '';
   return [
-    ...(diff.start ? pointChanges(diff.start, location.start, isLinear ? 'start ' : '') : []),
+    ...(diff.start ? pointChanges(diff.start, location.start, startPoint) : []),
     ...(diff.end ? pointChanges(diff.end, location.end, 'end ') : []),
   ];
 }

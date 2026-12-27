@@ -49,7 +49,7 @@
     color: $Type-Secondary;
     @include type-label;
 
-    [role="status"] {
+    output {
       flex: none;
     }
   }

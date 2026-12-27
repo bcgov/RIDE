@@ -97,7 +97,8 @@ export default function Point({ point, dispatch, goToFunc, subkey, map }) {
   const retry = () => {
     const coordinate = ll2g(point.coords);
     const zoom = point.lookupZoom ?? ALL_ROADS_ZOOM;  // not known for an event that was saved first
-    applyPinLocationUpdate({ coordinate, map, zoom }, map[subkey], dispatch, coordinate);
+    // A lookup that fails again puts its error on the point itself
+    void applyPinLocationUpdate({ coordinate, map, zoom }, map[subkey], dispatch, coordinate);
   };
 
   /* Rendering */

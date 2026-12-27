@@ -68,9 +68,9 @@ export default function EventList(props) {
         <EventFilters filters={filters} setFilters={setFilters} />
 
         <div className="events-list-count">
-          <span role="status">
+          <output>
             {loaded && `${displayed.length} item${displayed.length === 1 ? '' : 's'}`}
-          </span>
+          </output>
 
           <TruncatedText>{chosen}</TruncatedText>
         </div>

@@ -43,6 +43,46 @@ async function getITN(coordinate) {
 }
 
 
+// Where an event starts, with its line and the middle of that if it has one
+function getPlaces(event) {
+  let coords = event.location.start.coords;
+  if (Array.isArray(coords[0])) { coords = coords[0]; }
+
+  let start, mid, route;
+  event.geometry.geometries.forEach((geo) => {
+    if (geo.type === 'Point') {
+      start ??= ll2g(geo.coordinates);
+    } else if (geo.type === 'LineString') {
+      route = turf.lineString(geo.coordinates);
+      mid = ll2g(turf.along(route, turf.length(route) / 2).geometry.coordinates);
+    }
+  });
+
+  return { start: start ?? ll2g(coords), mid, route };
+}
+
+function getStyles(event) {
+  const styles = {};
+  ['static', 'hover', 'active'].forEach((state) => {
+    const [icon, stroke, scale] = getIconAndStroke(event, state);
+    styles[state] = [new Style({ image: new Icon({ src: icon, scale }), ...stroke, })];
+  });
+  return styles;
+}
+
+// What is drawn along the road: a road condition's area, or the line of any other event
+function getStretch(event, route) {
+  if (event.type !== 'ROAD_CONDITION') {
+    return new LineString(route.geometry.coordinates.map((latLng) => ll2g(latLng)));
+  }
+
+  if (Array.isArray(event.polygon[0][0])) {
+    const polygons = event.polygon.map((polygon) => polygon.map((latLng) => ll2g(latLng)));
+    return new MultiPolygon([polygons]);
+  }
+  return new Polygon([event.polygon.map((latLng) => ll2g(latLng))]);
+}
+
 function addEvent(event, map, dispatch, visibleLayers) {
   event = structuredClone(event);
   const source = map.get('events').getSource();
@@ -60,28 +100,8 @@ function addEvent(event, map, dispatch, visibleLayers) {
     source.removeFeature(eventOnMap);
   }
 
-  let coords = event.location.start.coords;
-  if (Array.isArray(coords[0])) { coords = coords[0]; }
-  const g = event.geometry.geometries;
-
-  let start, mid, route;
-  g.forEach((geo) => {
-    if (geo.type === 'Point') {
-      if (!start) {
-        start = ll2g(geo.coordinates);
-      }
-    } else if (geo.type === 'LineString') {
-      route = turf.lineString(geo.coordinates);
-      mid = ll2g(turf.along(route, turf.length(route) / 2).geometry.coordinates);
-    }
-  });
-  if (!start) { start = ll2g(coords); }
-
-  const styles = {};
-  ['static', 'hover', 'active'].forEach((state) => {
-    const [icon, stroke, scale] = getIconAndStroke(event, state);
-    styles[state] = [new Style({ image: new Icon({ src: icon, scale }), ...stroke, })];
-  });
+  const { start, mid, route } = getPlaces(event);
+  const styles = getStyles(event);
 
   // capture initial value so that later changes are are handled correctly
   event.was_closure = event.is_closure;
@@ -102,16 +122,7 @@ function addEvent(event, map, dispatch, visibleLayers) {
 
   if (route) {
     const gg = feature.getGeometry().getGeometries();
-    if (event.type === 'ROAD_CONDITION') {
-      if (Array.isArray(event.polygon[0][0])) {
-        const polygons = event.polygon.map((polygon) => polygon.map((latLng) => ll2g(latLng)))
-        gg.push(new MultiPolygon([polygons]));
-      } else {
-        gg.push(new Polygon([event.polygon.map((latLng) => ll2g(latLng))]));
-      }
-    } else {
-      gg.push(new LineString(route.geometry.coordinates.map((latLng) => ll2g(latLng))));
-    }
+    gg.push(getStretch(event, route));
     feature.getGeometry().setGeometries(gg);
   }
   source.set(event.id, feature, true);

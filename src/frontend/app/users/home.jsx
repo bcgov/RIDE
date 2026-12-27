@@ -52,7 +52,7 @@ const COLUMNS = [
   { key: 'actions', hiddenLabel: 'Actions', width: 131 },
 ];
 
-const DATE_COLUMNS = ['created', 'lastLogin'];
+const DATE_COLUMNS = new Set(['created', 'lastLogin']);
 
 // Every column but the buttons; names sort by first name, then last
 const SORT_OPTIONS = COLUMNS.filter(({ label }) => label).map(({ key, label }) => ({
@@ -469,7 +469,7 @@ export default function Home() {
     label: (
       <span className="users-sorted">
         {column.label}
-        <FontAwesomeIcon icon={DATE_COLUMNS.includes(column.key) ? faArrowDown19 : faArrowDownAZ} aria-hidden="true" />
+        <FontAwesomeIcon icon={DATE_COLUMNS.has(column.key) ? faArrowDown19 : faArrowDownAZ} aria-hidden="true" />
         <span className="ride-list-hidden">sorted ascending</span>
       </span>
     ),

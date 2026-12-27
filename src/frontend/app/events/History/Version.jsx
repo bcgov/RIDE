@@ -66,52 +66,55 @@ export default function Version({ event, isSelected, onSelect }) {
   /* Rendering */
   // Main Component
   return (
-    <li
-      className={`version ${isSelected ? 'version--selected' : ''} ${onSelect ? 'version--selectable' : ''}`}
-      onClick={onSelect}>
+    <li>
+      <div
+        className={`version ${isSelected ? 'version--selected' : ''} ${onSelect ? 'version--selectable' : ''}`}
+        role="none"
+        onClick={onSelect}>
 
-      <div className={`version-head ${groups.length ? 'version-head--toggle' : ''}`}>
-        {/* The card takes the click, so all of it selects the version */}
-        {onSelect ?
-          <button type="button" className="version-select" aria-pressed={isSelected}>
+        <div className={`version-head ${groups.length ? 'version-head--toggle' : ''}`}>
+          {/* The card takes the click, so all of it selects the version */}
+          {onSelect ?
+            <button type="button" className="version-select" aria-pressed={isSelected}>
+              <VersionStamp event={event} />
+            </button> :
             <VersionStamp event={event} />
-          </button> :
-          <VersionStamp event={event} />
-        }
+          }
 
-        {groups.length > 0 &&
-          <IconButton
-            variant="small"
-            icon={open ? faChevronUp : faChevronDown}
-            label={`Version ${event.version} details`}
-            tooltip={open ? 'Hide details' : 'Show details'}
-            aria-expanded={open}
-            aria-controls={bodyId}
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpen(!open);
-            }} />
-        }
-      </div>
+          {groups.length > 0 &&
+            <IconButton
+              variant="small"
+              icon={open ? faChevronUp : faChevronDown}
+              label={`Version ${event.version} details`}
+              tooltip={open ? 'Hide details' : 'Show details'}
+              aria-expanded={open}
+              aria-controls={bodyId}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(!open);
+              }} />
+          }
+        </div>
 
-      <div className={`version-body ${milestone && !groups.length ? 'version-body--step' : ''}`} id={bodyId}>
-        {milestone &&
-          <div className="version-milestone">
-            <FontAwesomeIcon icon={milestone.icon} aria-hidden="true" />
-            <strong>{milestone.text}</strong>
+        <div className={`version-body ${milestone && !groups.length ? 'version-body--step' : ''}`} id={bodyId}>
+          {milestone &&
+            <div className="version-milestone">
+              <FontAwesomeIcon icon={milestone.icon} aria-hidden="true" />
+              <strong>{milestone.text}</strong>
+            </div>
+          }
+
+          {groups.map(({ title, changes }) => (
+            <section key={title} className="version-group">
+              <h3 className="version-group-title">{title}</h3>
+              {changes.map((item) => <Change key={item.label} {...item} open={open} />)}
+            </section>
+          ))}
+
+          <div className="version-author">
+            <FontAwesomeIcon icon={faUser} aria-hidden="true" />
+            <span>{`${firstName || ''} ${lastName || ''}`.trim() || email}</span>
           </div>
-        }
-
-        {groups.map(({ title, changes }) => (
-          <section key={title} className="version-group">
-            <h3 className="version-group-title">{title}</h3>
-            {changes.map((item) => <Change key={item.label} {...item} open={open} />)}
-          </section>
-        ))}
-
-        <div className="version-author">
-          <FontAwesomeIcon icon={faUser} aria-hidden="true" />
-          <span>{`${firstName || ''} ${lastName || ''}`.trim() || email}</span>
         </div>
       </div>
     </li>

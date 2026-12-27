@@ -7,7 +7,7 @@
   box-sizing: border-box;
   width: 278px;
   margin: 0;
-  padding: 0 0 20px;
+  padding: 0;
   border: 0;
   border-radius: 4px;
   background: $White;
@@ -17,7 +17,14 @@
   line-height: 20px;
   color: $Type-Primary;
 
-  &:focus {
+  // It takes the clicks, so it has the space at the bottom and the same corners
+  &-body {
+    padding-bottom: 20px;
+    border-radius: inherit;
+  }
+
+  &:focus,
+  [role="grid"]:focus {
     outline: none;
   }
 

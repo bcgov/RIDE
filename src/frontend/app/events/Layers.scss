@@ -156,7 +156,13 @@
     line-height: 21px;
   }
 
+  // A fieldset, without its own border, margin, padding and minimum width
   .layers-group {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
     + .layers-group {
       margin-top: 8px;
     }

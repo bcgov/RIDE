@@ -209,9 +209,10 @@ export async function applyPinLocationUpdate(e, point, dispatch, snapped, search
 
   if (properties) {
     const landmarkDispatch = getLandmarkDispatch(point, dispatch);
-    getNearby(point.action, location, landmarkDispatch);
+    // A source that fails is among its answers
+    void getNearby(point.action, location, landmarkDispatch);
     if (search) {
-      getNearby(point.action, location, landmarkDispatch, search);
+      void getNearby(point.action, location, landmarkDispatch, search);
     }
   }
 }

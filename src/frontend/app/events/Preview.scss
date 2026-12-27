@@ -413,8 +413,13 @@
   }
 }
 
+// A button only to take the keyboard focus for its tooltip; it looks and wraps as text
 .event-preview-relative {
+  line-height: normal;
+  text-align: inherit;
   text-decoration: underline;
+  cursor: text;
+  user-select: text;
 
   &:focus-visible {
     outline: 2px solid $Focus;

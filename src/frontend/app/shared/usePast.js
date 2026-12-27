@@ -25,7 +25,7 @@ function subscribe(listener) {
  * re-renders when it does. False without a date.
  */
 export default function usePast(date) {
-  const time = date ? new Date(date).getTime() : NaN;
+  const time = date ? new Date(date).getTime() : Number.NaN;
   const isPast = useCallback(() => Date.now() > time, [time]);
 
   return useSyncExternalStore(subscribe, isPast, () => false);

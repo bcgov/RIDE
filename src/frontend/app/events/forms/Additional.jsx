@@ -64,7 +64,7 @@ export default function AdditionalMessaging({ title = 'Additional information', 
             invalid={!!errors?.external}
             defaultValue={event.external.url}
             onBlur={(e) => dispatch({ type: 'set', value: { url: e.target.value, section: 'external' }})}
-            placeholder="http://www.drivebc.ca"
+            placeholder="https://www.drivebc.ca"
           />
         </FormField>
       }

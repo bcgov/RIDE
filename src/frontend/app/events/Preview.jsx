@@ -155,23 +155,28 @@ function RelativeTime({ date, past }) {
 
   return (
     <Tooltip text={exact}>
-      <time
-        className="event-preview-relative"
-        dateTime={date.toISOString()}
-        tabIndex={0}
-        aria-label={`${relative}, ${exact}`}>
-        {relative}
-      </time>
+      <button type="button" className="event-preview-relative" aria-label={`${relative}, ${exact}`}>
+        <time dateTime={date.toISOString()}>{relative}</time>
+      </button>
     </Tooltip>
   );
 }
 
-// Starts / Ends card on the location rail, one reference per line
+// A point's references, one per line. They can repeat, so the key counts those before it
+function ReferenceLines({ lines }) {
+  const keyed = lines.map((line, ii) => {
+    const repeat = lines.slice(0, ii).filter((earlier) => earlier === line).length;
+    return { line, key: `${line} ${repeat}` };
+  });
+  return keyed.map(({ line, key }) => <strong key={key}>{line}</strong>);
+}
+
+// Starts / Ends card on the location rail
 function RailPoint({ label, lines }) {
   return (
     <div className="event-preview-point">
       <span className="event-preview-point-label">{label}</span>
-      {lines.map((line, ii) => <strong key={ii}>{line}</strong>)}
+      <ReferenceLines lines={lines} />
     </div>
   );
 }
@@ -190,6 +195,30 @@ function previewTitle(event, displayed) {
   if (event.type === 'CHAIN_UP') { return 'Commercial chain-up'; }
   if (displayed.is_closure) { return 'Closure'; }
   return `${displayed.details.severity} ${displayed.type === 'Incident' ? 'incident' : 'planned event'}`;
+}
+
+// Under the title: the first road condition, or the situation
+function previewCause(event, displayed) {
+  if (event.type === 'ROAD_CONDITION') { return displayed.conditions?.[0]?.label; }
+  return PHRASES_LOOKUP[displayed.details.situation];
+}
+
+// The theme: by how it ended, else by what it is and how severe
+function previewTheme(event, displayed, status) {
+  if (status === 'expired') { return 'expired'; }
+  if (['cleared', 'clearing'].includes(status)) { return 'cleared'; }
+  if (event.type === 'CHAIN_UP') { return 'chainup'; }
+  if (event.type === 'ROAD_CONDITION') { return 'minor'; }
+  return displayed.is_closure || displayed.details.severity.startsWith('Major') ? 'major' : 'minor';
+}
+
+// The classes for the theme and for the layouts that differ
+function previewClass(event, theme, segments) {
+  const names = ['event-preview', `event-preview--${theme}`];
+  if (event.type === 'CHAIN_UP') { names.push('event-preview--chainup-layout'); }
+  if (event.type === 'ROAD_CONDITION') { names.push('event-preview--condition-layout'); }
+  if (segments) { names.push('event-preview--segments'); }
+  return names.join(' ');
 }
 
 // 'Northbound on Highway 97', or 'Both directions on Highway 97'
@@ -220,6 +249,15 @@ function useLiveMetres(event, mapRef) {
     return () => routeGeometry.un('change', onChange);
   }, [routeGeometry]);
   return useSyncExternalStore(subscribeRoute, () => routeGeometry ? getLength(routeGeometry) : 0);
+}
+
+// The IVR: from the server's text when that's given, else asked for here and handed on
+function useIvr(event, computed, onComputed) {
+  const ownText = useComputedText(computed === undefined ? event : null);
+  useEffect(() => {
+    if (ownText) { onComputed?.(ownText); }
+  }, [ownText?.description, ownText?.ivr]);
+  return (computed === undefined ? ownText : computed)?.ivr;
 }
 
 // The dark bar: the status pill, the segment picker, the View history switch and a chain-up's
@@ -261,6 +299,28 @@ function StatusBar({ segments, selectedSeg, onSegment, status, showHistory, onHi
   );
 }
 
+// Over the head: which past version is shown, else the dark bar when there's something in it.
+// besideForm: the form's own bar has the status
+function PreviewBar({ event, displayed, status, segments, besideForm, hasHistory, onHistory, onClose, ...shown }) {
+  if (displayed.version !== event.version) {
+    return <div className="event-preview-past"><VersionStamp event={displayed} /></div>;
+  }
+
+  const isChainup = event.type === 'CHAIN_UP';
+  const hasPicker = segments?.length > 1;
+  const hasStatus = status && !besideForm;
+  if (!hasStatus && !hasPicker && !isChainup) { return null; }
+
+  return (
+    <StatusBar
+      {...shown}
+      status={status}
+      segments={hasPicker ? segments : null}
+      onHistory={hasHistory ? onHistory : null}
+      onClose={isChainup ? onClose : null} />
+  );
+}
+
 // The road, with its direction, then the start and end aliases when used
 function RoadHeading({ road, direction, start, end }) {
   return (
@@ -287,6 +347,23 @@ function SegmentHeading({ name, description }) {
       }
     </div>
   );
+}
+
+// Which pins aren't on a road, else the segment, else the road. A chain-up's is with its cards
+function PreviewHeading({ event, displayed, start, end, road, segment, selectedSeg }) {
+  const startError = start.name === 'error';
+  const endError = end.name === 'error';
+
+  if (startError || endError) {
+    return <h2 className="event-preview-road event-preview-road--error">{pinError(startError, endError)}</h2>;
+  }
+  if (segment) {
+    return <SegmentHeading name={selectedSeg ? segment.name : road} description={segment.description} />;
+  }
+  if (event.type === 'CHAIN_UP') { return null; }
+
+  const direction = event.type !== 'ROAD_CONDITION' && displayed.details.direction; // not asked for a road condition
+  return <RoadHeading road={road} direction={direction} start={start} end={end} />;
 }
 
 // A chain-up: where it is, its times once it has been enabled, and who it applies to
@@ -321,7 +398,7 @@ function LocationCard({ lines }) {
       <div className="event-preview-location">
         <FontAwesomeIcon icon={faMapPin} className="event-preview-row-icon" aria-hidden="true" />
         <div className="event-preview-location-lines">
-          {lines.map((line, ii) => <strong key={ii}>{line}</strong>)}
+          <ReferenceLines lines={lines} />
         </div>
       </div>
     </PreviewCard>
@@ -489,8 +566,7 @@ export default function Preview({
   const isChainup = event.type === 'CHAIN_UP';
 
   const conditions = displayed.conditions || [];
-  const title = previewTitle(event, displayed);
-  const cause = isRoadCondition ? conditions[0]?.label : PHRASES_LOOKUP[displayed.details.situation];
+  const cause = previewCause(event, displayed);
 
   const lastUpdated = validDate(displayed.last_updated) || new Date();
   const nextUpdate = validDate(displayed.timing?.nextUpdate);
@@ -503,36 +579,23 @@ export default function Preview({
   const [historyId, setHistoryId] = useState(null); // the event whose history is switched on
 
   const liveMetres = useLiveMetres(event, mapRef);
-  const ownText = useComputedText(computed === undefined ? event : null);
-  const ivr = (computed === undefined ? ownText : computed)?.ivr;
-  useEffect(() => {
-    if (ownText) { onComputed?.(ownText); }
-  }, [ownText?.description, ownText?.ivr]);
+  const ivr = useIvr(event, computed, onComputed);
 
   /* Helpers */
   const status = previewStatus(displayed);
   const isActive = displayed.status !== 'Inactive';
-  const hasPicker = segments?.length > 1;
-  const isPastVersion = displayed.version !== event.version;
 
   // Beside the event form, whose bar has the status and which has its own history tab
   const besideForm = !segments && (event.showForm || event.showHistory);
   const hasHistory = !!status && !!event.id && !isChainup && !segments && !besideForm;
   const showHistory = hasHistory && historyId === event.id;
 
-  const isMajor = !isRoadCondition && !isChainup &&
-    (displayed.is_closure || displayed.details.severity.startsWith('Major'));
-  const theme = (status === 'expired' && 'expired') ||
-    (['cleared', 'clearing'].includes(status) && 'cleared') ||
-    (isChainup && 'chainup') || (isMajor && 'major') || 'minor';
-
-  const startError = start.name === 'error';
-  const endError = end.name === 'error';
-  const hasError = startError || endError;
+  const theme = previewTheme(event, displayed, status);
 
   const roadsDiffer = isLinear && end.name !== start.name;
   const road = roadsDiffer ? `${start.name} to ${end.name}` : start.name;
   const segment = selectedSeg || (isRoadCondition && displayed.segment);
+  const hasLocation = !!start.name && start.name !== 'error' && end.name !== 'error' && !segment && !isChainup;
 
   // What was in focus when the preview opened, to go back to on close
   const openerRef = useRef(null);
@@ -550,49 +613,20 @@ export default function Preview({
 
   /* Rendering */
   // Sub Components
-  let heading = null;
-  if (hasError) {
-    heading = <h2 className="event-preview-road event-preview-road--error">{pinError(startError, endError)}</h2>;
-  } else if (segment) {
-    heading = <SegmentHeading name={selectedSeg ? segment.name : road} description={segment.description} />;
-  } else if (!isChainup) {
-    const direction = !isRoadCondition && displayed.details.direction; // not asked for a road condition
-    heading = <RoadHeading road={road} direction={direction} start={start} end={end} />;
-  }
-
-  let location = null;
-  if (start.name && !hasError && !segment && !isChainup) {
-    location = isLinear ?
-      <LocationRail
-        startLines={pointLines(start, roadsDiffer)}
-        endLines={pointLines(end, roadsDiffer)}
-        km={routeKm(lengthKm, liveMetres, displayed.geometry)} /> :
-      <LocationCard lines={pointLines(start)} />;
-  }
-
-  let bar = null;
-  if (isPastVersion) {
-    bar = <div className="event-preview-past"><VersionStamp event={displayed} /></div>;
-  } else if ((status && !besideForm) || hasPicker || isChainup) {
-    bar = (
-      <StatusBar
-        segments={hasPicker ? segments : null}
-        selectedSeg={selectedSeg}
-        onSegment={setSelectedSeg}
-        status={status}
-        showHistory={showHistory}
-        onHistory={hasHistory ? (on) => setHistoryId(on ? event.id : null) : null}
-        onClose={isChainup ? close : null} />
-    );
-  }
-
   const body = (
     <>
       {isChainup && event.chainup &&
         <ChainupCards event={event} showTimes={hasEvent} lastUpdated={lastUpdated} nextUpdate={isActive && nextUpdate} />
       }
 
-      {location}
+      {hasLocation && isLinear &&
+        <LocationRail
+          startLines={pointLines(start, roadsDiffer)}
+          endLines={pointLines(end, roadsDiffer)}
+          km={routeKm(lengthKm, liveMetres, displayed.geometry)} />
+      }
+
+      {hasLocation && !isLinear && <LocationCard lines={pointLines(start)} />}
 
       <ImpactCards displayed={displayed} conditions={conditions} />
 
@@ -626,15 +660,26 @@ export default function Preview({
       tabIndex={-1}
       aria-label={event.id ? `Event preview ${event.id}` : 'Event preview'} // two can be open
       onKeyDown={segments ? undefined : closeOnEscape}
-      className={`event-preview event-preview--${theme} ${isChainup ? 'event-preview--chainup-layout' : ''} ${isRoadCondition ? 'event-preview--condition-layout' : ''} ${segments ? 'event-preview--segments' : ''}`}>
+      className={previewClass(event, theme, segments)}>
 
-      {bar}
+      <PreviewBar
+        event={event}
+        displayed={displayed}
+        status={status}
+        segments={segments}
+        selectedSeg={selectedSeg}
+        onSegment={setSelectedSeg}
+        besideForm={besideForm}
+        hasHistory={hasHistory}
+        showHistory={showHistory}
+        onHistory={(on) => setHistoryId(on ? event.id : null)}
+        onClose={close} />
 
       <div className="event-preview-head">
         <img className="event-preview-icon" src={previewIcon(displayed, status)} alt="" />
 
         <div className="event-preview-heading">
-          <strong>{title}</strong>
+          <strong>{previewTitle(event, displayed)}</strong>
           {cause && <span>{cause}</span>}
         </div>
 
@@ -647,7 +692,14 @@ export default function Preview({
 
       <div className="event-preview-scroll">
         <div className="event-preview-content">
-          {heading}
+          <PreviewHeading
+            event={event}
+            displayed={displayed}
+            start={start}
+            end={end}
+            road={road}
+            segment={segment}
+            selectedSeg={selectedSeg} />
 
           {showHistory ? <History event={event} /> : body}
         </div>

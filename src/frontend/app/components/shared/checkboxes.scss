@@ -4,9 +4,13 @@
   margin-right: 1rem;
 }
 
+// A fieldset, without its own border, margin, padding and minimum width
 .ride-checkboxes {
   display: flex;
-  margin-bottom: .75rem;
+  min-width: 0;
+  margin: 0 0 .75rem;
+  padding: 0;
+  border: 0;
 
   &.extra-margin-right {
     margin-right: 1rem;

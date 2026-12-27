@@ -582,6 +582,7 @@ button.landmark-icon,
 
 // Only "No landmarks found" is shown; the rest is for screen readers
 .landmark-status {
+  display: block;
   max-width: none;
   margin: 4px 8px;
   font-size: 14px;

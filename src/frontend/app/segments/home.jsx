@@ -306,7 +306,9 @@ export default function Home() {
       // Someone else changed them since the list loaded
       if (!data.length) {
         setAlertContext({ message: 'Road conditions have changed. Check the latest and try again.' });
-        reloadRow(activeSegs[0]);
+        reloadRow(activeSegs[0]).catch(() => {
+          setAlertContext({ message: 'Road conditions have changed. Reload the page to see the latest.' });
+        });
         return;
       }
 
@@ -331,7 +333,8 @@ export default function Home() {
 
     }).catch((error) => {
       setAlertContext({ message: error.data ? error.message : `Road conditions could not be ${done}` });
-      reloadRow(activeSegs[0]);  // some may have been saved before it failed
+      // Some may have been saved before it failed. If this fails too, the alert stays about the first
+      reloadRow(activeSegs[0]).catch(console.error);
 
     }).finally(() => {
       setPendingSegs((prev) => prev.filter((pk) => !activeSegs.includes(pk)));

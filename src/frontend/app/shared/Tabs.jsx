@@ -82,7 +82,7 @@ export default function Tabs(props) {
                   aria-controls={`${baseId}-${name}-panel`}
                   tabIndex={isOpen ? 0 : -1}
                   key={`${name}-handle`}
-                  className={`tab-handle ${isOpen ? 'active' : ''} ${(errors || {})[name] ? 'error' : ''}`}
+                  className={`tab-handle ${isOpen ? 'active' : ''} ${errors?.[name] ? 'error' : ''}`}
                   onKeyDown={onKeyDown}
                   onClick={(e) => {
                     e.stopPropagation();

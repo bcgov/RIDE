@@ -93,7 +93,8 @@ export default function LandmarkSearch(props) {
     setWaiting([]);
     if (!value) { return; }
 
-    getNearby(`set ${subkey}`, point, (action) => {
+    // A source that fails answers with an error, shown as one of the problems
+    void getNearby(`set ${subkey}`, point, (action) => {
       if (current !== searchRef.current) { return; }
 
       if (action.type === 'add to pending') {
@@ -131,6 +132,13 @@ export default function LandmarkSearch(props) {
     setActive(null);
   };
 
+  // Highlights the next landmark, or with -1 the previous one, round from either end
+  const highlight = (step) => {
+    if (!landmarks.length) { return; }
+    const from = activeIndex < 0 && step < 0 ? 0 : activeIndex;
+    setActive(landmarks[(from + step + landmarks.length) % landmarks.length].id);
+  };
+
   const onKeyDown = (e) => {
     if (e.key === 'Escape' && open) {
       e.preventDefault();
@@ -142,11 +150,7 @@ export default function LandmarkSearch(props) {
       e.preventDefault();
       inputRef.current.focus();
       setOpen(true);
-      if (landmarks.length) {
-        const step = e.key === 'ArrowDown' ? 1 : -1;
-        const from = activeIndex < 0 && step < 0 ? 0 : activeIndex;
-        setActive(landmarks[(from + step + landmarks.length) % landmarks.length].id);
-      }
+      highlight(e.key === 'ArrowDown' ? 1 : -1);
 
     } else if (e.key === 'Enter' && e.target === inputRef.current) {
       e.preventDefault();
@@ -176,6 +180,7 @@ export default function LandmarkSearch(props) {
       <div className="landmark-search-space">
         <div
           ref={flyoutRef}
+          role="none"
           className={`landmark-search-box ${open ? 'open' : ''}`}
           onKeyDown={onKeyDown}
           // A click on the flyout leaves the focus in the field
@@ -231,31 +236,35 @@ export default function LandmarkSearch(props) {
                   key={landmark.id}
                   id={`${baseId}-${i}`}
                   role="option"
-                  className={`landmark-option ${i === activeIndex ? 'active' : ''}`}
-                  aria-selected={i === activeIndex}
-                  onClick={() => add(landmark)}>
-                  {/* Mouse only here; the same button is on the lists outside the flyout */}
-                  <span
-                    className="landmark-icon"
-                    title={landmark.coords && 'Show on map'}
-                    aria-hidden="true"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      goToFunc(landmark.coords);
-                    }}>
-                    <FontAwesomeIcon icon={getLandmarkIcon(landmark)} />
-                  </span>
+                  aria-selected={i === activeIndex}>
+                  {/* For the mouse; the field takes the keys */}
+                  <div
+                    role="none"
+                    className={`landmark-option ${i === activeIndex ? 'active' : ''}`}
+                    onClick={() => add(landmark)}>
+                    {/* Mouse only here; the same button is on the lists outside the flyout */}
+                    <span
+                      className="landmark-icon"
+                      title={landmark.coords && 'Show on map'}
+                      aria-hidden="true"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        goToFunc(landmark.coords);
+                      }}>
+                      <FontAwesomeIcon icon={getLandmarkIcon(landmark)} />
+                    </span>
 
-                  <span className="landmark-text"><Highlighted phrase={landmark.phrase} term={term} /></span>
+                    <span className="landmark-text"><Highlighted phrase={landmark.phrase} term={term} /></span>
 
-                  { i === activeIndex &&
-                    <kbd className="landmark-enter" aria-hidden="true">
-                      <FontAwesomeIcon icon={faArrowTurnDownRight} />
-                      Enter
-                    </kbd>
-                  }
+                    { i === activeIndex &&
+                      <kbd className="landmark-enter" aria-hidden="true">
+                        <FontAwesomeIcon icon={faArrowTurnDownRight} />
+                        Enter
+                      </kbd>
+                    }
 
-                  <FontAwesomeIcon icon={faPlus} className="landmark-plus" aria-hidden="true" />
+                    <FontAwesomeIcon icon={faPlus} className="landmark-plus" aria-hidden="true" />
+                  </div>
                 </div>
               ))}
             </div>
@@ -277,9 +286,9 @@ export default function LandmarkSearch(props) {
               </p>
             }
 
-            <p role="status" className={`landmark-status ${status === 'No landmarks found' ? 'shown' : ''}`}>
+            <output className={`landmark-status ${status === 'No landmarks found' ? 'shown' : ''}`}>
               {status}
-            </p>
+            </output>
           </> }
         </div>
       </div>
