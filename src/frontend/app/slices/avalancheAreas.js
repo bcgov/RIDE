@@ -88,6 +88,7 @@ const removeDeleted = (state, id) => {
 };
 
 const selectStatus = (state) => state.avalancheAreas.status;
+const selectLoaded = (state) => state.avalancheAreas.loaded;
 const selectError = (state) => state.avalancheAreas.error;
 const writeStatus = (state) => state.avalancheAreas.writeStatus;
 
@@ -96,6 +97,7 @@ export const slice = createSlice({
   initialState: adapter.getInitialState({
     status: 'idle',
     writeStatus: 'idle',
+    loaded: false,
     writes: 0,
     error: null,
   }),
@@ -138,6 +140,7 @@ export const slice = createSlice({
       .addCase(refreshThunk.pending, (state) => { state.status = 'pending'; })
       .addCase(refreshThunk.fulfilled, (state, action) => {
         state.status = 'idle';
+        state.loaded = true;
         state.error = null;
         adapter.setAll(state, action.payload);
       })
@@ -155,6 +158,7 @@ export const {
 } = adapter.getSelectors((state) => state.avalancheAreas);
 export {
   selectStatus as selectAvalancheAreasStatus,
+  selectLoaded as selectAvalancheAreasLoaded,
   selectError as selectAvalancheAreasError,
   refreshThunk as refreshAvalancheAreas,
   fetchOneThunk as fetchAvalancheArea,

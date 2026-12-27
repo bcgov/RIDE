@@ -16,6 +16,12 @@ export function formatVersionTime(date, timeZone) {
   return `${lengthenWeekday(time)} ${getTz(date, timeZone)}`;
 }
 
+// 'Thurs, December 25, 2025', in the event's time zone
+export function formatVersionDay(date, timeZone) {
+  if (!date) { return ''; }
+  return lengthenWeekday(format(new Date(date), 'EEE, MMMM d, y', timeZone ? { in: tz(timeZone) } : undefined));
+}
+
 // A version's number in a box and when it was saved.
 // Props:
 //   event: that version of the event

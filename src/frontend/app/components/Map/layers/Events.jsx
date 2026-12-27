@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState, useRef } from 'react';
 import { useSelector, useDispatch, useStore } from 'react-redux';
+import { useNavigate } from 'react-router';
 
 import * as turf from '@turf/turf';
 
@@ -26,6 +27,7 @@ import { getInitialEvent } from '../../../events/forms/index.jsx';
 
 import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
 import { getIconAndStroke } from '../../../events/icons/index.js';
+import { editsOnAvalanchePage } from '../../../shared/data/avalanche.js';
 import { getPendingNextUpdate, patch } from '../../../shared/helpers.js';
 import { applyPinLocationUpdate } from './Pins';
 
@@ -190,6 +192,7 @@ function addEventsLayer(map) {
 
 export default function EventsLayer({ event, dispatch }) {
 
+  const navigate = useNavigate();
   const { setAlertContext } = useContext(AlertContext);
   const { authContext } = useContext(AuthContext);
   const { map } = useContext(MapContext);
@@ -265,7 +268,10 @@ export default function EventsLayer({ event, dispatch }) {
       authorizedBoundaries.some((boundary) => turf.booleanPointInPolygon(clickPoint.getCoordinates(), boundary.geometry))
     ));
 
-    if (!feature) {
+    // An event in an avalanche area is placed by the points picked in its form, not by pins
+    const placedByPoints = event.showForm && !!event.location.avalanche;
+
+    if (!feature && !placedByPoints) {
       if (!event.location.start?.name || (!event.showForm && !event.showHistory)) {
         if (canCreateAtCoordinate){
           items.push({
@@ -366,6 +372,10 @@ export default function EventsLayer({ event, dispatch }) {
             icon: faPencil,
             action: () => {
               setContextMenu([]);
+              if (editsOnAvalanchePage(raw, authContext)) {
+                navigate('/avalanche/', { state: { openId: raw.id } });
+                return;
+              }
               selectFeature(map, feature);
               dispatch({ type: 'reset form', value: raw, showPreview: true, showForm: true });
             }

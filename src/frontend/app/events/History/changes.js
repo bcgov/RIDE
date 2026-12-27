@@ -4,7 +4,7 @@ import { faArrowsRotate, faMinus, faPlus } from '@fortawesome/pro-regular-svg-ic
 // Internal imports
 import { PHRASES_LOOKUP } from '../references';
 import { getRestrictionText } from '../restrictions';
-import { formatVersionTime } from './VersionStamp';
+import { formatVersionDay, formatVersionTime } from './VersionStamp';
 
 const ICONS = { Added: faPlus, Removed: faMinus, Updated: faArrowsRotate };
 
@@ -158,12 +158,21 @@ function conditionChanges({ diff }) {
   return diff.conditions ? listChanges('condition', diff.conditions, (condition) => condition.label) : [];
 }
 
-function timingChanges({ type, diff, timing, location }) {
-  const timeChange = (noun, current, previous) => previous === undefined ? [] : change(noun, [{
-    current: formatVersionTime(current, location.start?.timezone),
-    previous: formatVersionTime(previous, location.start?.timezone),
-  }]);
-  const endTime = timeChange('end time', timing.endTime, diff.end_time);
+function timingChanges({ type, diff, timing, location }, before) {
+  const timeZone = location.start?.timezone;
+
+  // A planned event in an avalanche area is in effect for whole days, each version's in its own
+  // time zone: moved to an area in another one its times change, but not its days
+  const dateOnly = type === 'Planned event' && !!location.avalanche;
+  const describe = dateOnly ? formatVersionDay : formatVersionTime;
+  const previousZone = (dateOnly && before?.location.start?.timezone) || timeZone;
+
+  const timeChange = (noun, current, previous) => {
+    if (previous === undefined) { return []; }
+    const values = { current: describe(current, timeZone), previous: describe(previous, previousZone) };
+    return dateOnly && values.current === values.previous ? [] : change(noun, [values]);
+  };
+  const endTime = timeChange(dateOnly ? 'end date' : 'end time', timing.endTime, diff.end_time);
 
   if (type !== 'Planned event') {
     return [...timeChange('next update', timing.nextUpdate, diff.next_update), ...endTime];
@@ -171,7 +180,7 @@ function timingChanges({ type, diff, timing, location }) {
 
   const updates = (diff.schedules?.change || []).map(([previous, current]) => ({ current, previous }));
   return [
-    ...timeChange('start time', timing.startTime, diff.start_time),
+    ...timeChange(dateOnly ? 'start date' : 'start time', timing.startTime, diff.start_time),
     ...endTime,
     ...(diff.schedules ? listChanges('schedule', diff.schedules, (schedule) => schedule) : []),
     ...change(plural('schedule', updates), updates),
@@ -179,13 +188,13 @@ function timingChanges({ type, diff, timing, location }) {
 }
 
 // What a version changed from the one before it, as titled groups of lines
-export function getChanges(event) {
+export function getChanges(event, before) {
   return [
     { title: 'Location', changes: locationChanges(event) },
     { title: 'Details', changes: detailChanges(event) },
     { title: 'Traffic impact', changes: impactChanges(event) },
     { title: 'Restrictions', changes: restrictionChanges(event) },
     { title: 'Conditions', changes: conditionChanges(event) },
-    { title: 'Timing', changes: timingChanges(event) },
+    { title: 'Timing', changes: timingChanges(event, before) },
   ].filter(({ changes }) => changes.length > 0);
 }

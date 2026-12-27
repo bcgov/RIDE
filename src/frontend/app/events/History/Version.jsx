@@ -51,13 +51,14 @@ function Change({ icon, label, values, open }) {
 // A version of an event: when it was saved, what it changed and who saved it.
 // Props:
 //   event: the version, with its `diff` from the one before
+//   before: the one before, if any
 //   isSelected: it's the version shown in the preview
 //   onSelect: shows it in the preview; without it the card only opens and closes
-export default function Version({ event, isSelected, onSelect }) {
+export default function Version({ event, before, isSelected, onSelect }) {
   /* Setup */
   const { first_name: firstName, last_name: lastName, email } = event.user;
   const milestone = getMilestone(event);
-  const groups = getChanges(event);
+  const groups = getChanges(event, before);
 
   /* Hooks */
   const [open, setOpen] = useState(true);

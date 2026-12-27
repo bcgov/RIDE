@@ -1,11 +1,11 @@
 // React
 import {
-  useContext, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore,
+  use, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore,
 } from 'react';
 
 // Navigation
-import { useNavigate, useSearchParams } from 'react-router';
-import { shallowEqual, useSelector } from 'react-redux';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 
 // OpenLayers
 import { boundingExtent, getCenter } from 'ol/extent';
@@ -24,7 +24,7 @@ import SlidePanel from '../components/shared/SlidePanel';
 import Tabs from '../shared/Tabs';
 import RequestOrgForm from '../users/forms/requestOrg';
 
-import EventForm from './forms';
+import EventForm, { getVisibilityLayer } from './forms';
 import openReducer, { getLastOpen, getNothingOpen } from './openReducer';
 import Dms from './Dms';
 import Preview from './Preview';
@@ -33,7 +33,9 @@ import Events from './Events';
 import TabTitle from './TabTitle';
 import useComputedText from './useComputedText';
 
+import { set } from '../slices';
 import { memoizedPending, selectAllEvents, selectEventsLoaded } from '../slices/events';
+import { editsOnAvalanchePage } from '../shared/data/avalanche';
 import { rememberReturnPath } from '../shared/helpers';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 
@@ -69,12 +71,14 @@ const watchRoom = (onChange) => {
 export default function Home() {
   /* Navigation */
   const navigate = useNavigate();
+  const { pathname, state: locationState } = useLocation();
+  const editId = locationState?.editId;  // an event to open for editing, from the Avalanche page
   const [ searchParams, setSearchParams ] = useSearchParams();
 
   /* Hooks */
   // Contexts
-  const { setAlertContext } = useContext(AlertContext);
-  const { authContext } = useContext(AuthContext);
+  const { setAlertContext } = use(AlertContext);
+  const { authContext } = use(AuthContext);
 
   // Refs
   const mapRef = useRef();
@@ -92,15 +96,20 @@ export default function Home() {
   const [ requestingOrg, setRequestingOrg ] = useState(false);
 
   // Selectors
+  const storeDispatch = useDispatch();
   const visibleLayers = useSelector(state => state.visibleLayers);
   const serviceAreaBoundaries = useSelector(selectAllServiceAreaBoundaries);
-  // DBC22-7322: only the linked event's versions, and only until it's opened,
+  // DBC22-7322: only the versions of the event to open, and only until it's opened,
   // so polls don't re-render the page
-  const linkedVersions = useSelector(
-    (state) => linkedEventId.current ? selectAllEvents(state).filter((e) => e.id === linkedEventId.current) : NO_EVENTS,
+  const idToOpen = linkedEventId.current || editId;
+  const versionsToOpen = useSelector(
+    (state) => idToOpen ? selectAllEvents(state).filter((e) => e.id === idToOpen) : NO_EVENTS,
     shallowEqual,
   );
   const eventsLoaded = useSelector(selectEventsLoaded);
+  // Replaced on every read of the events
+  const eventsRead = useSelector((state) => editId ? state.events.byId : null);
+  const [ firstEventsRead ] = useState(eventsRead);
   const pendingIds = useSelector((state) => memoizedPending(state)
     .filter((event) => (authContext.service_areas || []).includes(event.service_area))
     .map((event) => event.id), shallowEqual);
@@ -108,7 +117,7 @@ export default function Home() {
   // What is open: beside the lists, the form, on either of its tabs, and a preview; at the
   // right edge, a preview or a sign picked on the map
   const hasOrganization = (authContext.service_areas || []).length > 0;
-  const formOpen = !!((event.showForm || event.showHistory) && event.location.start.name);
+  const formOpen = !!((event.showForm || event.showHistory) && (event.location.start.name || event.location.avalanche));
   const showPreview = event.showPreview && (!!event.location.start.name || event.type === 'CHAIN_UP');
   const showRight = !!(picked || sign);
 
@@ -126,7 +135,7 @@ export default function Home() {
   }, [map, lastOpen.id, formOpen]);
 
   // Asked for here, as the form checks its length with the preview closed too
-  const computed = useComputedText(formOpen || showPreview ? event : null);
+  const computed = useComputedText((formOpen && event.location.start.name) || showPreview ? event : null);
 
   const panels = [showPreview && 'left', showRight && 'right'].filter(Boolean).join(' ');
   const { isCrowded, onOpened } = useSteadyMap(map, panels, () => {
@@ -204,6 +213,13 @@ export default function Home() {
     }
   }
 
+  // An event opened from outside the page: its preview, its form if it can be edited, and the map on it
+  const openEvent = (value, showForm) => {
+    centerMap(value.location.start.coords);
+    dispatch({ type: 'reset form', value, showPreview: true, showForm, fromMap: !hasOrganization });
+    selectFeature(map, map.get('events')?.getSource().get(value.id));
+  };
+
   // DBC22-7322: open the event linked from a notification email
   useEffect(() => {
     const id = linkedEventId.current;
@@ -212,8 +228,7 @@ export default function Home() {
     linkedEventId.current = null;
     setSearchParams((params) => { params.delete('event'); return params; }, { replace: true });
 
-    const versions = linkedVersions;
-    const linked = versions.find((e) => e.latest) || versions[0];
+    const linked = versionsToOpen.find((e) => e.latest) || versionsToOpen[0];
     if (!linked) {
       setAlertContext({ message: `Event ${id} is no longer shown in RIDE. It may have been cleared.` });
       return;
@@ -233,10 +248,30 @@ export default function Home() {
     const userAreas = authContext.service_areas || [];
     const inUserAreas = userAreas.length > 0 && (authContext.is_superuser || userAreas.includes(linked.service_area));
     const showForm = linked.type !== 'CHAIN_UP' && inUserAreas && activeOrPending && (!isPending || canReview);
-    centerMap(linked.location.start.coords);
-    dispatch({ type: 'reset form', value: linked, showPreview: true, showForm, fromMap: !hasOrganization });
-    selectFeature(map, map.get('events')?.getSource().get(linked.id));
-  }, [map, linkedVersions, eventsLoaded, authContext]);
+    if (showForm && editsOnAvalanchePage(linked, authContext)) {
+      // In place of the link, which Back would follow again
+      navigate('/avalanche/', { replace: true, state: { openId: linked.id } });
+      return;
+    }
+    openEvent(linked, showForm);
+  }, [map, versionsToOpen, eventsLoaded, authContext]);
+
+  // An event added on the map, sent here by the Avalanche page. The events may have been read
+  // some time ago, so it waits for them to be read again
+  useEffect(() => {
+    if (!editId || !map || !authContext.username || eventsRead === firstEventsRead) { return; }
+
+    navigate(pathname, { replace: true, state: null });
+
+    const sent = versionsToOpen.find((e) => e.latest) || versionsToOpen[0];
+    if (!sent || (sent.status !== 'Active' && sent.approved)) {
+      setAlertContext({ type: 'info', message: 'This event is no longer active' });
+      return;
+    }
+
+    storeDispatch(set({ [getVisibilityLayer(sent)]: true }));
+    openEvent(sent, hasOrganization);
+  }, [map, editId, eventsRead, versionsToOpen, authContext]);
 
   // savedId: of the event that was saved, which a new one has from then on
   const cancel = (e, savedId) => {

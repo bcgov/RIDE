@@ -68,10 +68,11 @@ export default function History({ event, dispatch }) {
   // Main Component
   return (
     <ul className={className} aria-label="Versions" ref={listRef}>
-      {history.map((version) => (
+      {history.map((version, i) => (
         <Version
           key={`${version.id}v${version.version}`}
           event={version}
+          before={history[i + 1]}
           isSelected={!!dispatch && version.version === shownVersion}
           onSelect={dispatch && (() => select(version))} />
       ))}

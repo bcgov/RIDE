@@ -169,12 +169,15 @@ export default function Layout() {
   const showUsersLink = has_organization && authContext.is_superuser;
   const showRoadConditionsLink = has_organization;
   const showChainUpsLink = has_organization && authContext.is_superuser;
+  // For approvers, while chain-ups are for superusers only
+  const showAvalancheLink = has_organization && authContext.is_approver;
 
   // The links in the header
   const pages = [
     { to: '/events/', label: 'Events' },
     showRoadConditionsLink && { to: '/segments/', label: 'Road conditions' },
     showChainUpsLink && { to: '/chainups/', label: 'Chain-ups' },
+    showAvalancheLink && { to: '/avalanche/', label: 'Avalanche' },
   ].filter(Boolean);
 
   // The sign-in page has its own logo and no header

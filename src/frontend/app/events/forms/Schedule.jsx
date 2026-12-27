@@ -24,11 +24,13 @@ const HOURS = [
   { value: 'set', label: 'Set hours' },
 ];
 
-// Start and End dates; an empty End reads "Ongoing" and makes the event ongoing
+// Start and End dates; an empty End reads "Ongoing" and makes the event ongoing. An event in
+// an avalanche area is in effect for whole days, so it has no times
 function InEffect({ errors, event, dispatch }) {
   /* Setup */
   const { timing } = event;
   const timeZone = event.location.start.timezone;
+  const dateOnly = !!event.location.avalanche;
 
   const startId = useId();
   const endId = useId();
@@ -55,6 +57,7 @@ function InEffect({ errors, event, dispatch }) {
             label="Start date"
             value={timing.startTime}
             timeZone={timeZone}
+            dateOnly={dateOnly}
             describedBy={describedBy}
             invalid={!!startError}
             onChanging={setStartChanging}
@@ -70,6 +73,8 @@ function InEffect({ errors, event, dispatch }) {
             placeholder="Ongoing"
             value={timing.endTime}
             timeZone={timeZone}
+            dateOnly={dateOnly}
+            endOfDay
             describedBy={[ongoingId, describedBy].filter(Boolean).join(' ')}
             invalid={!!endError}
             onChanging={setEndChanging}

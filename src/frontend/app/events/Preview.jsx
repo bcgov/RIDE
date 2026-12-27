@@ -8,6 +8,7 @@ import {
 } from '@fortawesome/pro-regular-svg-icons';
 import { faMapPin, faXmark } from '@fortawesome/pro-solid-svg-icons';
 import * as turf from '@turf/turf';
+import { tz } from '@date-fns/tz';
 import { format, formatDistanceStrict } from 'date-fns';
 import { getLength } from 'ol/sphere';
 import Skeleton from 'react-loading-skeleton';
@@ -50,11 +51,20 @@ function savedLength(geometry) {
   return turf.length(turf.lineString(line.coordinates));
 }
 
-// Planned event: when it starts, when it's set, and until when
-function inEffectRange(timing) {
-  const { startTime, endTime, ongoing } = timing;
-  const until = (ongoing || !endTime) ? 'until further notice' : `until ${formatInEffect(endTime)}`;
-  return startTime ? `From ${formatInEffect(startTime)} ${until}` : `U${until.slice(1)}`;
+// Planned event: when it starts, when it's set, and until when. One in an avalanche area is in
+// effect for whole days, those in its own time zone. An incident has no start, and ends only
+// when it has an end time
+function inEffectRange({ type, timing, location }) {
+  const isPlanned = type === 'Planned event';
+  const { endTime } = timing;
+  const startTime = isPlanned && timing.startTime;
+  const ongoing = isPlanned && timing.ongoing;
+  const zone = location.start?.timezone;
+  const formatDay = (date) => format(new Date(date), 'EEEE, MMMM d, yyyy', zone ? { in: tz(zone) } : undefined);
+  const describe = isPlanned && location.avalanche ? formatDay : formatInEffect;
+
+  const until = (ongoing || !endTime) ? 'until further notice' : `until ${describe(endTime)}`;
+  return startTime ? `From ${describe(startTime)} ${until}` : `U${until.slice(1)}`;
 }
 
 // Closures, then delays; anything else gets the general icon
@@ -163,9 +173,13 @@ function RailPoint({ label, lines }) {
 }
 
 // A point's references: the nearby phrases, then any other text. The road is in the
-// heading, so its name only comes first when asked for, or alone without references
+// heading, so its name only comes first when asked for, or alone without references.
+// A point of an avalanche area has its own name and description
 function pointLines(location, withName) {
-  const lines = (location.nearby || []).map((loc) => loc.phrase);
+  const { point } = location;
+  const lines = point ?
+    [point.name, point.description].filter(Boolean) :
+    (location.nearby || []).map((loc) => loc.phrase);
   if (location.other && location.useOther) { lines.push(location.other); }
   return withName || !lines.length ? [location.name, ...lines] : lines;
 }
@@ -419,15 +433,18 @@ function LocationRail({ startLines, endLines, km }) {
   );
 }
 
-// Traffic impact, starting with the estimated delay, and a road condition's conditions
-function ImpactCards({ displayed, conditions }) {
+// Traffic impact, starting with the estimated delay, and a road condition's conditions.
+// showNone: says so when there is no impact, instead of leaving the card out
+function ImpactCards({ displayed, conditions, showNone }) {
   const { unit } = displayed.delays;
   const amount = getDelayAmount(displayed.delays);
+  const hasImpact = amount > 0 || displayed.impacts.length > 0;
 
   return (
     <>
-      {(amount > 0 || displayed.impacts.length > 0) &&
+      {(hasImpact || showNone) &&
         <PreviewCard title="Traffic impact" deep>
+          {!hasImpact && 'None'}
           {amount > 0 &&
             <PreviewRow icon={faClock}>Estimated {amount} {(unit || 'minutes').replace(/s$/, '')} delay</PreviewRow>
           }
@@ -460,11 +477,13 @@ function RestrictionsCard({ restrictions }) {
   );
 }
 
-// A planned event's In effect range and schedules
-function InEffectCard({ timing }) {
+// When the event is in effect, and a planned event's schedules
+function InEffectCard({ displayed }) {
+  const { timing } = displayed;
+
   return (
     <PreviewCard title="In effect" deep>
-      <div className="event-preview-line">{inEffectRange(timing)}</div>
+      <div className="event-preview-line">{inEffectRange(displayed)}</div>
       {(timing.schedules || []).map((schedule) => (
         <div key={schedule.id} className="event-preview-line">{scheduleTitle(schedule)}</div>
       ))}
@@ -544,18 +563,21 @@ const validDate = (value) => {
 //     picked in the dark bar. The panel around them does the closing
 //   computed: the server's { description, ivr }, null until known. When left out, the preview
 //     asks for it and calls onComputed with it
-//   hideRestrictions: leaves out the Restrictions card
 //   lengthKm: length to show on the location rail, in place of the route's
 //   ref: the preview, which can take the focus
 export default function Preview({
-  ref, event, onClose, mapRef, segments, computed, onComputed, hideRestrictions, lengthKm,
+  ref, event, onClose, mapRef, segments, computed, onComputed, lengthKm,
 }) {
   /* Setup */
   const displayed = event.preview || event;
 
   const start = withRoadName(displayed.location.start);
   const end = withRoadName(displayed.location.end);
-  const isLinear = !!end.name;
+
+  // The points of an avalanche area; while they are being chosen both can be the same
+  const isAreaEvent = !!displayed.location.avalanche;
+  const samePoint = isAreaEvent && !!start.point && start.point.id === end.point?.id;
+  const isLinear = !!end.name && !samePoint;
 
   const isRoadCondition = event.type === 'ROAD_CONDITION';
   const isChainup = event.type === 'CHAIN_UP';
@@ -610,7 +632,9 @@ export default function Preview({
   };
 
   const closeOnEscape = (e) => {
-    if (e.key === 'Escape' && !e.defaultPrevented) { close(); }
+    if (e.key !== 'Escape' || e.defaultPrevented) { return; }
+    e.preventDefault();  // it closes one thing, so not also what the page has open
+    close();
   };
 
   /* Rendering */
@@ -630,11 +654,11 @@ export default function Preview({
 
       {hasLocation && !isLinear && <LocationCard lines={pointLines(start)} />}
 
-      <ImpactCards displayed={displayed} conditions={conditions} />
+      <ImpactCards displayed={displayed} conditions={conditions} showNone={isAreaEvent} />
 
-      {displayed.type === 'Planned event' && <InEffectCard timing={displayed.timing} />}
+      {(isAreaEvent || displayed.type === 'Planned event') && <InEffectCard displayed={displayed} />}
 
-      {!hideRestrictions && displayed.restrictions.length > 0 &&
+      {!isAreaEvent && displayed.restrictions.length > 0 &&
         <RestrictionsCard restrictions={displayed.restrictions} />
       }
 

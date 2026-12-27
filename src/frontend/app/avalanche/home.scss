@@ -1,0 +1,75 @@
+@use "../styles/variables.scss" as *;
+
+.avalanche-home {
+  position: relative;
+  height: 100%;
+  overflow: hidden;  // the panels leave by the right edge
+  font-size: 14px;
+  color: $Type-Primary;
+
+  .avalanche-list {
+    height: 100%;
+    isolation: isolate;  // the panels open over its sticky header and menus
+  }
+
+  .avalanche-new {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-left: auto;
+  }
+
+  // The tags wrap together, to the start of the next line
+  .avalanche-highway {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+
+  .avalanche-tags {
+    display: flex;
+    gap: 4px;
+  }
+
+  // Right under the situation, without the gap that sets the place apart from its highway
+  .avalanche-type {
+    margin-top: 0;
+  }
+
+  .avalanche-actions-cell {
+    vertical-align: middle;
+    cursor: default;  // only the rest of the row opens it
+  }
+
+  // The last button ends 50px from the table's edge
+  .avalanche-actions {
+    display: flex;
+    gap: 18px;
+    padding-left: 10px;
+  }
+
+  // Over the list, which stays in use
+  .panel-pair-form,
+  .panel-pair-preview {
+    top: 0;
+    bottom: 0;
+    max-width: 100vw;
+    box-shadow: $Shadow-flyout;
+  }
+
+  // No room for two panels: the preview covers the form instead of moving beside it, and
+  // the form's bar doesn't reach past it
+  @media (max-width: 783px) {
+    .panel-pair .panel-pair-preview {
+      --panel-pair-width: 0px;
+
+      z-index: 3;
+      width: 392px;
+    }
+
+    .ride-panel-edit-bar {
+      --panel-pair-width: 0px;
+    }
+  }
+}
