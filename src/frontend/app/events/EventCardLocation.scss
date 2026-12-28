@@ -34,12 +34,10 @@
     font-weight: 700;
     line-height: 20px;
     color: $Type-Primary;
-  }
 
-  &-detail {
-    padding: var(--text-lower) 0 calc(5px - var(--text-lower));
-    color: $Type-Secondary;
-    @include type-label;
+    & + & {
+      margin-top: 4px;
+    }
   }
 
   // A start and an end are drawn with taller lines than a single point

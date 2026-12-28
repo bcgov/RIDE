@@ -109,7 +109,7 @@ export default function Point({ point, dispatch, goToFunc, subkey, map }) {
       <div className="location-road">
         { hasError
           ? <div className="error">
-              <p className="ride-field-message ride-field-error">
+              <p className="ride-field-message ride-field-error" tabIndex={-1}>
                 {point.lookupFailed ? LOOKUP_ERROR : ROAD_ERROR}
               </p>
 

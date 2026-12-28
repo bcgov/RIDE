@@ -1,5 +1,6 @@
 // React
 import { useContext, useEffect, useRef, useState } from 'react';
+import { useDispatch } from 'react-redux';
 
 // External imports
 import { format } from 'date-fns';
@@ -12,16 +13,17 @@ import { API_HOST } from '../../env.js';
 import FormCard from '../../components/shared/FormCard';
 
 import { patch } from '../../shared/helpers.js';
+import { noteSaved } from '../../slices/events';
 import { getCookie } from '../shared.jsx';
 
-// Text box with Save and Cancel, for a new note or an edit in place.
+// Text box with Save and Cancel, for a new note or an edit in place. Save with an empty box
+// puts the cursor back instead.
 // Props:
 //   label: accessible name of the text box
 //   defaultValue: starting text
-//   requireText: Save with an empty box puts the cursor back instead
 //   saving: disables Save while a request is out
 //   onSave(text), onCancel, onBlur(e)
-function NoteComposer({ label, defaultValue, requireText, saving, onSave, onCancel, onBlur }) {
+function NoteComposer({ label, defaultValue, saving, onSave, onCancel, onBlur }) {
   const textareaRef = useRef();
 
   // Cursor after any text when the box opens
@@ -33,7 +35,7 @@ function NoteComposer({ label, defaultValue, requireText, saving, onSave, onCanc
 
   const save = () => {
     const text = textareaRef.current.value;
-    if (requireText && text.trim().length === 0) {
+    if (text.trim().length === 0) {
       textareaRef.current.focus();
       return;
     }
@@ -110,6 +112,9 @@ export default function InternalNotes({ event, dispatch }) {
   const { authContext } = useContext(AuthContext);
   const { setAlertContext } = useContext(AlertContext);
 
+  // Redux
+  const storeDispatch = useDispatch();
+
   // States
   // The open text box: 'new', 'pending' (a new event's note) or a note id
   const [editing, setEditing] = useState(null);
@@ -178,6 +183,7 @@ export default function InternalNotes({ event, dispatch }) {
       if (!response.ok) { throw new Error(`Note not saved (${response.status})`); }
       const addedNote = await response.json();
       dispatch({ type: 'add note', eventId: event.id, value: addedNote });
+      storeDispatch(noteSaved({ eventId: event.id, note: addedNote }));
       close('add', 'new');
     } catch {
       setAlertContext({ message: 'Could not save the note' });
@@ -193,6 +199,7 @@ export default function InternalNotes({ event, dispatch }) {
       setSaving(true);
       const response = await patch(`${API_HOST}/api/notes/${note.id}`, { text });
       dispatch({ type: 'update note', eventId: event.id, value: response });
+      storeDispatch(noteSaved({ eventId: event.id, note: response }));
       close(note.id, note.id);
     } catch {
       setAlertContext({ message: 'Could not save the note' });
@@ -227,7 +234,6 @@ export default function InternalNotes({ event, dispatch }) {
           <NoteComposer
             label="Internal note"
             defaultValue={pending?.text || ''}
-            requireText
             onSave={savePending}
             onCancel={cancelPending}
             onBlur={(e) => pendingOpenRef.current && dispatch({ type: 'set note', value: e.target.value })}
@@ -241,7 +247,6 @@ export default function InternalNotes({ event, dispatch }) {
         <div key={key} className="event-note">
           <NoteComposer
             label="New internal note"
-            requireText
             saving={saving}
             onSave={addNote}
             onCancel={() => close('add')}

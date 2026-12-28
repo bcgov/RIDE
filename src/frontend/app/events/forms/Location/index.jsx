@@ -71,7 +71,7 @@ export default function Location({ errors, event, dispatch, goToFunc, map }) {
       </>}>
 
       { endError &&
-        <p className="ride-field-message ride-field-error event-location-error" data-invalid="">
+        <p className="ride-field-message ride-field-error event-location-error" data-invalid="" tabIndex={-1}>
           {endError}
         </p>
       }

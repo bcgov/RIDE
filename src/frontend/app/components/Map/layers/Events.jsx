@@ -93,7 +93,8 @@ function addEvent(event, map, dispatch, visibleLayers) {
     const version = eventOnMap.get('version');
     const hasStarted = event.version === version && eventOnMap.get('inFuture') && !inFuture;
     if (event.version <= version && !hasStarted) {
-      return; // no update to make to existing feature
+      eventOnMap.get('raw').notes = event.notes; // these are saved without a new version
+      return; // no other update to make to existing feature
     }
 
     source.unset(event.id, true);

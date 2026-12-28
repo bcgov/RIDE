@@ -102,7 +102,7 @@ export default function OrgForm(props) {
     }).catch((err) => {
       const isDuplicate = err?.payload?.data?.error === 'unique_name';
       const message = isDuplicate
-        ? 'Organization name already exists. Can not add again.'
+        ? 'Organization name already exists. Cannot add again.'
         : `The organization could not be ${change}. Please try again.`;
       if (!isDuplicate) { console.error(err); }
 

@@ -1,5 +1,5 @@
 // React
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // External imports
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -55,7 +55,8 @@ export default function Alert({ showHint }) {
   const hintVisible = !!hint && !alertContext;
 
   // Effects
-  useEffect(() => {
+  // Before it is painted, so that nothing is missing for a moment as an alert takes the hint's place
+  useLayoutEffect(() => {
     // Do not update on closing
     if (alertContext) {
       shownRef.current += 1;

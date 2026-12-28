@@ -24,12 +24,27 @@ export function parseEventTimes(event) {
   return event;
 }
 
+// An event's notes, newest first, with a note just saved in its place
+export function withNote(notes, note) {
+  const isNew = !notes.some(({ id }) => id === note.id);
+  return isNew ? [note, ...notes] : notes.map((other) => (other.id === note.id ? note : other));
+}
+
+// The events of a list, read again when something was saved here meanwhile, as that may be
+// missing from the answer. getWrites: gives the number of saves so far
+export async function readEvents(url, getWrites) {
+  let response;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const before = getWrites();
+    response = await client.get(url);
+    if (getWrites() === before) { break; }
+  }
+  return response.data.map(parseEventTimes);
+}
+
 export const refreshThunk = createAsyncThunk(
   'events/refresh',
-  async () => {
-    const response = await client.get(`${API_HOST}/api/events/internal`);
-    return response.data.map(parseEventTimes);
-  },
+  (arg, thunkApi) => readEvents(`${API_HOST}/api/events/internal`, () => thunkApi.getState().events.writes),
   {
     condition(arg, thunkApi) {
       return selectStatus(thunkApi.getState()) === 'idle';
@@ -58,7 +73,7 @@ export const slice = createSlice({
     status: 'idle',
     loaded: false,  // DBC22-7322: set after the first refresh
     error: null,
-    request: null,  // the refresh whose answer counts
+    writes: 0,  // saves made here, for a refresh already under way
   }),
 
   reducers: {
@@ -78,22 +93,26 @@ export const slice = createSlice({
         });
         eventsAdapter.setOne(state, saved);
         state.byId[saved.id.split('-')[1]] = eventsAdapter.selectId(saved);
-
-        // A refresh already under way has the event as it was
-        state.status = 'idle';
-        state.request = null;
+        state.writes += 1;
       },
+    },
+
+    // An internal note just added or changed, which makes no new version of its event
+    noteSaved: (state, action) => {
+      const { eventId, note } = action.payload;
+      Object.values(state.entities).forEach((event) => {
+        if (event.id === eventId) { event.notes = withNote(event.notes, note); }
+      });
+      state.writes += 1;
     },
   },
 
   extraReducers: (builder) => {
     builder
-      .addCase(refreshThunk.pending, (state, action) => {
+      .addCase(refreshThunk.pending, (state) => {
         state.status = 'pending';
-        state.request = action.meta.requestId;
       })
       .addCase(refreshThunk.fulfilled, (state, action) => {
-        if (state.request !== action.meta.requestId) { return; }
         state.status = 'idle';
         state.loaded = true;
         state.byId = action.payload.reduce((acc, curr) => {
@@ -103,14 +122,13 @@ export const slice = createSlice({
         eventsAdapter.setAll(state, action.payload);
       })
       .addCase(refreshThunk.rejected, (state, action) => {
-        if (state.request !== action.meta.requestId) { return; }
         state.status = 'idle';  // keep polling, so a failed refresh doesn't stop updates
         state.error = action.error.message ?? 'Unknown Error';
       });
   }
 });
 
-export const { eventSaved } = slice.actions;
+export const { eventSaved, noteSaved } = slice.actions;
 
 export const {
   selectAll: selectAllEvents,

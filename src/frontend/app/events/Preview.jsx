@@ -27,6 +27,7 @@ import Switch from '../components/shared/Switch';
 import Tooltip from '../components/shared/Tooltip';
 import { ONE_MINUTE_MS, ONE_SECOND_MS } from '../shared';
 import { previewStatus } from './previewStatus';
+import { getRestrictionText } from './restrictions';
 import useComputedText from './useComputedText';
 
 // Styling
@@ -53,28 +54,6 @@ function inEffectRange(timing) {
   const { startTime, endTime, ongoing } = timing;
   const until = (ongoing || !endTime) ? 'until further notice' : `until ${formatInEffect(endTime)}`;
   return startTime ? `From ${formatInEffect(startTime)} ${until}` : `U${until.slice(1)}`;
-}
-
-// A restriction as a sentence, by its id, from the number typed for it
-const RESTRICTION_SENTENCES = {
-  1: (value) => `Limited to ${value} axles`,
-  2: (value) => `Height limited to ${value} m`,
-  3: (value) => `Length limited to ${value} m`,
-  4: (value) => `Speed limit reduced to ${value} km/h`,
-  7: (value) => `Axle weight limited to ${value} kg`,
-  8: (value) => `Vehicle weight limited to ${value} kg`,
-  9: (value) => `Width limited to ${value} m`,
-};
-
-// The sentence when only a number was typed, otherwise the label and text as they are
-function restrictionText({ id, label, text }) {
-  const value = String(text ?? '').trim();
-  const sentence = RESTRICTION_SENTENCES[id];
-  const isNumber = /^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(value);
-  if (!sentence || !isNumber) { return `${label} ${value}`.trim(); }
-
-  const [whole, decimals] = value.replaceAll(',', '').split('.');
-  return sentence(Number(whole).toLocaleString('en-CA') + (decimals ? `.${decimals}` : ''));
 }
 
 // Closures, then delays; anything else gets the general icon
@@ -239,10 +218,12 @@ function roadName(start, end, roadsDiffer) {
   return [start.name, end.name].includes(ROAD_PENDING) ? ROAD_PENDING : `${start.name} to ${end.name}`;
 }
 
-// Which pins aren't on a road
-function pinError(startError, endError) {
-  if (startError && endError) { return 'Start and end pins must be on valid roads'; }
-  return startError ? 'Start pin must be on a valid road' : 'End pin must be on a valid road';
+// Which pins aren't on a road, or else that the road could not be looked up
+function pinError(start, end) {
+  const isOffRoad = ({ name, lookupFailed }) => name === 'error' && !lookupFailed;
+  if (isOffRoad(start) && isOffRoad(end)) { return 'Start and end pins must be on valid roads'; }
+  if (isOffRoad(start)) { return 'Start pin must be on a valid road'; }
+  return isOffRoad(end) ? 'End pin must be on a valid road' : 'The road could not be looked up';
 }
 
 // Length in km to show: the one given, else the route being drawn, else the saved route's
@@ -363,11 +344,8 @@ function SegmentHeading({ name, description }) {
 
 // Which pins aren't on a road, else the segment, else the road. A chain-up's is with its cards
 function PreviewHeading({ event, displayed, start, end, road, segment, selectedSeg }) {
-  const startError = start.name === 'error';
-  const endError = end.name === 'error';
-
-  if (startError || endError) {
-    return <h2 className="event-preview-road event-preview-road--error">{pinError(startError, endError)}</h2>;
+  if (start.name === 'error' || end.name === 'error') {
+    return <h2 className="event-preview-road event-preview-road--error">{pinError(start, end)}</h2>;
   }
   if (segment) {
     return <SegmentHeading name={selectedSeg ? segment.name : road} description={segment.description} />;
@@ -471,7 +449,7 @@ function RestrictionsCard({ restrictions }) {
     <PreviewCard title="Restrictions" deep>
       {restrictions.map((restriction) => (
         <PreviewRow key={restriction.id ?? restriction.label} icon={faTriangleExclamation}>
-          {restrictionText(restriction)}
+          {getRestrictionText(restriction)}
         </PreviewRow>
       ))}
     </PreviewCard>

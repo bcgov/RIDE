@@ -28,8 +28,21 @@ function ChevronIndicator(props) {
   );
 }
 
+// react-select marks every Escape as used. With its list closed the key is for what is around
+// it, such as a panel that closes
+function SelectContainer(props) {
+  const { innerProps, selectProps } = props;
+  const onKeyDown = (e) => {
+    if (e.key !== 'Escape' || selectProps.menuIsOpen) { innerProps.onKeyDown(e); }
+  };
+
+  return <components.SelectContainer {...props} innerProps={{ ...innerProps, onKeyDown }} />;
+}
+
 // Pass as `components` to a react-select with classNamePrefix "form-select"
-export const FORM_SELECT_COMPONENTS = { DropdownIndicator: ChevronIndicator, IndicatorSeparator: null };
+export const FORM_SELECT_COMPONENTS = {
+  DropdownIndicator: ChevronIndicator, IndicatorSeparator: null, SelectContainer,
+};
 
 // Text field in the form field style, with an icon when its FormField has an error.
 // A field that can't have an error can use the ride-field-input class alone.

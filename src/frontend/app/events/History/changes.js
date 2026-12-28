@@ -3,6 +3,7 @@ import { faArrowsRotate, faMinus, faPlus } from '@fortawesome/pro-regular-svg-ic
 
 // Internal imports
 import { PHRASES_LOOKUP } from '../references';
+import { getRestrictionText } from '../restrictions';
 import { formatVersionTime } from './VersionStamp';
 
 const ICONS = { Added: faPlus, Removed: faMinus, Updated: faArrowsRotate };
@@ -121,8 +122,6 @@ function impactChanges(event) {
   ];
 }
 
-const describeRestriction = ({ label, text }) => `${label} ${text ?? ''}`.trim();
-
 // A restriction as it was, from the server's list of what changed in it:
 // ['change', key, [old, new]] or ['add', '', [[key, new], ...]]
 function restrictionBefore(restriction, entries) {
@@ -141,13 +140,13 @@ function restrictionChanges({ diff, restrictions }) {
   const updates = (diff.restrictions.change || []).flatMap(({ id, diff: entries }) => {
     const restriction = restrictions.find((item) => item.id === id);
     return restriction ? [{
-      current: describeRestriction(restriction),
-      previous: describeRestriction(restrictionBefore(restriction, entries)),
+      current: getRestrictionText(restriction),
+      previous: getRestrictionText(restrictionBefore(restriction, entries)),
     }] : [];
   });
 
   return [
-    ...listChanges('restriction', diff.restrictions, describeRestriction),
+    ...listChanges('restriction', diff.restrictions, getRestrictionText),
     ...change(plural('restriction', updates), updates),
   ];
 }

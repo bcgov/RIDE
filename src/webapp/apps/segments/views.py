@@ -68,7 +68,7 @@ class ChainUpAPIView(ModelViewSet):
     def editable_events(self, chainup):
         events = Event.objects.filter(chainup__id=chainup.id, event_type=EventType.CHAIN_UP)
         if events.filter(latest=True, status='Active').exists():
-            raise ValidationError({'detail': 'Chain-up can not be changed when active'})
+            raise ValidationError({'detail': 'Chain-up cannot be changed when active'})
 
         return events
 

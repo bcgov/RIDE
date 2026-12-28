@@ -103,6 +103,7 @@ export default function EventCard(props) {
               tooltip="Edit"
               variant="flyout"
               className="event-card-edit"
+              data-id={event.id}
               onClick={(e) => {
                 e.stopPropagation();
                 onEdit();
@@ -129,6 +130,7 @@ export default function EventCard(props) {
           <button
             type="button"
             className="event-card-review"
+            data-id={event.id}
             aria-label={`Review ${event.id}`}
             onClick={(e) => {
               e.stopPropagation();

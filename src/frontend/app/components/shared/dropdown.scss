@@ -129,6 +129,10 @@
       transition-timing-function: ease-in;
     }
 
+    @include reduced-motion {
+      transition: none;
+    }
+
     &.no-items {
       visibility: hidden;
     }

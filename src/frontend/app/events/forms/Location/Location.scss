@@ -22,6 +22,13 @@
   .event-location-error.ride-field-message {
     margin: 0;
   }
+
+  // A message takes the focus when no field can solve its problem
+  .ride-field-error:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
 }
 
 // Start / End as a two-part control instead of underlined tabs. Nothing is clipped, as

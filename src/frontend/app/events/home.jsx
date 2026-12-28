@@ -74,7 +74,9 @@ export default function Home() {
 
   // Refs
   const mapRef = useRef();
+  const panelRef = useRef();
   const previewRef = useRef();  // the preview beside the lists
+  const editedRef = useRef(null);  // the event in the form, or that was in it last
   const linkedEventId = useRef(searchParams.get('event'));  // DBC22-7322: "View on RIDE" links
 
   // States
@@ -137,12 +139,28 @@ export default function Home() {
 
   // Effects
   // A form that closes takes the focus with it. Where the preview stays, as for an event that
-  // is cleared or reconfirmed, that gets it, once a preview that opens now is on the page
+  // is cleared or reconfirmed, that gets it, once a preview that opens now is on the page.
+  // Otherwise it goes to the button on the event's card that opens the form, or to the heading
+  // when the open list has no such card
   useEffect(() => {
-    if (formOpen || !showPreview) { return; }
+    if (formOpen) {
+      editedRef.current = event;
+      return;
+    }
+    if (!editedRef.current) { return; }
 
     const frame = requestAnimationFrame(() => {
-      if (document.activeElement.matches('body, [inert] *')) { previewRef.current?.focus({ preventScroll: true }); }
+      if (!document.activeElement.matches('body, [inert] *')) { return; }
+      if (showPreview) {
+        previewRef.current?.focus({ preventScroll: true });
+        return;
+      }
+
+      const button = [...panelRef.current?.querySelectorAll('.event-card-edit, .event-card-review') || []]
+        .find((el) => el.dataset.id === editedRef.current.id && el.offsetParent);
+      (button || panelRef.current?.querySelector('h1'))?.focus({ preventScroll: true });
+      // A saved event can be further down the list. Only the keyboard goes on from there
+      if (button?.matches(':focus-visible')) { button.scrollIntoView({ block: 'nearest' }); }
     });
     return () => cancelAnimationFrame(frame);
   }, [formOpen]);
@@ -235,7 +253,9 @@ export default function Home() {
     selectFeature(map, map.get('events')?.getSource().get(linked.id));
   }, [map, linkedVersions, eventsLoaded, authContext]);
 
-  const cancel = () => {
+  // savedId: of the event that was saved, which a new one has from then on
+  const cancel = (e, savedId) => {
+    if (savedId) { editedRef.current = { id: savedId }; }
     clearPins(map);
     dispatch({ type: 'reset form', cancel: true });
   }
@@ -283,8 +303,8 @@ export default function Home() {
       { !hasOrganization && <h1 className="sr-only">Events</h1> }
 
       { hasOrganization &&
-        <div className="panel">
-          <h1>Events</h1>
+        <div className="panel" ref={panelRef}>
+          <h1 tabIndex={-1}>Events</h1>
           <Tabs label='Events' cropped>
             <Tabs.Tab name='active' label='Active'>
               <Events dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} />

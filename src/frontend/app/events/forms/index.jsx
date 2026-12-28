@@ -224,12 +224,19 @@ const FOCUSABLE = 'input:not([type="hidden"], :disabled), select:not(:disabled),
 
 const INVALID_FIELD = ['input', 'select', 'textarea'].map((tag) => `${tag}[aria-invalid="true"]`).join(', ');
 
-// The field to go to for a problem in the form: what is marked with it, or else what is in
-// or beside that, first the one of several fields that is wrong itself
+// What is marked with a problem. Not in a tab that is closed, nor a handle while the open tab
+// has an error itself, as that is in it
+const PROBLEM = '[data-invalid], .error:not(.tab-body:not(.open) *, .tabs-handles:has(.active.error) > *)';
+
+// The message of a problem that no field can solve
+const MESSAGE = '.ride-field-error[tabindex="-1"]';
+
+// Where to go for a problem in the form: to what is marked with it, or else to what is in or
+// beside that, first the one of several fields that is wrong itself
 function getProblemField(marked) {
-  if (marked.matches(FOCUSABLE)) { return marked; }
+  if (marked.matches(`${FOCUSABLE}, ${MESSAGE}`)) { return marked; }
   return marked.querySelector(INVALID_FIELD) || marked.querySelector(FOCUSABLE)
-    || marked.parentNode.querySelector(FOCUSABLE);
+    || marked.querySelector(MESSAGE) || marked.parentNode.querySelector(FOCUSABLE);
 }
 
 // The first buttons of the footer: to save the event, and to clear a saved one. An approver
@@ -605,7 +612,7 @@ export class EventForm extends Component {
           }
 
           // Cancelled in the meantime, another event may be open
-          if (this.isOpen()) { cancel(); }
+          if (this.isOpen()) { cancel(null, data.id); }
           const key = getVisibilityLayer(event);
           dispatch(set({[key]: true}));
           dispatch(eventSaved(data));
@@ -655,7 +662,7 @@ export class EventForm extends Component {
   componentDidUpdate(prevProps, prevState) {
     // Only as problems are found, so fixing one of several doesn't jump back to the first
     if (prevState.errors === this.state.errors) { return; }
-    const marked = this.formRef.current?.querySelector('[data-invalid], .error');
+    const marked = this.formRef.current?.querySelector(PROBLEM);
     if (!marked) { return; }
 
     const box = marked.parentNode;

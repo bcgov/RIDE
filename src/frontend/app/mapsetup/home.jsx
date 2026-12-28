@@ -224,7 +224,7 @@ export default function Home() {
       const unlessActive = (fn) => () => {
         setContextMenu([]);
         if (activeRef.current.has(feature.get('raw').uuid)) {
-          setAlertContext({ message: 'Chain-up can not be changed when active' });
+          setAlertContext({ message: 'Chain-up cannot be changed when active' });
           return;
         }
         fn();
