@@ -1,6 +1,9 @@
 // DBC22-6688 ivr char limit, to be updated to 2000 as Open511 updates
 export const IVR_MAX_LENGTH = 480;
 
+// In place of a road's name until it is known
+export const ROAD_PENDING = 'Looking up the road…';
+
 // label is saved with the event and published in Open511; formLabel is what the
 // form shows instead, where the two differ
 export const RestrictionsList = [

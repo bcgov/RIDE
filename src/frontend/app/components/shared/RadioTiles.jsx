@@ -61,8 +61,8 @@ export default function RadioTiles(props) {
       disabled={disabled}>
       {options.map((option) => (
         <Field key={option.value} className="ride-radio-tile" disabled={disabled || option.disabled}>
-          <Radio value={option.value} className="ride-radio-tile-radio" />
           {/* Stretched over the tile, so a click anywhere on it selects */}
+          <Radio value={option.value} className="ride-radio-tile-radio" />
           <Label className="ride-radio-tile-label">{option.label}</Label>
         </Field>
       ))}

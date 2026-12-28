@@ -5,7 +5,7 @@ import { API_HOST } from '../env.js';
 import client from './client';
 
 const adapter = createEntityAdapter({
-  sortComparer: (a, b) => { return b.name < a.name ? 1 : -1; }
+  sortComparer: (a, b) => a.label.localeCompare(b.label),
 })
 
 const refreshThunk = createAsyncThunk(
@@ -38,7 +38,6 @@ export const slice = createSlice({
       })
       .addCase(refreshThunk.fulfilled, (state, action) => {
         state.status = 'idle';
-        action.payload.sort((a, b) => a.label < b.label ? 1 : -1);
         adapter.setAll(state, action.payload);
       })
       .addCase(refreshThunk.rejected, (state, action) => {

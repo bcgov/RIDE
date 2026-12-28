@@ -14,6 +14,7 @@ import { iconStyles, intersectionStyles, markerStyles } from '../../../component
 import { FieldSelect } from '../../../components/shared/FormField';
 import IconButton from '../../../components/shared/IconButton';
 import { TabContext } from '../../../shared/Tabs';
+import { ROAD_PENDING } from '../../references';
 import Landmarks from './Landmarks';
 import { PIN_ICONS } from './icons';
 
@@ -77,8 +78,8 @@ function updateMap(map, point, subkey, visible=true) {
   }
 }
 
-const ROAD_ERROR = 'Events can not be created on non-Ministry roads or off of these roads. This event can not be published until the pin is moved to a valid road.';
-const LOOKUP_ERROR = 'The road under this pin could not be looked up. This event can not be published until it is.';
+const ROAD_ERROR = 'Events cannot be created on non-Ministry roads or off of these roads. This event cannot be published until the pin is moved to a valid road.';
+const LOOKUP_ERROR = 'The road under this pin could not be looked up. This event cannot be published until it is.';
 
 // The start or end point: its road, the road's alias, and landmarks near it
 export default function Point({ point, dispatch, goToFunc, subkey, map }) {
@@ -121,7 +122,7 @@ export default function Point({ point, dispatch, goToFunc, subkey, map }) {
             </div>
 
           : <h5 className={`location-road-name ${isPending ? 'pending' : ''}`} aria-live="polite">
-              {isPending ? 'Looking up the road…' : point.name}
+              {isPending ? ROAD_PENDING : point.name}
             </h5>
         }
 

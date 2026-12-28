@@ -324,7 +324,7 @@ export default function Home() {
         </td>
 
         <td>{active && 'Chain-up in effect'}</td>
-        <td><DateUserCell date={event?.first_reported?.date} user={event?.first_reported?.user} /></td>
+        <td>{active && <DateUserCell date={event.first_reported?.date} user={event.first_reported?.user} />}</td>
         <td><DateUserCell date={event?.last_updated} user={event?.user} /></td>
         <td>{active && <DateUserCell date={event.timing?.nextUpdate} due />}</td>
 

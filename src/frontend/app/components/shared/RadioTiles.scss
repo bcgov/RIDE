@@ -66,21 +66,24 @@
       height: 14px;
     }
 
+    cursor: inherit;
+
     // The tile shows keyboard focus instead
     &:focus {
       outline: none;
     }
-  }
 
-  &-label {
-    cursor: inherit;
-
-    // Covers the tile, so its padding is clickable too
+    // Covers the tile, so a click anywhere on it is one on the radio. One on the label would
+    // give the radio the focus as the keyboard does, with the ring
     &::after {
       content: '';
       position: absolute;
       inset: 0;
     }
+  }
+
+  &-label {
+    cursor: inherit;
   }
 
   .ride-radio-tiles[aria-invalid] & &-radio:not([data-checked]) {
@@ -111,6 +114,11 @@
   &[data-disabled] {
     color: $Type-Disabled;
     cursor: not-allowed;
+
+    // A click would still give it the focus
+    .ride-radio-tile-radio {
+      pointer-events: none;
+    }
 
     &:has(> [data-checked]) {
       border-color: $Divider;

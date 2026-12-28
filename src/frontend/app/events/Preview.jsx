@@ -18,8 +18,9 @@ import { scheduleTitle } from './forms/schedules';
 import { getTz } from './forms/shared';
 import History from './History/History';
 import VersionStamp from './History/VersionStamp';
+import { getDelayAmount } from './delays';
 import icons, { getConditionIcon, getPreviewIcon } from './icons';
-import { IVR_MAX_LENGTH, PHRASES_LOOKUP } from './references';
+import { IVR_MAX_LENGTH, PHRASES_LOOKUP, ROAD_PENDING } from './references';
 import RIDEDropdown from "../components/shared/dropdown";
 import StatusPill from '../components/shared/StatusPill';
 import Switch from '../components/shared/Switch';
@@ -223,8 +224,19 @@ function previewClass(event, theme, segments) {
 
 // 'Northbound on Highway 97', or 'Both directions on Highway 97'
 function roadHeading(road, direction) {
-  if (!direction) { return road; }
+  if (!direction || road === ROAD_PENDING) { return road; }
   return `${direction} on ${road}`;
+}
+
+// A point, with words in place of its road's name while that is looked up
+function withRoadName(point) {
+  return point?.name === 'pending' ? { ...point, name: ROAD_PENDING } : point || {};
+}
+
+// The road, or both when it ends on another one
+function roadName(start, end, roadsDiffer) {
+  if (!roadsDiffer) { return start.name; }
+  return [start.name, end.name].includes(ROAD_PENDING) ? ROAD_PENDING : `${start.name} to ${end.name}`;
 }
 
 // Which pins aren't on a road
@@ -427,7 +439,8 @@ function LocationRail({ startLines, endLines, km }) {
 
 // Traffic impact, starting with the estimated delay, and a road condition's conditions
 function ImpactCards({ displayed, conditions }) {
-  const { amount, unit } = displayed.delays;
+  const { unit } = displayed.delays;
+  const amount = getDelayAmount(displayed.delays);
 
   return (
     <>
@@ -558,8 +571,8 @@ export default function Preview({
   /* Setup */
   const displayed = event.preview || event;
 
-  const start = displayed.location.start || {};
-  const end = displayed.location.end || {};
+  const start = withRoadName(displayed.location.start);
+  const end = withRoadName(displayed.location.end);
   const isLinear = !!end.name;
 
   const isRoadCondition = event.type === 'ROAD_CONDITION';
@@ -593,7 +606,7 @@ export default function Preview({
   const theme = previewTheme(event, displayed, status);
 
   const roadsDiffer = isLinear && end.name !== start.name;
-  const road = roadsDiffer ? `${start.name} to ${end.name}` : start.name;
+  const road = roadName(start, end, roadsDiffer);
   const segment = selectedSeg || (isRoadCondition && displayed.segment);
   const hasLocation = !!start.name && start.name !== 'error' && end.name !== 'error' && !segment && !isChainup;
 

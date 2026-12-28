@@ -104,6 +104,12 @@
         background: $Blue10;
         color: $BC-Blue;
         outline: none;
+
+        // Reached with the keyboard, also with the pointer resting on it
+        .admin-nav[data-keyboard] & {
+          outline: 1px solid $Focus;
+          outline-offset: -1px;
+        }
       }
 
       svg {

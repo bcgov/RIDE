@@ -566,7 +566,7 @@ export default function PinsLayer({ event, dispatch }) {
       if (point) {
           if (point.nearby.filter((nearby) => nearby.id === id).length === 0) {
             items.push({
-              label: 'Add to reference locations',
+              label: 'Add nearby landmark',
               icon: faCirclePlus,
               action: (e) => {
                 e.stopPropagation();
@@ -576,7 +576,7 @@ export default function PinsLayer({ event, dispatch }) {
             });
           } else {
             items.push({
-              label: 'Remove from reference locations',
+              label: 'Remove nearby landmark',
               icon: faCircleMinus,
               action: (e) => {
                 e.stopPropagation();
