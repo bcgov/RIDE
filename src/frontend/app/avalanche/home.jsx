@@ -71,6 +71,88 @@ function getDraftKm(event, areas) {
   return lengthKm(areas.find((area) => area.id === areaId), start, end) ?? undefined;
 }
 
+// What the panels show: the form's event beside it once it has a start, otherwise a saved one on
+// its own. covered: whether they lie over the controls at the right of the list, which Tab then
+// passes (they can still get the focus back as a panel closes). textFor: the event whose
+// description and IVR are asked for, as the form checks their length with the preview closed too
+function getPanelView(formOpen, event, savedPreview, areas) {
+  if (!formOpen) {
+    return { previewed: savedPreview, covered: !!savedPreview, draftKm: undefined, textFor: savedPreview };
+  }
+
+  const hasStart = !!event.location.start.name;
+  const previewed = event.showPreview && hasStart ? event : null;
+  return {
+    previewed,
+    covered: true,
+    // A draft's length runs along its area between the chosen points; a saved event's along its line
+    draftKm: getDraftKm(previewed, areas),
+    textFor: hasStart ? event : null,
+  };
+}
+
+// The filters' choices and the rows they leave. Superusers see every service area's events
+function getFilterView({ authContext, allServiceAreas, allAreas, events, routes, area, road, loaded }) {
+  const inUserAreas = (id) => !!authContext.is_superuser || (authContext.service_areas || []).includes(id);
+  const serviceAreas = allServiceAreas.filter((serviceArea) => inUserAreas(serviceArea.id));
+  const areas = allAreas.filter((avalancheArea) => inUserAreas(avalancheArea.area));
+
+  // Which roads each service area has areas or events on, as each filter narrows the other
+  const links = [
+    ...areas.map((avalancheArea) => ({ serviceArea: avalancheArea.area, route: avalancheArea.route })),
+    ...events.map((row) => ({ serviceArea: row.service_area, route: rowRoute(row, routes) })),
+  ];
+  const shownServiceAreas = road === ALL_ROADS ? serviceAreas : serviceAreas.filter((serviceArea) => (
+    links.some((link) => link.serviceArea === serviceArea.id && link.route === road.id)
+  ));
+  const shownRoutes = routes.filter((route) => (
+    links.some((link) => link.route === route.id && (area === ALL_AREAS || link.serviceArea === area.id))
+  ));
+
+  // A choice that is gone goes back to all, but not before everything it could come from has loaded
+  const canCheckFilters = loaded && routes.length > 0 && allServiceAreas.length > 0;
+  const isAreaGone = canCheckFilters && area !== ALL_AREAS && !serviceAreas.some(({ id }) => id === area.id);
+  const isRoadGone = canCheckFilters && road !== ALL_ROADS && !isAreaGone && !shownRoutes.some(({ id }) => id === road.id);
+
+  const filtered = area !== ALL_AREAS || road !== ALL_ROADS;
+  const rows = sortRows(events.filter((row) => (
+    (area === ALL_AREAS || row.service_area === area.id) &&
+    (road === ALL_ROADS || rowRoute(row, routes) === road.id)
+  )), routes, allAreas);
+
+  return { shownServiceAreas, shownRoutes, isAreaGone, isRoadGone, filtered, rows };
+}
+
+// The count and the New buttons over the list. Tab passes the buttons while panels cover them
+function Toolbar({ count, covered, newButtonRef, onNew }) {
+  const tabIndex = covered ? -1 : undefined;
+
+  return <>
+    <output>{`${count} active ${count === 1 ? 'event' : 'events'}`}</output>
+
+    <div className="avalanche-new">
+      <Button
+        variant="secondary"
+        icon={faPlus}
+        tabIndex={tabIndex}
+        buttonRef={newButtonRef}
+        onClick={(e) => onNew('Planned event', e.currentTarget)}
+      >
+        New planned event
+      </Button>
+
+      <Button
+        variant="secondary"
+        icon={faPlus}
+        tabIndex={tabIndex}
+        onClick={(e) => onNew('Incident', e.currentTarget)}
+      >
+        New incident
+      </Button>
+    </div>
+  </>;
+}
+
 export default function Home() {
   /* Setup */
   const navigate = useNavigate();
@@ -169,54 +251,24 @@ export default function Home() {
   }, [previewId]);
 
   /* Helpers */
-  // Superusers see every service area's events
-  const inUserAreas = (id) => !!authContext.is_superuser || (authContext.service_areas || []).includes(id);
-  const serviceAreas = allServiceAreas.filter((serviceArea) => inUserAreas(serviceArea.id));
-  const areas = allAreas.filter((avalancheArea) => inUserAreas(avalancheArea.area));
-
-  // Which roads each service area has areas or events on, as each filter narrows the other
-  const links = [
-    ...areas.map((avalancheArea) => ({ serviceArea: avalancheArea.area, route: avalancheArea.route })),
-    ...events.map((row) => ({ serviceArea: row.service_area, route: rowRoute(row, routes) })),
-  ];
-  const shownServiceAreas = road === ALL_ROADS ? serviceAreas : serviceAreas.filter((serviceArea) => (
-    links.some((link) => link.serviceArea === serviceArea.id && link.route === road.id)
-  ));
-  const shownRoutes = routes.filter((route) => (
-    links.some((link) => link.route === route.id && (area === ALL_AREAS || link.serviceArea === area.id))
-  ));
-
-  // A choice that is gone, such as one saved in this browser by another user, goes back to all.
-  // Not before everything it could come from has loaded
-  const canCheckFilters = loaded && areasLoaded && routes.length > 0 && allServiceAreas.length > 0;
-  const isAreaGone = canCheckFilters && area !== ALL_AREAS && !serviceAreas.some(({ id }) => id === area.id);
-  const isRoadGone = canCheckFilters && road !== ALL_ROADS && !isAreaGone && !shownRoutes.some(({ id }) => id === road.id);
+  // A choice that is gone, such as one saved in this browser by another user, goes back to all
+  const {
+    shownServiceAreas, shownRoutes, isAreaGone, isRoadGone, filtered, rows,
+  } = getFilterView({
+    authContext, allServiceAreas, allAreas, events, routes, area, road, loaded: loaded && areasLoaded,
+  });
   if (isAreaGone) { setArea(ALL_AREAS); }
   if (isRoadGone) { setRoad(ALL_ROADS); }
-
-  const filtered = area !== ALL_AREAS || road !== ALL_ROADS;
-  const rows = sortRows(events.filter((row) => (
-    (area === ALL_AREAS || row.service_area === area.id) &&
-    (road === ALL_ROADS || rowRoute(row, routes) === road.id)
-  )), routes, allAreas);
 
   // The preview: the form's event beside it once it has a start, otherwise a saved one on its own
   const savedPreview = useMemo(() => {
     if (previewRow) { return toFormEvent(previewRow); }
     return published && published.id === previewId ? published : null;
   }, [previewRow, published, previewId]);
-  const draftPreview = event.showPreview && event.location.start.name ? event : null;
-  const previewed = formOpen ? draftPreview : savedPreview;
-
-  // The panels lie over the controls at the right of the list, which Tab then passes. They can
-  // still get the focus back as a panel closes
-  const covered = formOpen || !!previewed;
-
-  // A draft's length runs along its area between the chosen points; a saved event's along its line
-  const draftKm = formOpen ? getDraftKm(previewed, allAreas) : undefined;
+  const { previewed, covered, draftKm, textFor } = getPanelView(formOpen, event, savedPreview, allAreas);
 
   // Asked for here, as the form checks its length with the preview closed too
-  const computed = useComputedText(formOpen && event.location.start.name ? event : previewed);
+  const computed = useComputedText(textFor);
 
   const getRowElement = (id) => [...(listRef.current?.querySelectorAll('tr[data-id]') || [])]
     .find((element) => element.dataset.id === id);
@@ -431,30 +483,13 @@ export default function Home() {
   /* Rendering */
   // Sub-components
   // Empty until the list has loaded, so that the table doesn't move down then
-  const toolbar = loaded ? <>
-    <output>{`${rows.length} active ${rows.length === 1 ? 'event' : 'events'}`}</output>
-
-    <div className="avalanche-new">
-      <Button
-        variant="secondary"
-        icon={faPlus}
-        tabIndex={covered ? -1 : undefined}
-        buttonRef={newButtonRef}
-        onClick={(e) => openForm(getInitialAvalancheEvent('Planned event'), e.currentTarget)}
-      >
-        New planned event
-      </Button>
-
-      <Button
-        variant="secondary"
-        icon={faPlus}
-        tabIndex={covered ? -1 : undefined}
-        onClick={(e) => openForm(getInitialAvalancheEvent('Incident'), e.currentTarget)}
-      >
-        New incident
-      </Button>
-    </div>
-  </> : <span />;
+  const toolbar = loaded ?
+    <Toolbar
+      count={rows.length}
+      covered={covered}
+      newButtonRef={newButtonRef}
+      onNew={(type, opener) => openForm(getInitialAvalancheEvent(type), opener)} /> :
+    <span />;
 
   const filters = (
     <AvalancheFilters
