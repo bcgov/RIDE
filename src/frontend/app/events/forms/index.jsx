@@ -31,6 +31,7 @@ import {
 import { g2ll } from "../../components/Map/helpers";
 import { getVisibility } from '../../components/Map/layers/Events';
 import { clearPins } from '../../components/Map/layers/Pins';
+import { isDelayAmount } from '../delays';
 import { getCookie } from '../shared';
 import { API_HOST, CLEARING_TIMEOUT } from '../../env';
 import { AuthContext } from '../../contexts';
@@ -217,6 +218,20 @@ function getIvrProblem(computed) {
     `IVR message exceeds ${IVR_MAX_LENGTH} characters (currently ${length}).` : null;
 }
 
+// What can take the focus; a row's grip is not the field with its error
+const FOCUSABLE = 'input:not([type="hidden"], :disabled), select:not(:disabled), textarea:not(:disabled), '
+  + 'button:not(.event-row-grip, :disabled), [tabindex="0"]:not(.event-row-grip)';
+
+const INVALID_FIELD = ['input', 'select', 'textarea'].map((tag) => `${tag}[aria-invalid="true"]`).join(', ');
+
+// The field to go to for a problem in the form: what is marked with it, or else what is in
+// or beside that, first the one of several fields that is wrong itself
+function getProblemField(marked) {
+  if (marked.matches(FOCUSABLE)) { return marked; }
+  return marked.querySelector(INVALID_FIELD) || marked.querySelector(FOCUSABLE)
+    || marked.parentNode.querySelector(FOCUSABLE);
+}
+
 // The first buttons of the footer: to save the event, and to clear a saved one. An approver
 // clears an event whose clearing was requested, or rejects that
 function MainActions({ event, isApprover, submitLabel, className, onSubmit, onClear }) {
@@ -305,10 +320,23 @@ export class EventForm extends Component {
     };
     this.formRef = createRef();
     this.lastDateProblem = '';
+    this.isEndShown = false;  // End time is on, though it may still be empty
+  }
+
+  // The form takes the focus as it opens, at its heading, so that Tab goes on in it. Not the
+  // whole form: with that focused, no key would scroll it
+  componentDidMount() {
+    // after the menu it was opened from has given the focus back
+    this.focusFrame = requestAnimationFrame(() => {
+      const heading = this.formRef.current.querySelector('.ride-panel-title');
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    });
   }
 
   // The Clear dialog went with the form
   componentWillUnmount() {
+    cancelAnimationFrame(this.focusFrame);
     this.onDialogClosed?.();
   }
 
@@ -325,6 +353,8 @@ export class EventForm extends Component {
       Object.entries(errors).filter(([key]) => values[key] === errorValues[key])
     );
   }
+
+  setEndShown = (shown) => { this.isEndShown = shown; };
 
   // Keeps (or with text null drops) a schedule time that can't be read; no field drops both
   setBadTime = (id, field, text) => {
@@ -457,8 +487,12 @@ export class EventForm extends Component {
       err.additional = 'Contains unsupported special characters';
     }
 
+    if (!isDelayAmount(form.delays?.amount)) { err.delays = 'Enter a whole number'; }
+
     if (form.type === 'Incident') {
-      if (!form.timing.nextUpdate && !form.timing.endTime) {
+      if (this.isEndShown && !form.timing.endTime) { err.endTime = 'Select an end time'; }
+
+      if (!form.timing.nextUpdate && !form.timing.endTime && !this.isEndShown) {
         err['Manage Timing By'] = 'Must set one or both';
       } else {
         if (form.timing.nextUpdate) {
@@ -589,7 +623,13 @@ export class EventForm extends Component {
         const problem = getIvrProblem(text);
         if (!problem) { return save(); }
         setAlertContext?.({ message: problem });
-      }).finally(() => button.disabled = false);
+      }).finally(() => {
+        button.disabled = false;
+        // Turning the button off took its focus, which goes back unless a field has it by now
+        requestAnimationFrame(() => {
+          if (this.isOpen() && document.activeElement === document.body) { button.focus({ preventScroll: true }); }
+        });
+      });
 
     } else {
       if (err.lookup || err.ivr) { setAlertContext?.({ message: err.lookup || err.ivr }); }
@@ -615,9 +655,15 @@ export class EventForm extends Component {
   componentDidUpdate(prevProps, prevState) {
     // Only as problems are found, so fixing one of several doesn't jump back to the first
     if (prevState.errors === this.state.errors) { return; }
-    const box = this.formRef.current?.querySelector('[data-invalid], .error')?.parentNode;
+    const marked = this.formRef.current?.querySelector('[data-invalid], .error');
+    if (!marked) { return; }
+
+    const box = marked.parentNode;
     // With the card's heading, where the problem is right under it
-    (box?.matches('.ride-form-card-body') ? box.parentNode : box)?.scrollIntoView(true);
+    (box.matches('.ride-form-card-body') ? box.parentNode : box).scrollIntoView(true);
+    // After the key press on the button, as Enter would still type a new line in a text area
+    cancelAnimationFrame(this.focusFrame);
+    this.focusFrame = requestAnimationFrame(() => getProblemField(marked)?.focus({ preventScroll: true }));
   }
 
   clearEvent = (id) => {
@@ -828,6 +874,7 @@ export class EventForm extends Component {
                         event={event}
                         dispatch={eventDispatch}
                         isRoadCondition={CONDITIONS_FORMS.includes(event.type)}
+                        onEndShown={this.setEndShown}
                       />
                     }
                   </FormGroup>
@@ -838,7 +885,7 @@ export class EventForm extends Component {
                     }
 
                     { DELAYS_FORMS.includes(event.type) &&
-                      <Delays errors={errors} event={event} dispatch={eventDispatch} />
+                      <Delays event={event} dispatch={eventDispatch} />
                     }
 
                     { event.type &&

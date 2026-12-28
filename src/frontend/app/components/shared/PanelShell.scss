@@ -96,6 +96,11 @@
 
 .ride-panel-title {
   @include panel-title;
+
+  // It can take the focus as a form opens, but is not a control
+  &:focus {
+    outline: none;
+  }
 }
 
 .ride-panel-head--tabbed {

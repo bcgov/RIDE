@@ -106,10 +106,15 @@
   color: $Type-Primary;
 }
 
-// Estimated delay: 96px amount and the unit side by side
+// Estimated delay: 96px amount and the unit side by side, over the error
 .event-delays-body.ride-form-card-body {
-  flex-direction: row;
+  gap: 8px;
   padding-inline: 16px;
+
+  .event-delays-fields {
+    display: flex;
+    gap: 8px;
+  }
 
   .event-delays-amount {
     flex: none;

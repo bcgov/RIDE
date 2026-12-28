@@ -87,8 +87,10 @@ export default function Details({ errors, event, dispatch, lockedCategory }) {
             components={FORM_SELECT_COMPONENTS}
             aria-invalid={!!errors.situation}
             aria-errormessage={errors.situation ? describedBy : undefined}
-            value={[{ value: event.details.situation, label: PHRASES_LOOKUP[event.details.situation] }]}
-            placeholder=""
+            value={event.details.situation
+              ? [{ value: event.details.situation, label: PHRASES_LOOKUP[event.details.situation] }]
+              : null}
+            placeholder="Select one"
             onChange={(changed, action) => {
               if (action.action === 'clear') { return; }
               dispatch({ type: 'set situation', value: changed.value, previous: event.details.situation })

@@ -19,13 +19,15 @@ function initialShown(timing) {
   };
 }
 
-export default function EventTiming({ errors, event, dispatch, isRoadCondition }) {
+// onEndShown: called with whether End time is on, though it may still be empty
+export default function EventTiming({ errors, event, dispatch, isRoadCondition, onEndShown }) {
   /* Setup */
   const { timing } = event;
   const timeZone = event.location.start.timezone;
 
   const nextId = useId();
   const endId = useId();
+  const timingErrorId = useId();
 
   // Refs
   const endRef = useRef();
@@ -54,6 +56,11 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition }
       endRef.current?.focus();
     }
   }, [showEnd]);
+
+  useEffect(() => {
+    onEndShown?.(!isRoadCondition && showEnd);
+    return () => onEndShown?.(false);
+  }, [isRoadCondition, showEnd, onEndShown]);
 
   /* Handlers */
   const setNextUpdate = (value) => dispatch({
@@ -100,6 +107,10 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition }
   };
 
   /* Rendering */
+  // Neither is set, which is an error of both fields
+  const timingError = !timing.nextUpdate && !timing.endTime && errors['Manage Timing By'];
+  const describe = (describedBy) => [timingError && timingErrorId, describedBy].filter(Boolean).join(' ') || undefined;
+
   // Sub components
   const nextField = (
     <FormField label="Next update" htmlFor={nextId} error={errors.nextUpdate}>
@@ -109,8 +120,8 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition }
           label="Next update"
           value={timing.nextUpdate}
           timeZone={timeZone}
-          describedBy={describedBy}
-          invalid={!!errors.nextUpdate}
+          describedBy={describe(describedBy)}
+          invalid={!!(errors.nextUpdate || timingError)}
           onChange={setNextUpdate}
           onClear={clearNextUpdate} />
       )}
@@ -126,8 +137,6 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition }
       </FormCard>
     );
   }
-
-  const timingError = !timing.nextUpdate && !timing.endTime && errors['Manage Timing By'];
 
   return (
     <FormCard
@@ -156,7 +165,7 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition }
       }>
 
       { timingError &&
-        <p className="ride-field-message ride-field-error event-timing-error" data-invalid="">
+        <p id={timingErrorId} className="ride-field-message ride-field-error event-timing-error" data-invalid="">
           {timingError}
         </p>
       }
@@ -171,8 +180,8 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition }
               label="End time"
               value={timing.endTime}
               timeZone={timeZone}
-              describedBy={describedBy}
-              invalid={!!errors.endTime}
+              describedBy={describe(describedBy)}
+              invalid={!!(errors.endTime || timingError)}
               inputRef={endRef}
               onChange={setEndTime} />
           )}

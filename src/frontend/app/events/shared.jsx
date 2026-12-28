@@ -43,6 +43,29 @@ export const gripDots = {
   ],
 };
 
+/* What a screen reader hears as a row is moved, in place of dnd-kit's own words, which have
+ * only the ids of the rows. ids: the rows in their order; getName: the name of one, by its id
+ */
+export function useAnnouncements(ids, getName) {
+  const movedRef = useRef(false);
+  const place = (id) => `position ${ids.indexOf(id) + 1} of ${ids.length}`;
+
+  return {
+    onDragStart: ({ active }) => {
+      movedRef.current = false;
+      return `Picked up ${getName(active.id)}, at ${place(active.id)}.`;
+    },
+    // It starts over its own place, which would replace the words above at once
+    onDragOver: ({ active, over }) => {
+      if (!over || (!movedRef.current && over.id === active.id)) { return undefined; }
+      movedRef.current = true;
+      return `${getName(active.id)} is at ${place(over.id)}.`;
+    },
+    onDragEnd: ({ active, over }) => `${getName(active.id)} was dropped at ${place((over || active).id)}.`,
+    onDragCancel: ({ active }) => `Moving was cancelled. ${getName(active.id)} is back at ${place(active.id)}.`,
+  };
+}
+
 /* A DraggableRow is a container for form fields that participates in a set of
  * rows enclosed by a DraggableRows component.  The parent component provides
  * the drag-and-drop functionality in a vertical list; the row provides the
@@ -165,11 +188,12 @@ export function useKeepFocus(rootRef, fallback) {
  *   gripIcon: icon of the grips, instead of the small dots
  *   rowFooter: (item, index) => content under a filled row
  *   renderRow: lays a row out itself (see DraggableRow); Child may then be left out
+ *   nextField: selector of the row's field to go to once its item is chosen
  *   className: on the list
  */
 export function DraggableRows({
   label, limit=5, itemsSource, Child, childErrors=[], dispatch,
-  section, items=[], noX, noBlank, rowName='row', gripIcon=gripDots, rowFooter, renderRow, className }) {
+  section, items=[], noX, noBlank, rowName='row', gripIcon=gripDots, rowFooter, renderRow, nextField, className }) {
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -190,12 +214,17 @@ export function DraggableRows({
   // The blank row goes away at the limit, or when it's no longer asked for, and the focus with it.
   // This is its field, just filled in. If it's still there, react-select handles the focus
   const filledRef = useRef(null);
+  const chosenRef = useRef(null); // the id just chosen, when its row has a next field
   useLayoutEffect(() => {
-    if (filledRef.current && !filledRef.current.isConnected) {
+    const index = items.findIndex((item) => item.id === chosenRef.current);
+    if (index >= 0) {
+      listRef.current.querySelectorAll('.event-row')[index].querySelector(nextField)?.focus();
+    } else if (filledRef.current && !filledRef.current.isConnected) {
       [...listRef.current.querySelectorAll('.form-select__input')].at(-1).focus();
     }
     filledRef.current = null;
-  }, [items]);
+    chosenRef.current = null;
+  }, [items, nextField]);
 
   const keepFocus = useKeepFocus(listRef, 'input:not([type="hidden"], :disabled)');
   const remove = (id) => {
@@ -206,6 +235,7 @@ export function DraggableRows({
   // change the selected value
   const change = (oldId, newValue) => {
     filledRef.current = oldId === 0 ? document.activeElement : null;
+    chosenRef.current = nextField ? newValue.id : null;
     dispatch({ type: 'update list', section, id: oldId, value: newValue });
   };
 
@@ -225,11 +255,18 @@ export function DraggableRows({
 
   const current = items.map((item) => item.id);
 
+  const getName = (id) => {
+    const index = current.indexOf(id);
+    return items[index]?.label || `${rowName} ${index + 1}`;
+  };
+  const announcements = useAnnouncements(current, getName);
+
   return (
     <div ref={listRef} className={`event-rows ${className || ''}`}>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
+        accessibility={{ announcements }}
         onDragEnd={handleDragEnd}
         modifiers={[restrictToVerticalAxis, restrictToParentElement]}
       >

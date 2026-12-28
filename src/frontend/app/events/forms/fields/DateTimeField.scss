@@ -104,7 +104,7 @@
   }
 }
 
-// Error state, inside a FormField
-.ride-field[data-invalid] .ride-datetime {
+// Error state
+.ride-datetime:has(.ride-datetime-input[aria-invalid="true"]) {
   border-color: $Error;
 }

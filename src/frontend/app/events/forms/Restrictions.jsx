@@ -55,6 +55,7 @@ export default function Restrictions({ event, dispatch }) {
         items={event.restrictions || []}
         section='restrictions'
         dispatch={dispatch}
+        nextField=".ride-field-input"
         className="event-restriction-rows"
       />
     </FormCard>

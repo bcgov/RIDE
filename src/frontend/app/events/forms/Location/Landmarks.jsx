@@ -18,7 +18,7 @@ import { faArrowRotateRight, faInputText, faPlus, faXmark } from '@fortawesome/p
 import { getLandmarkDispatch } from '../../../components/Map/layers/Pins';
 import IconButton from '../../../components/shared/IconButton';
 import Tooltip from '../../../components/shared/Tooltip';
-import { gripDots, useKeepFocus } from '../../shared';
+import { gripDots, useAnnouncements, useKeepFocus } from '../../shared';
 import { addableLandmarks, isLoadingLandmarks, MAX_LANDMARKS } from './candidates';
 import { getNearby } from './helpers';
 import { getLandmarkIcon } from './icons';
@@ -215,6 +215,11 @@ export default function Landmarks({ point, subkey, dispatch, goToFunc, map }) {
   // landmarks, so it waits to be asked
   const refresh = () => getNearby(`set ${subkey}`, point, getLandmarkDispatch(map[subkey], dispatch));
 
+  const announcements = useAnnouncements(
+    selected.map((landmark) => landmark.id),
+    (id) => selected.find((landmark) => landmark.id === id)?.phrase || 'Custom landmark',
+  );
+
   /* Rendering */
   // Main Component
   return (
@@ -227,6 +232,7 @@ export default function Landmarks({ point, subkey, dispatch, goToFunc, map }) {
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          accessibility={{ announcements }}
           onDragEnd={handleDragEnd}
           modifiers={[restrictToVerticalAxis, restrictToParentElement]}>
           <SortableContext items={selected} strategy={verticalListSortingStrategy}>
