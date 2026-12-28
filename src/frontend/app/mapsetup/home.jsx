@@ -318,6 +318,17 @@ export default function Home() {
     select(e.map, feature || null, e.coordinate);
   };
 
+  // the callout makes room for the message at the bottom of the page, as it comes up, changes or goes
+  useEffect(() => {
+    if (!map) { return; }
+
+    const observer = new MutationObserver(() => map.dispatchEvent('change:covers'));
+    observer.observe(document.querySelector('.alerts'), {
+      subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
+    });
+    return () => observer.disconnect();
+  }, [map]);
+
   // an editor places its own
   const editorOpen = !!pinFeature;
   useEffect(() => {

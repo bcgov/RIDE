@@ -15,6 +15,8 @@ const EDGE = 8; // kept clear of the map's edge
 
 // What can lie over the map and hide a card. Filters doesn't once it closes
 const COVERS = '.context-menu.open, .map-filters:not([data-closed])';
+// and the page's message, which is over the map too
+const MESSAGES = '.alerts > .alert:not(.hidden)';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
@@ -25,13 +27,28 @@ function getOverlap(a, b) {
   return width > 0 && height > 0 ? width * height : 0;
 }
 
+// Boxes on the page as boxes on the map
+function getMapBoxes(map, boxes) {
+  const { left, top } = map.getTargetElement().getBoundingClientRect();
+  return boxes.map((box) => [box.left - left, box.top - top, box.right - left, box.bottom - top]);
+}
+
 function getCovers(map) {
-  const target = map.getTargetElement();
-  const { left, top } = target.getBoundingClientRect();
-  return [...target.querySelectorAll(COVERS)].map((el) => {
-    const box = el.getBoundingClientRect();
-    return [box.left - left, box.top - top, box.right - left, box.bottom - top];
-  });
+  const covers = [...map.getTargetElement().querySelectorAll(COVERS)];
+  return getMapBoxes(map, covers.map((el) => el.getBoundingClientRect()));
+}
+
+// Where a message ends up, without the motion it comes in with
+function getMessages(map) {
+  return getMapBoxes(map, [...document.querySelectorAll(MESSAGES)].map((el) => {
+    const parent = el.parentElement.getBoundingClientRect();
+    return new DOMRect(parent.left + el.offsetLeft, parent.top + el.offsetTop, el.offsetWidth, el.offsetHeight);
+  }));
+}
+
+// The tops that lift a card just clear of a message its usual place above the marker reaches
+function getLiftedTops(messages, above, height) {
+  return messages.map(([, top]) => top - EDGE - height).filter((top) => top < above);
 }
 
 // Puts the overlay above and right of the marker at the coordinate, or on another side where
@@ -62,7 +79,9 @@ export function placeCallout(map, overlay, coordinate) {
   let place = places[0];
   if (isOnMap) {
     const view = [EDGE, EDGE, size[0] - EDGE, size[1] - EDGE];
-    const covers = getCovers(map);
+    const messages = getMessages(map);
+    const covers = [...getCovers(map), ...messages];
+    places.push(...getLiftedTops(messages, above, height).flatMap((top) => [[right, top], [left, top]]));
     const seen = places.map((corner) => {
       const box = [...corner, corner[0] + width, corner[1] + height];
       return Math.round(covers.reduce((area, cover) => area - getOverlap(box, cover), getOverlap(box, view)));
