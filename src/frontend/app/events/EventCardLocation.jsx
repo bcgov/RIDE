@@ -27,8 +27,10 @@ function Point({ label, references }) {
   );
 }
 
-/** Road, reference lines, ID and service area for event list cards (Active, Awaiting approval). */
-export function EventCardLocation({ event }) {
+/** Road, reference lines, ID and service area for event list cards (Active, Awaiting approval).
+ * The two parts have the ids `${id}-place` and `${id}-meta`.
+ */
+export function EventCardLocation({ event, id }) {
   /* Hooks */
   // Selectors
   const area = useSelector((state) =>
@@ -51,7 +53,7 @@ export function EventCardLocation({ event }) {
   // Main Component
   return (
     <>
-      <div className="event-card-place">
+      <div id={`${id}-place`} className="event-card-place">
         {hasReference
           ? <>
               <div className="event-card-road">{road}</div>
@@ -66,7 +68,7 @@ export function EventCardLocation({ event }) {
         }
       </div>
 
-      <div className="event-card-meta">
+      <div id={`${id}-meta`} className="event-card-meta">
         <span>{event.id} v{event.version}</span>
         {area && <span className="event-card-area">{area.name} ({area.sortingOrder})</span>}
       </div>

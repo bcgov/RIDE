@@ -24,7 +24,34 @@ import { getIconAndStroke } from '../../events/icons';
 import { selectFeature } from './helpers';
 import './map.scss';
 
-const Input = (props) => <components.Input {...props} isHidden={false} />;
+// The keys that move through the suggestions
+const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']);
+
+// Enter takes the first suggestion until another is chosen, so it is read out as they load.
+// From then on react-select says where the user is
+const FIRST_SUGGESTION = {
+  onFocus: ({ focused, label, options }) => (
+    `${label}, ${options.indexOf(focused) + 1} of ${options.length}, press Enter to select.`
+  ),
+};
+
+// Only expanded while there is a list, and only pointing at a suggestion once the keys move
+// through them: the first keeps its id as the user types on, so a new one would go unheard
+const Input = (props) => {
+  const { menuIsOpen, options, isNavigating } = props.selectProps;
+  const expanded = menuIsOpen && options.length > 0;
+
+  return (
+    <components.Input
+      {...props}
+      isHidden={false}
+      aria-haspopup="listbox"
+      aria-expanded={expanded}
+      aria-controls={expanded ? props['aria-controls'] : undefined}
+      aria-activedescendant={expanded && isNavigating ? props['aria-activedescendant'] : undefined}
+    />
+  );
+};
 
 const DropdownIndicator = (props) => {
   // An event found by its number leaves nothing in the field to clear
@@ -95,9 +122,16 @@ function getIcon(data) {
   return OPTION_ICON[data.source];
 }
 
-const CustomOption = ({ data, label, innerProps, innerRef, isFocused }) => {
+const CustomOption = ({ data, label, innerProps, innerRef, isFocused, selectProps }) => {
+  const isActive = isFocused && selectProps.isNavigating;
+
   return (
-    <div ref={innerRef} className={`option ${isFocused ? 'focused' : ''}`} {...innerProps}>
+    <div
+      {...innerProps}
+      ref={innerRef}
+      className={`option ${isFocused ? 'focused' : ''} ${isActive ? 'active' : ''}`}
+      aria-selected={isFocused}
+    >
       <div className='option-icon'>{getIcon(data)}</div>
       <div className='option-label'>{label}</div>
     </div>
@@ -199,7 +233,7 @@ async function getLocations(addressInput, store) {
         label: event.id,
         location: event.location.start.coords,
         source: 'tickets',
-        icon: <img src={icon} />,
+        icon: <img src={icon} alt="" />,
       }];
     }
     return [];
@@ -242,7 +276,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   const debuggingIsOn = useContext(DebuggingContext);
   const [ base, setBase ] = useState('vector')
   const [ searchInput, setSearchInput ] = useState('');
-  const [ isSearching, setIsSearching ] = useState(false);  // typed since the last choice
+  const [ isNavigating, setIsNavigating ] = useState(false);  // through the suggestions, by key
 
   const click = useCallback((e) => {
     clickHandler(e, eventRef.current);
@@ -285,19 +319,27 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           ref={searchRef}
           inputValue={searchInput}
           controlShouldRenderValue={false}
-          onInputChange={(newValue, { action }) => {
-            if (action === 'input-change') {
-              setSearchInput(newValue);
-              setIsSearching(true);
+          isNavigating={isNavigating}
+          ariaLiveMessages={isNavigating ? undefined : FIRST_SUGGESTION}
+          onKeyDown={(e) => {
+            const { menuIsOpen, options } = searchRef.current.props;
+            if (options.length) {
+              if (NAVIGATION_KEYS.has(e.key)) { setIsNavigating(true); }
+            } else if (!menuIsOpen && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+              e.preventDefault();  // nothing to open, not even to say that nothing matches
             }
           }}
-          blurInputOnSelect={true}
+          onInputChange={(newValue, { action }) => {
+            setIsNavigating(false);
+            if (action === 'input-change') { setSearchInput(newValue); }
+          }}
           loadOptions={(input) => getLocations(input, store)}
           placeholder="Search"
           aria-label="Search location"
           classNamePrefix="geosearch"
           openMenuOnFocus={false}
-          menuIsOpen={isSearching}
+          openMenuOnClick={false}
+          tabSelectsValue={false}
           noOptionsMessage={(e) => e.inputValue && e.inputValue.length > 2 ? 'No matches' : null }
           components={{
             IndicatorSeparator: () => null,
@@ -324,7 +366,6 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
               return;
             }
             if (e?.location) {
-              setIsSearching(false);
               const coordinate = ll2g(e.location);
               map.getView().animate({ center: coordinate, duration: 500, zoom: 12 });
               if (e.source !== 'tickets') {

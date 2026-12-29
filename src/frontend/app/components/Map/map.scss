@@ -186,6 +186,11 @@
         color: $BC-Blue;
       }
 
+      &.active {
+        outline: 2px solid $Focus;
+        outline-offset: -2px;
+      }
+
       .fa-road, .fa-traffic-light-stop {
         color: $Gold110;
         --fa-secondary-color: #{$BC-Yellow};

@@ -5,7 +5,6 @@ import { useRef } from 'react';
 import { useSelector } from 'react-redux';
 
 // External imports
-import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faArrowUpArrowDown, faChevronDown, faMagnifyingGlass, faRoad, faSliders, faXmark
@@ -38,9 +37,10 @@ function AreaIcon() {
 
 // Outlined button that opens a list of options to choose one from. Its text doesn't
 // change with a filter, so that nothing beside or under it moves; the list's count line
-// names what is chosen.
+// names what is chosen. The control is an unseen native select over it, as custom lists
+// don't work reliably with Windows Narrator (DBC22-6735).
 // Props:
-//   name: what is chosen, for screen readers ("Type")
+//   name: of the select, for screen readers
 //   label: text on the button
 //   icon: a Font Awesome icon definition, or an element
 //   options: [{ value, label }]
@@ -49,28 +49,24 @@ function AreaIcon() {
 //   className
 //   onChange: called with the option chosen
 function FilterMenu({ name, label, icon, options, value, active, className, onChange }) {
-  return (
-    <Listbox value={value} by="value" onChange={onChange}>
-      <ListboxButton
-        className={`event-filter ${active ? 'active' : ''} ${className || ''}`}
-        aria-label={`${name}: ${value.label}`}>
-        {icon.iconName ? <FontAwesomeIcon icon={icon} aria-hidden="true" /> : icon}
-        <span className="event-filter-label">{label}</span>
-        <FontAwesomeIcon icon={faChevronDown} className="event-filter-chevron" aria-hidden="true" />
-      </ListboxButton>
+  // A saved choice can be missing from the options, such as a road while the roads load
+  const shown = options.some((option) => option.value === value.value) ? options : [...options, value];
 
-      <ListboxOptions
-        transition
-        modal={false}
-        anchor={{ to: 'bottom start', gap: 4, padding: 12 }}
-        className="event-filter-menu">
-        {options.map((option) => (
-          <ListboxOption key={option.value} value={option} className="event-filter-option">
-            {option.label}
-          </ListboxOption>
+  return (
+    <div className={`event-filter ${active ? 'active' : ''} ${className || ''}`}>
+      {icon.iconName ? <FontAwesomeIcon icon={icon} aria-hidden="true" /> : icon}
+      <span className="event-filter-label" aria-hidden="true">{label}</span>
+      <FontAwesomeIcon icon={faChevronDown} className="event-filter-chevron" aria-hidden="true" />
+
+      <select
+        aria-label={name}
+        value={value.value ?? ''}
+        onChange={(e) => onChange(shown.find((option) => String(option.value ?? '') === e.target.value))}>
+        {shown.map((option) => (
+          <option key={option.value ?? ''} value={option.value ?? ''}>{option.label}</option>
         ))}
-      </ListboxOptions>
-    </Listbox>
+      </select>
+    </div>
   );
 }
 

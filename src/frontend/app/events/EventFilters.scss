@@ -15,6 +15,7 @@
 }
 
 .event-filter {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -27,14 +28,13 @@
   font-size: 12px;
   line-height: 18px;
   color: $Type-Primary;
-  cursor: pointer;
 
   &:hover {
     border-color: $Border-dark;
     background: $Grey-invert;
   }
 
-  &:focus-visible, &[data-open] {
+  &:has(:focus-visible) {
     border-color: $Border-dark;
     background: $White;
     outline: 2px solid $Focus;
@@ -89,43 +89,16 @@
     }
   }
 
-  // On a layer over the page, so the list doesn't clip it
-  &-menu {
-    z-index: 10;
-    box-sizing: border-box;
-    min-width: max(var(--button-width), 160px);
-    --anchor-max-height: 360px;
-    padding: 4px 0;
-    border-radius: 4px;
-    background: $White;
-    box-shadow: $Shadow-depth-8;
-    outline: 1px solid rgba(0, 0, 0, 0.05);
-    transition: opacity 100ms ease-out;
-
-    &[data-closed] {
-      opacity: 0;
-    }
-
-    @include reduced-motion {
-      transition: none;
-    }
-  }
-
-  &-option {
-    padding: 6px 8px;
+  // Its list has these colours too
+  select {
+    position: absolute;
+    inset: -1px;
+    width: calc(100% + 2px);
     font-size: 14px;
-    line-height: 20px;
     color: $Type-Primary;
+    background: $White;
+    opacity: 0;
     cursor: pointer;
-
-    &[data-selected] {
-      background: $Blue10;
-      color: $BC-Blue;
-    }
-
-    &[data-focus] {
-      background: $Grey20;
-    }
   }
 }
 

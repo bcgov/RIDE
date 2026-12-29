@@ -1,3 +1,6 @@
+// React
+import { useId } from 'react';
+
 // External imports
 import { formatDistanceStrict } from 'date-fns';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -42,12 +45,14 @@ function getPillType({ timingStatus, delta }) {
   return delta < ONE_DAY_MS ? 'hours' : 'days';
 }
 
-function TimePill({ event }) {
+// label: what the time is to, for screen readers, where the card doesn't say
+function TimePill({ event, id, label }) {
   const pillType = getPillType(event);
 
   return (
-    <span className={`event-card-pill event-card-pill--${pillType}`}>
+    <span id={id} className={`event-card-pill event-card-pill--${pillType}`}>
       <FontAwesomeIcon icon={PILL_ICONS[pillType]} aria-hidden="true" />
+      {label && <span className="sr-only">{label}</span>}
       {formatDistanceStrict(event.delta, 0)}
     </span>
   );
@@ -79,6 +84,14 @@ export default function EventCard(props) {
 
   const status = STATUSES[event.timingStatus];
   const { title, situation } = getHeading(event);
+  const hasDue = event.timingStatus !== 'none';
+
+  /* Hooks */
+  // For screen readers the button is named after all the card says
+  const id = useId();
+  const nameIds = [
+    'title', situation && 'situation', 'status', hasDue && 'due', 'place', 'meta',
+  ].filter(Boolean).map((part) => `${id}-${part}`).join(' ');
 
   /* Rendering */
   // Main Component
@@ -87,13 +100,15 @@ export default function EventCard(props) {
       {/* Takes the clicks of all that is in it; the button below is the control */}
       <div className={`event-card ${selected ? 'selected' : ''}`} role="none" onClick={onOpen}>
         <div className="event-card-head">
-          <span className={`event-card-status event-card-status--${request ? 'request' : event.timingStatus}`}>
+          <span
+            id={`${id}-status`}
+            className={`event-card-status event-card-status--${request ? 'request' : event.timingStatus}`}>
             <FontAwesomeIcon icon={request ? faCircleExclamationOutline : status.icon} aria-hidden="true" />
             {request || status.text}
           </span>
 
-          {event.timingStatus !== 'none' &&
-            <TimePill event={event} />
+          {hasDue &&
+            <TimePill event={event} id={`${id}-due`} label={request && status.text} />
           }
 
           {onEdit &&
@@ -114,17 +129,24 @@ export default function EventCard(props) {
         <div className="event-card-title">
           <div className="event-card-text">
             {/* Its click goes on to the card, for keyboard users */}
-            <button type="button" className="event-card-open" aria-current={selected || undefined}>{title}</button>
+            <button
+              type="button"
+              id={`${id}-title`}
+              className="event-card-open"
+              aria-labelledby={nameIds}
+              aria-current={selected || undefined}>
+              {title}
+            </button>
 
             {situation &&
-              <div className="event-card-situation">{situation}</div>
+              <div id={`${id}-situation`} className="event-card-situation">{situation}</div>
             }
           </div>
 
           <img className="event-card-icon" src={getCardIcon(event)} alt="" />
         </div>
 
-        <EventCardLocation event={event} />
+        <EventCardLocation event={event} id={id} />
 
         {onReview &&
           <button
