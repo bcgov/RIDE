@@ -54,10 +54,13 @@ class RideSocialAdapter(DefaultSocialAccountAdapter):
             return
 
         # DBC22-8107: linking keeps the existing user's details, so fill in any
-        # that are blank from the provider's
-        for field in ('first_name', 'last_name', 'email'):
-            if not getattr(ride_user, field):
-                setattr(ride_user, field, getattr(sociallogin.user, field))
+        # that are blank from the provider's.  The name is filled in as a whole,
+        # as one field may already hold the full name.
+        if not ride_user.get_full_name():
+            ride_user.first_name = sociallogin.user.first_name
+            ride_user.last_name = sociallogin.user.last_name
+        if not ride_user.email:
+            ride_user.email = sociallogin.user.email
 
         # Link imported DIT user to social account; this saves the user
         sociallogin.connect(request, ride_user)

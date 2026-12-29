@@ -498,6 +498,15 @@ class TestSocialLoginLinking(TestCase):
         self.assertEqual(user.get_full_name(), 'Janie Smythe')
         self.assertEqual(user.email, 'janie@example.com')
 
+    def test_keeps_full_name_held_in_one_field(self):
+        user = get_user_model().objects.create_user(username='idir__JSMITH', first_name='Jane Smith')
+
+        self.sign_in(given_name='Jane', family_name='Smith', email='jane.smith@example.com')
+
+        user.refresh_from_db()
+        self.assertEqual(user.get_full_name(), 'Jane Smith')
+        self.assertEqual(user.email, 'jane.smith@example.com')
+
     def test_links_without_name_or_email_claims(self):
         user = get_user_model().objects.create_user(username='idir__JSMITH')
 
