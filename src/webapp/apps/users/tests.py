@@ -1,11 +1,11 @@
 from types import SimpleNamespace
 
-from allauth.socialaccount.models import SocialAccount
+from allauth.socialaccount.models import SocialAccount, SocialLogin
 from django.contrib.auth import get_user_model
-from django.test import TestCase, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 
 from apps.users.serializers import RIDEUserSerializer
-from config.adapter import get_oidc_claims
+from config.adapter import RideSocialAdapter, get_oidc_claims
 
 
 class TestGetOidcClaims(SimpleTestCase):
@@ -454,3 +454,75 @@ class TestAccessRequest(TestCase):
             self.users()
 
         self.assertEqual(len(no_requests), len(two_requests))
+
+
+class TestSocialLoginLinking(TestCase):
+    ''' DBC22-8107: signing in to a user that was created ahead of time '''
+
+    def sign_in(self, provider='idir', **claims):
+        request = RequestFactory().get('/')
+        request.session = {}
+        adapter = RideSocialAdapter()
+        claims = {'identity_provider': 'azureidir', 'idir_username': 'JSMITH', **claims}
+        login = SocialLogin(
+            user=get_user_model()(),
+            account=SocialAccount(provider=provider, uid='abc123', extra_data={'userinfo': claims}),
+        )
+        adapter.populate_user(request, login, {
+            'email': claims.get('email'),
+            'first_name': claims.get('given_name'),
+            'last_name': claims.get('family_name'),
+        })
+        login.lookup()
+        adapter.pre_social_login(request, login)
+        return login
+
+    def test_fills_in_blank_name_and_email(self):
+        user = get_user_model().objects.create_user(username='idir__jsmith')
+
+        login = self.sign_in(given_name='Jane', family_name='Smith', email='jane.smith@example.com')
+
+        user.refresh_from_db()
+        self.assertEqual(login.user, user)
+        self.assertEqual(user.socialaccount_set.count(), 1)
+        self.assertEqual(user.get_full_name(), 'Jane Smith')
+        self.assertEqual(user.email, 'jane.smith@example.com')
+
+    def test_keeps_existing_name_and_email(self):
+        user = get_user_model().objects.create_user(
+            username='idir__JSMITH', first_name='Janie', last_name='Smythe', email='janie@example.com')
+
+        self.sign_in(given_name='Jane', family_name='Smith', email='jane.smith@example.com')
+
+        user.refresh_from_db()
+        self.assertEqual(user.get_full_name(), 'Janie Smythe')
+        self.assertEqual(user.email, 'janie@example.com')
+
+    def test_links_without_name_or_email_claims(self):
+        user = get_user_model().objects.create_user(username='idir__JSMITH')
+
+        self.sign_in()
+
+        user.refresh_from_db()
+        self.assertEqual(user.socialaccount_set.count(), 1)
+        self.assertEqual(user.email, '')
+
+    def test_splits_bceid_full_name(self):
+        user = get_user_model().objects.create_user(username='bceid__JSMITH')
+
+        self.sign_in(provider='bceid', identity_provider='bceidboth', bceid_username='JSMITH',
+                     given_name='Jane Smith', email='jane.smith@example.com')
+
+        user.refresh_from_db()
+        self.assertEqual((user.first_name, user.last_name), ('Jane', 'Smith'))
+
+    def test_leaves_user_linked_to_another_account_alone(self):
+        user = get_user_model().objects.create_user(username='idir__JSMITH')
+        other = get_user_model().objects.create_user(username='other')
+        SocialAccount.objects.create(user=other, provider='idir', uid='abc123')
+
+        self.sign_in(given_name='Jane', family_name='Smith', email='jane.smith@example.com')
+
+        user.refresh_from_db()
+        self.assertEqual(user.email, '')
+        self.assertFalse(user.socialaccount_set.exists())

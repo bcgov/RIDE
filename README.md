@@ -346,9 +346,10 @@ comma-separated, for example `JSMITH,ABROWN`, and each run makes them
 superusers. An IDIR that has signed in before keeps its user. One that hasn't
 gets an `idir__` user with no password, and `config/adapter.py` links that user
 to the IDIR the first time the person signs in, so nobody else can use it. The
-admins join TMCBC Operators and create events in the same areas as `--user`.
-Only set this for PR previews and local stacks. When it's empty, nothing
-happens.
+user's name and email address are blank until then, and that sign-in fills them
+in from the IDIR. The admins join TMCBC Operators and create events in the same
+areas as `--user`. Only set this for PR previews and local stacks. When it's
+empty, nothing happens.
 
 The command only exists in images built with `INCLUDE_SEED_DATA=true`. The
 local stack and dev builds pass it. Test and UAT builds don't, and prod
