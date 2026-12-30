@@ -44,6 +44,7 @@ COPY --from=development-dependencies-env /app/build/client /usr/share/nginx/html
 COPY ./compose/frontend/default.conf /etc/nginx/conf.d/default.conf
 COPY ./compose/frontend/security_headers.conf /etc/nginx/conf.d/security_headers.conf
 COPY ./compose/frontend/security_headers_admin.conf /etc/nginx/conf.d/security_headers_admin.conf
+COPY ./compose/frontend/security_headers_open511_help.conf /etc/nginx/conf.d/security_headers_open511_help.conf
 
 # Runtime env injection hook (This will be run by an initContainer in OpenShift)
 COPY --chmod=755 ./compose/frontend/generate-config.sh /tmp/generate-config.sh

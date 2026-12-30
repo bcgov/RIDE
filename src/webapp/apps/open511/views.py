@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from apps.events.models import ID_PLACEHOLDER_NOTE, Event, TrafficImpact
 
-from . import documents
+from . import documents, openapi
 from .constants import BASE_PATH, DOCUMENT_MAX_AGE, ERROR_MAX_AGE, ERROR_NOT_FOUND, EVENT_MAX_AGE, JURISDICTION_ID, path, public_url
 from .errors import Open511Error
 from .filters import EXCLUDED_EVENT_TYPES, filter_events, page, parse_pagination
@@ -127,6 +127,18 @@ class JurisdictionGeography(Open511View):
 class Areas(Open511View):
     def get(self, request):
         return Response(documents.areas())
+
+
+class OpenAPI(Open511View):
+    ''' The API's OpenAPI document, always JSON '''
+
+    renderer_classes = [Open511JSONRenderer]
+
+    def perform_content_negotiation(self, request, force=False):
+        return super().perform_content_negotiation(request, force=True)
+
+    def get(self, request):
+        return Response(openapi.document(request))
 
 
 class NotFound(Open511View):
