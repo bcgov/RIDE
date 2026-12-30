@@ -65,8 +65,6 @@ def jurisdiction():
             'license_url': JURISDICTION_LICENSE_URL,
             'timezone': JURISDICTION_TIMEZONE,
             'email': JURISDICTION_EMAIL,
-            '+emergency_message': None,
-            '+ivr_message': None,
         }],
         'meta': resource_meta(path('jurisdiction')),
     }

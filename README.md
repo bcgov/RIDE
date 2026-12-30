@@ -562,6 +562,8 @@ inactive event" action makes to advance the id sequence. It differs from the ori
   served at `/api/open511` without the trailing slash.
 - The discovery document links to `jurisdiction`; the original's JSON linked
   to `/help`, which RIDE doesn't serve.
+- The jurisdiction resource has no `emergency_message` or `ivr_message`, which
+  the original used for alerts. Events still have their `ivr_message`.
 - Only v1 is mirrored. `/v2/events`, a separate and differently shaped API on
   the original host, isn't needed by consumers moving to RIDE.
 - The order is the same on every page. The original listed events in storage
