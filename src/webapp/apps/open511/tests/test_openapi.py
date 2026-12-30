@@ -219,11 +219,12 @@ class TestHelpPage(TestCase):
         url = self.client.get(f'{API}/jurisdiction').json()['jurisdictions'][0]['description_url']
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response['Content-Type'], 'text/html; charset=utf-8')
+        self.assertEqual(response['Content-Type'], 'text/html')
         self.assertEqual(response['Cache-Control'], 'public, max-age=3600')
         self.assertNotIn('Vary', response)
 
-        page = response.content.decode()
+        page = response.getvalue().decode()
+        self.assertIn('<meta charset="utf-8">', page)
         # The Content-Security-Policy for the page blocks inline scripts
         self.assertNotRegex(page, r'<script(?![^>]*\bsrc=)')
         # Everything it loads is served here, at a path that works behind a gateway
@@ -233,11 +234,16 @@ class TestHelpPage(TestCase):
             self.assertEqual(self.client.get(f'{API}/{link}').status_code, 200, link)
 
     def test_assets(self):
-        for name, (_, content_type) in help_page.ASSETS.items():
+        types = {'.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png'}
+        for name, file in help_page.ASSETS.items():
             response = self.client.get(f'{API}/help/{name}')
-            self.assertEqual(response['Content-Type'], content_type)
+            self.assertEqual(response['Content-Type'], types[file.suffix], name)
             self.assertEqual(response['Cache-Control'], 'public, max-age=3600')
-            self.assertGreater(len(response.content), 100, name)
+            self.assertEqual(response.getvalue(), file.read_bytes(), name)
+
+            # Not sent again to a browser that has it
+            again = self.client.get(f'{API}/help/{name}', HTTP_IF_MODIFIED_SINCE=response['Last-Modified'])
+            self.assertEqual(again.status_code, 304, name)
 
     def test_other_files_not_served(self):
         for name in ('', 'help.html', 'introduction.md', 'swagger-ui-bundle.js.map', '../openapi.py', 'help.jsx'):
