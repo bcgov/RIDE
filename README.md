@@ -562,7 +562,7 @@ inactive event" action makes to advance the id sequence. It differs from the ori
   headers. The original returned an HTML page. The discovery document is also
   served at `/api/open511` without the trailing slash.
 - The discovery document links to `jurisdiction`; the original's JSON linked
-  to `/help`, which RIDE doesn't serve.
+  to `/help`.
 - The jurisdiction resource has no `emergency_message` or `ivr_message`, which
   the original used for alerts. Events still have their `ivr_message`.
 - Only v1 is mirrored. `/v2/events`, a separate and differently shaped API on
@@ -582,7 +582,8 @@ inactive event" action makes to advance the id sequence. It differs from the ori
   safety drills and so on), so those events are served with an empty
   `event_subtypes` and match no `event_subtype` value.
 - Archived events from before RIDE aren't available.
-- There's no `/help` page yet, and no rate limit.
+- `/help` is Swagger UI, not the original's page (see below).
+- There's no rate limit.
 - Responses say how long caches may keep them (`Cache-Control`): 30 seconds
   for events, an hour for the other resources, 30 seconds for errors, and
   never for preflight requests. The values are in `apps/open511/constants.py`.
@@ -590,6 +591,25 @@ inactive event" action makes to advance the id sequence. It differs from the ori
 The 11 areas and the jurisdiction details are constants in
 `apps/open511/constants.py`, and the province boundary is
 `apps/open511/data/jurisdiction_geography.json`, copied from the original API.
+
+#### Documentation page
+
+`/api/open511/help` documents the API for its consumers, and lets them try
+requests. It's Swagger UI, showing the OpenAPI document at
+`/api/open511/openapi.json`. That's built in `apps/open511/openapi.py`, and
+its introduction is `apps/open511/docs/introduction.md`. Much of the text comes
+from the original API's help page.
+
+The document is written by hand, so update it when the API changes.
+`tests/test_openapi.py` checks real responses, parameters and links against it.
+
+Swagger UI's files come from the `drf-spectacular-sidecar` package, which is
+only used for them. `apps/open511/help_page.py` serves them under
+`/api/open511/help/` rather than `/static`, so the page works through a gateway
+that forwards only the API. nginx gives `/api/open511/help` its own
+`Content-Security-Policy`
+(`compose/frontend/security_headers_open511_help.conf`), as the one for the
+rest of RIDE blocks Swagger UI's scripts.
 
 #### Behind a gateway
 
@@ -683,7 +703,7 @@ approver or an admin.
 | `/api/events` | Events CRUD, plus `GET /api/events/relevant`, `GET /api/events/<id>/history`, `GET /api/events/<id>/diffs` and `POST /api/events/description` (previews the generated description). `relevant` leaves out cleared bulk road conditions and chain-ups, and it's what DriveBC reads. Creating or editing needs a signed-in user whose service areas include the start point |
 | `/api/events/pending` | Pending versions awaiting approval. Needs a signed-in user |
 | `GET /api/events/closures` | Closed network segments in On Route API format, for incidents and for planned events that have started. Public |
-| `GET /api/open511/` | The Open511 API: `events`, `events/drivebc.ca/<id>`, `areas`, `jurisdiction` and `jurisdictiongeography`, in JSON or XML, and KML for events. See [Open511 API](#open511-api). Public |
+| `GET /api/open511/` | The Open511 API: `events`, `events/drivebc.ca/<id>`, `areas`, `jurisdiction` and `jurisdictiongeography`, in JSON or XML, and KML for events. Documented at `/api/open511/help`. See [Open511 API](#open511-api). Public |
 | `/api/rcs` | Bulk road conditions, one per segment (the active one, or the last one cleared), plus `POST /api/rcs/clear`, `/api/rcs/confirm` and `/api/rcs/bulk_update` |
 | `/api/chainup-events` | Chain-up events, plus `POST /api/chainup-events/toggle` and `/api/chainup-events/reconfirm` |
 | `/api/notes` | Notes on events |
