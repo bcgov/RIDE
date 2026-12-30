@@ -70,13 +70,16 @@ class TestStaticResources(TestCase):
         self.assertEqual(jurisdiction['timezone'], 'America/Vancouver')
         self.assertEqual(jurisdiction['languages'], ['en'])
         self.assertEqual(list(self.get('/api/open511/jurisdiction').json()['meta']), ['url', 'version', 'up_url'])
-        self.assertIsNone(jurisdiction['+emergency_message'])
+        # Emergency messages, which the original had, aren't served
+        self.assertNotIn('+emergency_message', jurisdiction)
+        self.assertNotIn('+ivr_message', jurisdiction)
 
         root = self.get_xml('/api/open511/jurisdiction')
         element = root.find('jurisdictions/jurisdiction')
         self.assertEqual(element.findtext('email'), 'DriveBC@gov.bc.ca')
         self.assertEqual(element.find('link[@rel="geography"]').get('href'), '/api/open511/jurisdictiongeography')
-        self.assertIsNotNone(element.find(f'{EXT}ivr_message'))
+        self.assertIsNone(element.find(f'{EXT}emergency_message'))
+        self.assertIsNone(element.find(f'{EXT}ivr_message'))
 
     def test_jurisdiction_geography(self):
         data = self.get('/api/open511/jurisdictiongeography').json()

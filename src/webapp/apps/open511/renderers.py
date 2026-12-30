@@ -187,8 +187,6 @@ def jurisdiction_body(data):
         + link('geography', j['geography_url'])
         + link('license', j['license_url'])
         + '<languages>' + ''.join(element('language', lang) for lang in j['languages']) + '</languages>'
-        + extension('emergency_message', j['+emergency_message'])
-        + extension('ivr_message', j['+ivr_message'])
         + '</jurisdiction>'
         for j in data['jurisdictions']
     )
