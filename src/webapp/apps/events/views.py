@@ -426,18 +426,21 @@ class ChainUps(Events):
             return Response({'error': 'active must be a boolean'}, status=status.HTTP_400_BAD_REQUEST)
 
         toggled_events = []
+        unchanged_events = []  # someone else already gave it that status
         try:
             with transaction.atomic():
                 self.lock_chainups(chainupPks)
                 for chainup_pk in chainupPks:
                     try:
-                        chainup = ChainUp.objects.get(uuid=chainup_pk)
-                        existing_event = Event.objects.filter(chainup=chainup, event_type=EventType.CHAIN_UP, latest=True).order_by('-created').first()
+                        # The page can have an earlier version, from before someone edited it
+                        chainup_id = ChainUp.objects.get(uuid=chainup_pk).id
+                        chainup = ChainUp.current.get(id=chainup_id)
+                        existing_event = Event.objects.filter(chainup__id=chainup_id, event_type=EventType.CHAIN_UP, latest=True).order_by('-created').first()
 
                         is_active = bool(existing_event and existing_event.status == 'Active')
                         if active == is_active:  # already done, e.g. by an overlapping request
                             if existing_event:
-                                toggled_events.append(
+                                unchanged_events.append(
                                     ChainUpEventSerializer(existing_event, context={'request': request}).data
                                 )
                             continue
@@ -456,7 +459,7 @@ class ChainUps(Events):
                         default_event_data = {
                             'id': existing_event.id if existing_event and next_status == 'Inactive' else None,
                             'type': EventType.CHAIN_UP.value,
-                            'chainup': chainup_pk,
+                            'chainup': str(chainup.uuid),
                             'geometry': geometry_geojson,
                             'location': {
                                 'start': {'coords': chainup.primary_point.coords},
@@ -494,7 +497,10 @@ class ChainUps(Events):
             # Roll back the whole batch and surface the Open511 sync error to the frontend
             return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response({'status': status.HTTP_202_ACCEPTED, 'data': toggled_events}, status=status.HTTP_202_ACCEPTED)
+        return Response(
+            {'status': status.HTTP_202_ACCEPTED, 'data': toggled_events, 'unchanged': unchanged_events},
+            status=status.HTTP_202_ACCEPTED,
+        )
 
     @action(detail=False, methods=['post'], url_path='reconfirm')
     def reconfirm_chainups(self, request):

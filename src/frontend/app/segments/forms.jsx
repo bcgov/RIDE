@@ -10,7 +10,7 @@ import { IVR_MAX_LENGTH } from "../events/references";
 import Button from "../components/shared/Button";
 import PanelShell from "../components/shared/PanelShell";
 import ConditionPriority from "./ConditionPriority";
-import NextUpdate from "./NextUpdate";
+import NextUpdate, { NEXT_UPDATE_MISSING } from "./NextUpdate";
 import PanelHeading from "./PanelHeading";
 
 // External imports
@@ -95,6 +95,7 @@ export function getInitialRc() {
 //   segments: the segments to publish to
 //   event, dispatch: the road condition being edited
 //   previewEvent: the same with what only the preview shows
+//   replacesMessages: the segments have different messages, which publishing replaces
 //   cancel, callback: called to close it, and with the response once published
 //   onFailure: called when publishing fails; some segments may have been saved
 //   setAlertContext
@@ -139,10 +140,10 @@ export class RcsForm extends EventForm {
       errors['additional'] = 'Contains unsupported special characters';
     }
 
-    // Validate nextUpdate time cannot be null
+    // Validate nextUpdate cannot be null; its card says which part is missing
     const nextUpdate = event.timing.nextUpdate && new Date(event.timing.nextUpdate);
     if (!nextUpdate) {
-      errors['nextUpdate'] = 'Next update time is required';
+      errors['nextUpdate'] = NEXT_UPDATE_MISSING;
 
     } else {
       const now = new Date();
@@ -191,7 +192,7 @@ export class RcsForm extends EventForm {
   /* Rendering */
   // Main Component
   render() {
-    const { segments, event, previewEvent, dispatch } = this.props;
+    const { segments, event, previewEvent, replacesMessages, dispatch } = this.props;
     const { saving } = this.state;
     const errors = this.getOpenErrors();
 
@@ -229,6 +230,7 @@ export class RcsForm extends EventForm {
             <AdditionalMessaging
               title={<>Additional messaging <span className="rcs-optional">(optional)</span></>}
               heading="h3"
+              hint={replacesMessages && 'The segments have different messages now. Publish replaces them all with this one.'}
               event={event}
               dispatch={dispatch}
               errors={errors} />

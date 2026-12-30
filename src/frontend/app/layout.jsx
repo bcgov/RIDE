@@ -52,6 +52,7 @@ export default function Layout() {
 
   // States
   const [alertContext, setAlertContext] = useState();
+  const [heldAlert, setHeldAlert] = useState(null);  // stays up while the focus is in it
   const [hint, setHint] = useState(null);  // an instruction that stays up, with no time of its own
   const [authContext, setAuthContext] = useState(getInitialAuthContext());
   const [debuggingIsOn, setDebuggingIsOn] = useState(getInitialDebuggingContext());
@@ -83,15 +84,16 @@ export default function Layout() {
 
   // Effects
   useEffect(() => {
-    if (!alertContext) { return; }
+    if (!alertContext || heldAlert === alertContext) { return; }
 
-    // Close the alert after its own time; a newer alert restarts the clock
+    // Close the alert after its own time; a newer alert, or leaving one
+    // that had the focus, restarts the clock
     const timeout = setTimeout(() => {
       setAlertContext(null);
     }, getAlertDuration(alertContext));
 
     return () => clearTimeout(timeout);
-  }, [alertContext]);
+  }, [alertContext, heldAlert]);
 
   // Moving to another page starts the keyboard and screen readers at its heading,
   // unless the page has already put the focus in one of its own fields
@@ -228,7 +230,7 @@ export default function Layout() {
       <main ref={mainRef}>
         <DebuggingContext value={debuggingIsOn}>
           <AuthContext.Provider value={{authContext, setAuthContext}}>
-            <AlertContext value={{alertContext, setAlertContext, hint, setHint}}>
+            <AlertContext value={{alertContext, setAlertContext, hint, setHint, heldAlert, setHeldAlert}}>
               <Outlet />
 
               <Alert showHint />

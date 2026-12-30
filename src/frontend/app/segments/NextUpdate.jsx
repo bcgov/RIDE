@@ -8,6 +8,9 @@ import TimeField from '../events/forms/fields/TimeField';
 import { formatClock } from '../events/forms/schedules';
 import { getTz, tzUnaware } from '../events/forms/shared';
 
+// The error of an event without a next update
+export const NEXT_UPDATE_MISSING = 'Next update date and time are required';
+
 // Card with the time and the date of the next update, in the browser's time zone
 export default function NextUpdate({ errors, event, dispatch }) {
   /* Setup */
@@ -56,6 +59,10 @@ export default function NextUpdate({ errors, event, dispatch }) {
   // Goes with the first change to the text: going on blur, it would move the fields
   // under the mouse and lose the click
   let error = !typing && errors.nextUpdate;
+  const isMissing = error === NEXT_UPDATE_MISSING;
+  if (isMissing && (parts.date || parts.time)) {
+    error = `Next update ${parts.date ? 'time' : 'date'} is required`;
+  }
   if (badTime != null) {
     error = 'Enter a time such as 7:00am';
   } else if (badDate != null) {
@@ -84,7 +91,7 @@ export default function NextUpdate({ errors, event, dispatch }) {
               value={parts.time || null}
               badText={badTime}
               describedBy={describedBy}
-              invalid={badTime != null || (!!error && badDate == null)}
+              invalid={badTime != null || (!!error && badDate == null && !(isMissing && parts.time))}
               onChange={(time) => change({ time: time || '' })}
               onBadText={changeBadTime} />
           </div>
@@ -94,7 +101,7 @@ export default function NextUpdate({ errors, event, dispatch }) {
             value={parts.date}
             badText={badDate}
             describedBy={describedBy}
-            invalid={badDate != null || (!!error && badTime == null)}
+            invalid={badDate != null || (!!error && badTime == null && !(isMissing && parts.date))}
             onChange={(date) => change({ date })}
             onBadText={changeBadDate} />
         </div>

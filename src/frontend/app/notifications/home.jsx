@@ -249,7 +249,7 @@ export default function NotificationSettings() {
             size='action'
             bold
             icon={faXmark}
-            onClick={() => reset(subscription)}
+            onClick={cancel}
             disabled={saving}
           >
             Cancel

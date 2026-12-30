@@ -7,8 +7,9 @@ import FormField, { FieldInput } from '../../components/shared/FormField';
 
 // Props:
 //   title, heading: the card's heading and its element, as in FormCard
+//   hint: a line under the field
 //   showExternal: adds the optional external link field
-export default function AdditionalMessaging({ title = 'Additional information', heading, event, dispatch, errors, showExternal }) {
+export default function AdditionalMessaging({ title = 'Additional information', heading, hint, event, dispatch, errors, showExternal }) {
   const [text, setText] = useState(event.additional || '');
   const [typing, setTyping] = useState(false);  // text is changed and not in the event yet
 
@@ -18,6 +19,8 @@ export default function AdditionalMessaging({ title = 'Additional information', 
 
   const textId = useId();
   const errorId = `${textId}-error`;
+  const hintId = `${textId}-hint`;
+  const describedBy = [error && errorId, hint && hintId].filter(Boolean).join(' ');
 
   const change = (e) => {
     setText(e.target.value.substring(0, 400));
@@ -44,7 +47,7 @@ export default function AdditionalMessaging({ title = 'Additional information', 
           id={textId}
           name="additional"
           aria-invalid={!!error || undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={describedBy || undefined}
           onChange={change}
           onBlur={leave}
           value={text}
@@ -55,6 +58,8 @@ export default function AdditionalMessaging({ title = 'Additional information', 
             {error}
           </p>
         }
+
+        { hint && <p id={hintId} className="ride-field-message">{hint}</p> }
       </div>
 
       { showExternal &&

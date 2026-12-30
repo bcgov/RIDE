@@ -49,6 +49,7 @@ export function getChainUpEvents() {
   return get(`${API_HOST}/api/chainup-events`, {});
 }
 
+// Turns the chain-ups on or off. Those that already were are in `unchanged` of the answer
 export function toggleChainUps(chainupPks, event, active) {
   return postChainUpEvents('toggle', { chainupPks, eventData: event, active });
 }

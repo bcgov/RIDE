@@ -27,24 +27,29 @@ import './map.scss';
 // The keys that move through the suggestions
 const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']);
 
+// Each suggestion has the text it was found for. Until those for the text in the field are in,
+// the list still has the earlier ones, which the keyboard then leaves alone
+const isFor = (suggestion, text) => suggestion.query === text.trim();
+const hasSuggestions = ({ options, inputValue }) => options.length > 0 && isFor(options[0], inputValue);
+
 // Enter takes the first suggestion until another is chosen, so it is read out as they load.
 // From then on react-select says where the user is
-const FIRST_SUGGESTION = {
-  onFocus: ({ focused, label, options }) => (
-    `${label}, ${options.indexOf(focused) + 1} of ${options.length}, press Enter to select.`
-  ),
-};
+const getFirstSuggestion = (text) => ({
+  onFocus: ({ focused, label, options }) => (isFor(focused, text) ?
+    `${label}, ${options.indexOf(focused) + 1} of ${options.length}, press Enter to select.` : ''),
+});
 
 // Only expanded while there is a list, and only pointing at a suggestion once the keys move
 // through them: the first keeps its id as the user types on, so a new one would go unheard
 const Input = (props) => {
-  const { menuIsOpen, options, isNavigating } = props.selectProps;
-  const expanded = menuIsOpen && options.length > 0;
+  const { menuIsOpen, isNavigating, onFieldClick } = props.selectProps;
+  const expanded = menuIsOpen && hasSuggestions(props.selectProps);
 
   return (
     <components.Input
       {...props}
       isHidden={false}
+      onClick={onFieldClick}
       aria-haspopup="listbox"
       aria-expanded={expanded}
       aria-controls={expanded ? props['aria-controls'] : undefined}
@@ -123,14 +128,15 @@ function getIcon(data) {
 }
 
 const CustomOption = ({ data, label, innerProps, innerRef, isFocused, selectProps }) => {
-  const isActive = isFocused && selectProps.isNavigating;
+  const isCurrent = isFocused && isFor(data, selectProps.inputValue);
+  const isActive = isCurrent && selectProps.isNavigating;
 
   return (
     <div
       {...innerProps}
       ref={innerRef}
-      className={`option ${isFocused ? 'focused' : ''} ${isActive ? 'active' : ''}`}
-      aria-selected={isFocused}
+      className={`option ${isCurrent ? 'focused' : ''} ${isActive ? 'active' : ''}`}
+      aria-selected={isCurrent}
     >
       <div className='option-icon'>{getIcon(data)}</div>
       <div className='option-label'>{label}</div>
@@ -217,26 +223,31 @@ export function getRoutableLocations(addressInput) {
   })));
 }
 
+// An event's number as people have it: "100094", "DBC-100094", or with its version as on its card
+const EVENT_NUMBER = /^(?:[a-z]+-)?(\d{6,})(?: v\d+)?$/i;
+
+// The suggestions for a text, and whether one of the lookups failed: { found, failed }
 async function getLocations(addressInput, store) {
-  addressInput = addressInput.trim();
-  if (addressInput.length < 3) { return ; }
-  if (Number(addressInput) && addressInput.length > 5) {
+  if (addressInput.length < 3) { return { found: [] }; }
+
+  const number = EVENT_NUMBER.exec(addressInput)?.[1];
+  if (number) {
     const state = store.getState();
-    const id = state.events.byId[addressInput]
+    const id = state.events.byId[number]
     const event = state.events.entities[id];
 
     if (event) {
       const [icon] = getIconAndStroke(event, 'active');
 
-      return [{
+      return { found: [{
         value: event.id,
         label: event.id,
         location: event.location.start.coords,
         source: 'tickets',
         icon: <img src={icon} alt="" />,
-      }];
+      }] };
     }
-    return [];
+    return { found: [] };
   }
 
   const geocoderPromise = getGeocoderLocations(addressInput);
@@ -244,20 +255,11 @@ async function getLocations(addressInput, store) {
   const landmarksPromise = getLandmarks(addressInput);
   const crossroadsPromise = getCrossroads(addressInput);
 
-  return Promise.all([
-    geocoderPromise, routablePromise, landmarksPromise, crossroadsPromise
-  ]).then(
-    ([geocoderResults, routableResults, landmarkResults, crossroadResults]) => {
-      const results = [
-        ...geocoderResults,
-        ...routableResults,
-        ...landmarkResults,
-        ...crossroadResults,
-      ];
-      results.sort((a, b) => a.value < b.value ? -1 : 1);
-      return results;
-    }
-  );
+  // One that fails doesn't take the others with it
+  const answers = await Promise.allSettled([geocoderPromise, routablePromise, landmarksPromise, crossroadsPromise]);
+  const found = answers.flatMap(({ value }) => value || []);
+  found.sort((a, b) => a.value < b.value ? -1 : 1);
+  return { found, failed: answers.some(({ status }) => status === 'rejected') };
 }
 
 
@@ -267,6 +269,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
 
   const elementRef = useRef();
   const searchRef = useRef();
+  const searchCountRef = useRef(0);
   const eventRef = useRef();
   eventRef.current = event;
 
@@ -277,6 +280,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   const [ base, setBase ] = useState('vector')
   const [ searchInput, setSearchInput ] = useState('');
   const [ isNavigating, setIsNavigating ] = useState(false);  // through the suggestions, by key
+  const [ failedSearch, setFailedSearch ] = useState();  // the text of one with a failed lookup
 
   const click = useCallback((e) => {
     clickHandler(e, eventRef.current);
@@ -312,6 +316,29 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
     map.get('debug').setVisible(debuggingIsOn);
   }
 
+  const loadSuggestions = async (input) => {
+    const query = input.trim();
+    const search = ++searchCountRef.current;
+    const { found, failed } = await getLocations(query, store);
+    if (search === searchCountRef.current) { setFailedSearch(failed ? query : undefined); }
+    return found.map((suggestion) => ({ ...suggestion, query }));
+  };
+
+  // The suggestions go as their list closes, so for the same text they are looked up again.
+  // Also while the list is open with nothing but the message that they could not be
+  const hasFailed = !!failedSearch && failedSearch === searchInput.trim();
+  const reopenSearch = () => {
+    const { menuIsOpen, onInputChange, onMenuOpen } = searchRef.current.props;
+    if ((menuIsOpen && !hasFailed) || !searchInput.trim()) { return; }
+    onInputChange(searchInput, { action: 'input-change', prevInputValue: searchInput });
+    onMenuOpen();
+  };
+
+  const getSearchMessage = ({ inputValue }) => {
+    if (inputValue.trim().length < 3) { return null; }
+    return failedSearch === inputValue.trim() ? 'Places could not be looked up. Try again.' : 'No matches';
+  };
+
   return (
     <div ref={elementRef} className="map-container">
       { !hideSearch && <div className="geosearch">
@@ -320,27 +347,35 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           inputValue={searchInput}
           controlShouldRenderValue={false}
           isNavigating={isNavigating}
-          ariaLiveMessages={isNavigating ? undefined : FIRST_SUGGESTION}
+          ariaLiveMessages={isNavigating ? undefined : getFirstSuggestion(searchInput)}
+          onFieldClick={() => {
+            // Not for a place that was just chosen, whose name the field has
+            if (searchRef.current.props.value?.label !== searchInput) { reopenSearch(); }
+          }}
           onKeyDown={(e) => {
             const { menuIsOpen, options } = searchRef.current.props;
-            if (options.length) {
+            const isArrow = ['ArrowDown', 'ArrowUp'].includes(e.key);
+            if (hasSuggestions(searchRef.current.props)) {
               if (NAVIGATION_KEYS.has(e.key)) { setIsNavigating(true); }
-            } else if (!menuIsOpen && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
-              e.preventDefault();  // nothing to open, not even to say that nothing matches
+            } else if (menuIsOpen && options.length && (e.key === 'Enter' || NAVIGATION_KEYS.has(e.key))) {
+              e.preventDefault();  // these are for the text before
+            } else if (isArrow ? !menuIsOpen || hasFailed : e.key === 'Enter' && menuIsOpen && hasFailed) {
+              e.preventDefault();
+              reopenSearch();
             }
           }}
           onInputChange={(newValue, { action }) => {
             setIsNavigating(false);
             if (action === 'input-change') { setSearchInput(newValue); }
           }}
-          loadOptions={(input) => getLocations(input, store)}
+          loadOptions={loadSuggestions}
           placeholder="Search"
           aria-label="Search location"
           classNamePrefix="geosearch"
           openMenuOnFocus={false}
           openMenuOnClick={false}
           tabSelectsValue={false}
-          noOptionsMessage={(e) => e.inputValue && e.inputValue.length > 2 ? 'No matches' : null }
+          noOptionsMessage={getSearchMessage}
           components={{
             IndicatorSeparator: () => null,
             DropdownIndicator,
@@ -357,6 +392,10 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           onClearAll={() => {
             setSearchInput('');
             searchRef.current?.clearValue();
+            // Its list goes too, and a search still under way
+            const { onInputChange, onMenuClose } = searchRef.current.props;
+            onInputChange('', { action: 'menu-close', prevInputValue: searchInput });
+            onMenuClose();
             map.location.getGeometry().setCoordinates([]);
           }}
           onChange={(e, actionMeta) => {

@@ -1,5 +1,5 @@
 // React
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // Navigation
 import { useNavigate } from "react-router";
@@ -39,6 +39,11 @@ const COLUMNS = [
   { key: 'actions', hiddenLabel: 'Actions', width: 183 },
 ];
 
+// The latest event of each chain-up
+const getEventsByChainup = (events) => Object.fromEntries(
+  events.filter((event) => event.chainup).map((event) => [event.chainup, event])
+);
+
 export default function Home() {
   /* Setup */
   const navigate = useNavigate();
@@ -50,6 +55,8 @@ export default function Home() {
   // Refs
   const previewRef = useRef();
   const previewOpenerRef = useRef();  // gets the focus back when the preview closes
+  const listRef = useRef();
+  const changedRowRef = useRef();  // the id of the chain-up whose row may have lost the focus
 
   // Base states
   const [ chainups, setChainups ] = useState();
@@ -70,7 +77,6 @@ export default function Home() {
 
   // Helper states
   const [ chainupsMap, setChainupsMap ] = useState({});
-  const savingRef = useRef(new Set());  // chain-ups being toggled or reconfirmed
 
   const [ pendingChainups, setPendingChainups ] = useState([]);  // with a request running
 
@@ -91,9 +97,7 @@ export default function Home() {
   }, [authContext]);
 
   const isSuperuser = !!authContext?.is_superuser;
-  useEffect(() => {
-    if (!isSuperuser) { return; }
-
+  const loadChainups = () => (
     Promise.all([getChainUps(), getChainUpEvents(), getRoutes()]).then(([chainupData, chainupEventsData, routeData]) => {
       // Build a map of route ID -> index in the routes API response
       const routeIndex = {};
@@ -111,20 +115,19 @@ export default function Home() {
         return 0;
       });
 
-      const eventsByChainup = {};
-      chainupEventsData.forEach((event) => {
-        const chainupPk = event.chainup;
-        if (chainupPk) {
-          eventsByChainup[chainupPk] = event;
-        }
-      });
-
       setChainups(orderedChainups);
       setDisplayedChainups(orderedChainups);
-      setChainupsMap(eventsByChainup);
+      setChainupsMap(getEventsByChainup(chainupEventsData));
       setRoutes(routeData);
       setDisplayedRoutes(routeData);
-    }).catch(() => setLoadFailed(true));
+      return orderedChainups;
+    })
+  );
+
+  useEffect(() => {
+    if (!isSuperuser) { return; }
+
+    loadChainups().catch(() => setLoadFailed(true));
 
     getServiceAreas().then(data => { setServiceAreas(data); setDisplayedAreas(data); });
   }, [isSuperuser]);
@@ -189,7 +192,19 @@ export default function Home() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [previewChainup]);
 
+  // What had the focus in a row can go as the list is read again; the row's switch gets it then
+  useLayoutEffect(() => {
+    const chainupId = changedRowRef.current;
+    if (!chainupId) { return; }
+
+    changedRowRef.current = null;
+    if (document.activeElement !== document.body) { return; }
+    listRef.current.querySelector(`tr[data-id="${chainupId}"] [role="switch"]`)?.focus({ preventScroll: true });
+  }, [chainupsMap]);
+
   /* Handlers */
+  const isActive = (cu) => chainupsMap[cu.uuid]?.status === 'Active';
+
   const openPreview = (cu) => {
     previewOpenerRef.current = document.activeElement;
     setPreviewChainup(cu);
@@ -201,12 +216,28 @@ export default function Home() {
     setPreviewChainup(null);
   };
 
-  // Sends a change to one chain-up, and calls onSaved with the event the server returns
-  const sendChainup = (chainupPk, request, onSaved) => {
+  // Someone else changed the chain-up since the list loaded, so the list is read again
+  const reload = (cu) => {
+    changedRowRef.current = cu.id;
+    return loadChainups().catch(() => {
+      setAlertContext({ message: 'Chain-up has changed. Reload the page to see the latest.' });
+    });
+  };
+
+  // Sends a change to one chain-up, and calls onSaved with the event the server returns, and
+  // whether it already was as asked for
+  const sendChainup = (cu, request, onSaved) => {
+    const chainupPk = cu.uuid;
     setPendingChainups((prev) => [...prev, chainupPk]);
 
     request().then(({ ok, data }) => {
-      const event = ok && data.data.find((saved) => saved.chainup === chainupPk);
+      const unchanged = ok && data.unchanged?.[0];
+      const event = unchanged || (ok && data.data[0]);
+      if (ok && !event) {
+        setAlertContext({ message: 'Chain-up has changed. Check the latest and try again.' });
+        return reload(cu);
+      }
+
       if (!event) {
         const prefix = data.open511 ? 'Sync to Open511 failed: ' : '';
         const messages = data.open511 || [data.detail || 'Could not save chain-up'];
@@ -215,7 +246,10 @@ export default function Home() {
       }
 
       setChainupsMap((prev) => ({ ...prev, [chainupPk]: event }));
-      onSaved(event);
+      onSaved(event, !!unchanged);
+
+      // It was edited since the list loaded, which gave it a new version
+      if (event.chainup !== chainupPk) { return reload(cu); }
 
     }).catch(() => {
       setAlertContext({ message: 'Could not save chain-up' });
@@ -226,9 +260,13 @@ export default function Home() {
   };
 
   const toggle = (cu) => {
-    sendChainup(cu.uuid, () => toggleChainUps([cu.uuid], getInitialChainUp()), (event) => {
+    const enable = !isActive(cu);
+    sendChainup(cu, () => toggleChainUps([cu.uuid], getInitialChainUp(), enable), (event, unchanged) => {
       const enabled = event.status === 'Active';
-      setAlertContext({ type: 'success', message: enabled ? 'Chain-up enabled' : 'Chain-up disabled' });
+      const done = enabled ? 'enabled' : 'disabled';
+      setAlertContext(unchanged ?
+        { type: 'info', message: `Chain-up was already ${done}` } :
+        { type: 'success', message: `Chain-up ${done}` });
 
       if (enabled) {
         openPreview(cu);
@@ -239,7 +277,7 @@ export default function Home() {
   };
 
   const reconfirm = (cu) => {
-    sendChainup(cu.uuid, () => reconfirmChainUps([cu.uuid]), () => {
+    sendChainup(cu, () => reconfirmChainUps([cu.uuid]), () => {
       setAlertContext({ type: 'success', message: 'Chain-up reconfirmed' });
     });
   };
@@ -279,8 +317,6 @@ export default function Home() {
 
   /* Rendering */
   // Sub-components
-  const isActive = (cu) => chainupsMap[cu.uuid]?.status === 'Active';
-
   // Empty while the list loads, so that the table doesn't move down once it has
   let countBar = <span />;
   if (displayedChainups) {
@@ -309,7 +345,7 @@ export default function Home() {
     const name = transform_road_abbreviations(cu.name);
 
     return (
-      <tr key={cu.uuid}>
+      <tr key={cu.uuid} data-id={cu.id}>
         <td>
           {/* The name is not the switch's <label>: a stray click on it would change the chain-up */}
           <div className={'ride-list-name chainup-name'}>
@@ -364,7 +400,7 @@ export default function Home() {
   // Main Component
   return (
     <div className='chainups-home'>
-      <div className={'chainups-list'}>
+      <div className={'chainups-list'} ref={listRef}>
         <ListPage title="Chain-ups" filters={filters}>
           <ListTable
             label="Chain-ups"

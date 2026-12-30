@@ -86,6 +86,23 @@ function matchEvent(event, term) {
   return phrases.toLowerCase().includes(term);
 }
 
+// The number in a road's name: "5" for "Highway 5" or "Hwy 5", "37A" for "Highway 37A", and "6"
+// for "Highway 6 EW", as events don't say which part of a highway they are on
+function getRoadNumber(name) {
+  return /^(?:highway|hwy) (\d+[a-z]?)\b/i.exec(name || '')?.[1].toUpperCase();
+}
+
+// "37N" and "37S" are parts of Highway 37, unlike "37A", which is another highway
+const withoutDirection = (number) => number.replace(/[NSEW]$/, '');
+
+// Every highway a point is on. A stretch with several has them as "1+97". A name with the part
+// of the highway says more than the number, which never has it
+function getHighways(point) {
+  const named = getRoadNumber(point?.name) || '';
+  const numbers = (point?.HIGHWAY_ROUTE_NUMBER || '').toUpperCase().split('+');
+  return [named, ...numbers.filter((number) => number !== withoutDirection(named))].filter(Boolean);
+}
+
 // The point is on the road, by its name or the alias in use
 function isOnRoad(point, name) {
   return name === point?.name?.toLowerCase() ||
@@ -96,11 +113,13 @@ function matchRoad(event, road) {
   const points = [event?.location?.start, event?.location?.end];
   const roadLabel = road?.label || '';
 
-  if (event.segment?.route) { return event.segment.route === road?.value; }
+  const route = event.segment?.route || event.chainup?.route;
+  if (route) { return route === road?.value; }
 
-  if (roadLabel.startsWith('Highway ')) {
-    const route = roadLabel.split(' ').pop();
-    return !!route && points.some((point) => point?.HIGHWAY_ROUTE_NUMBER === route);
+  const number = getRoadNumber(roadLabel);
+  if (number) {
+    // Without a part it can be on any part
+    return points.some((point) => getHighways(point).some((on) => on === number || on === withoutDirection(number)));
   }
 
   const name = roadLabel.toLowerCase().replaceAll(/[^a-z ]*/g, '');
@@ -152,13 +171,14 @@ function getAuthorName(event) {
 }
 
 const getSortableRoadName = (event) => {
-  const name = (event.location?.start?.name || '').toLowerCase();
-  const matches = name.match(/^hwy (\d+)([a-z_]\w*)?$/);
-  if (matches) {
-    const hwyNum = `000${matches[1]}`.slice(-3);
-    return `0hwy ${hwyNum}${matches[2] || ''}`;
-  }
-  return `1${name}`;
+  const name = (event.location?.start?.name || event.chainup?.name || '').toLowerCase();
+  const number = getRoadNumber(name);
+  if (!number) { return `1${name}`; }
+
+  // By the number, then by its letter, then by the rest of the name
+  const [, digits, letter] = /(\d+)(.?)/.exec(number);
+  const rest = name.slice(name.indexOf(digits) + number.length);
+  return `0${digits.padStart(3, '0')}${letter}${rest}`;
 }
 
 const sortBy = (getKey) => (a, b) => {

@@ -54,6 +54,7 @@ export default function Home() {
   const listRef = useRef();
   const applyRef = useRef();
   const conditionsRef = useRef();
+  const choseConditionsRef = useRef(false);  // by hand, so other ticked segments don't change them
   const changedRowRef = useRef();  // the segment whose row buttons may be about to go
 
   // Base States
@@ -75,7 +76,6 @@ export default function Home() {
 
   // Helper States
   const [ rcsMap, setRcsMap ] = useState({});
-  const savingRef = useRef(new Set());  // segments being cleared or reconfirmed
 
   // Selection states
   const [ checkedSegs, setCheckedSegs ] = useState([]);
@@ -230,8 +230,10 @@ export default function Home() {
   useEffect(() => {
     if (!checkedSegs.length) {
       setCheckedConditions([]);
+      choseConditionsRef.current = false;
       return;
     }
+    if (choseConditionsRef.current) { return; }
 
     const selectedConditionSets = checkedSegs.map(segUuid => {
       const segmentRcs = rcsMap[segUuid];
@@ -365,8 +367,16 @@ export default function Home() {
     focusNext(listRef);
   }
 
+  const chooseConditions = (conditions) => {
+    choseConditionsRef.current = true;
+    setCheckedConditions(conditions);
+  }
+
   const applyConditions = () => {
     const rc = getInitialRc();
+
+    // The message they have now, or none when they differ
+    if (messages.length === 1) { rc.additional = messages[0]; }
 
     // Convert selected condition IDs to condition objects with id and label
     rc.conditions = checkedConditions
@@ -395,6 +405,9 @@ export default function Home() {
     closeEventPanel();
     uncheckAll();
   }
+
+  // The messages of the ticked segments, each once; '' for a segment without one
+  const messages = [...new Set(checkedSegs.map((pk) => (isActive(pk) && rcsMap[pk].additional) || ''))];
 
   /* Rendering */
   // Sub-components
@@ -522,7 +535,8 @@ export default function Home() {
 
         <td className={'segment-actions-cell'}>
           {active &&
-            <div className={'segment-actions'}>
+            // The conditions panel lies over these, so then the keyboard skips them
+            <div className={'segment-actions'} inert={checkedSegs.length > 0}>
               <IconButton
                 variant="flyout"
                 icon={faArrowsRotate}
@@ -547,7 +561,7 @@ export default function Home() {
     <PanelShell
       title={<PanelHeading>Update conditions</PanelHeading>}
       actions={
-        <Button variant="tertiary" size="xsmall" icon={faSquare} onClick={() => setCheckedConditions([])}>
+        <Button variant="tertiary" size="xsmall" icon={faSquare} onClick={() => chooseConditions([])}>
           Unselect all
         </Button>
       }
@@ -571,7 +585,7 @@ export default function Home() {
         itemsList={RoadConditions.map((condition) => { return { id: condition.id, name: condition.label }; })}
         size="large"
         itemsState={checkedConditions}
-        setItemsState={setCheckedConditions} />
+        setItemsState={chooseConditions} />
     </PanelShell>
   );
 
@@ -611,6 +625,7 @@ export default function Home() {
             segments={segments.filter((seg) => checkedSegs.includes(seg.uuid))}
             event={event}
             previewEvent={previewEvent}
+            replacesMessages={messages.length > 1}
             dispatch={dispatch}
             cancel={() => {
               closeEventPanel();

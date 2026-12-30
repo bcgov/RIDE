@@ -84,6 +84,7 @@ export default function Home() {
   const [ searchText, setSearchText ] = useState('');
   const [ linkedUserId, setLinkedUserId ] = useState(null);  // DBC22-6697: show only the linked user
   const [ editedUserId, setEditedUserId ] = useState(null);
+  const [ enabledMessage, setEnabledMessage ] = useState(null);  // { text }, once a user is enabled
   const [ orgForm, setOrgForm ] = useState(null);  // 'add', 'edit' or closed
   const [ deletingOrg, setDeletingOrg ] = useState(null);  // the organization to confirm deleting
 
@@ -99,6 +100,9 @@ export default function Home() {
     grant: searchParams.has('grant'),
   });
   const togglingUserIdRef = useRef(null);  // being enabled or disabled
+  const isMountedRef = useRef(false);
+  const editedUserIdRef = useRef();
+  editedUserIdRef.current = editedUserId;
 
   const needsOrgId = useId();
 
@@ -131,6 +135,16 @@ export default function Home() {
   useEffect(() => {
     if (authContext?.is_superuser) { dispatch(refreshUsers()); }
   }, [authContext]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
+
+  // Once the dialog is open, as that leaves out a message the page already showed
+  useEffect(() => {
+    if (enabledMessage) { setAlertContext({ type: 'success', message: enabledMessage.text }); }
+  }, [enabledMessage, setAlertContext]);
 
   useEffect(() => {
     filterAndSortUsers();
@@ -353,14 +367,18 @@ export default function Home() {
         throw result;
       }
 
-      setAlertContext({
-        type: 'success',
-        message: 'User successfully enabled',
-      });
-
       // Disabling cleared the user's organization, so offer to set it again,
       // unless another user is being edited by now
-      setEditedUserId((prev) => prev ?? user.id);
+      const isEditing = editedUserIdRef.current != null;
+      if (!isEditing) { setEditedUserId(user.id); }
+
+      const needsOrg = !isEditing && isMountedRef.current && !result.payload.organizations?.length;
+      const text = `User successfully enabled${needsOrg ? '. Select an organization.' : ''}`;
+      if (isMountedRef.current) {
+        setEnabledMessage({ text });
+      } else {
+        setAlertContext({ type: 'success', message: text });
+      }
 
     }).catch(error => {
       console.error(error);
