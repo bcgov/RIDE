@@ -1,3 +1,4 @@
+import datetime
 import threading
 import time
 
@@ -7,6 +8,7 @@ from django.db import connection, transaction
 from django.test import Client, TransactionTestCase
 
 from apps.events.enums import EventType
+from apps.events.helpers import get_chainup_next_update
 from apps.events.models import Event
 from apps.organizations.models import ServiceArea
 from apps.segments.models import ChainUp, Route, Segment
@@ -113,6 +115,7 @@ class TestConcurrentRequests(ConcurrentTestCase):
         thread.join(10)
 
         self.assertEqual([r.status_code // 100 for r in responses], [2, 2])
+        return responses
 
     def toggle(self, **active):
         data = {'chainupPks': [str(self.chainup.uuid)], 'eventData': self.event_data, **active}
@@ -155,8 +158,48 @@ class TestConcurrentRequests(ConcurrentTestCase):
         self.send(*self.toggle(active=True))
         self.overlap(
             self.toggle(active=False),
-            ('post', 'chainup-events/reconfirm', {'chainupPks': [str(self.chainup.uuid)]}),
+            self.reconfirm(),
         )
+        self.assert_events('Inactive')
+
+    def reconfirm(self):
+        return 'post', 'chainup-events/reconfirm', {'chainupPks': [str(self.chainup.uuid)]}
+
+    def backdate(self, **ago):
+        ''' Make the chain-up's versions look confirmed that long ago '''
+
+        Event.objects.update(next_update=get_chainup_next_update() - datetime.timedelta(**ago))
+
+    def test_repeated_chainup_reconfirm(self):
+        self.send(*self.toggle(active=True))
+        self.backdate(hours=1)
+        self.overlap(self.reconfirm(), self.reconfirm())
+        response = self.send(*self.reconfirm())
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(len(response.json()['data']), 1)
+        self.assertEqual(Event.objects.count(), 2)  # enabled, reconfirmed once
+
+        self.backdate(minutes=2)
+        self.send(*self.reconfirm())
+        self.assertEqual(Event.objects.count(), 3)
+
+    def test_reconfirming_duplicated_chainup(self):
+        self.send(*self.toggle(active=True))
+        self.backdate(hours=1)
+        self.send(*self.reconfirm())
+        Event.objects.update(latest_approved=True)
+        self.backdate(hours=1)
+
+        response = self.send(*self.reconfirm())
+        self.assertEqual(len(response.json()['data']), 1)
+        self.assertEqual(Event.objects.count(), 3)  # one more version, not one per duplicate
+        self.assert_events('Active')
+
+    def test_reconfirm_during_cooldown_returns_cleared_chainup(self):
+        self.send(*self.toggle(active=True))
+        clear = 'patch', f'events/{Event.current.get().id}', {'status': 'Inactive'}
+        responses = self.overlap(clear, self.reconfirm())
+        self.assertEqual(responses[1].json()['data'][0]['status'], 'Inactive')
         self.assert_events('Inactive')
 
     def test_publish_conditions(self):
