@@ -5,13 +5,12 @@ The API's documentation page: Swagger UI showing the OpenAPI document
 Its files are served here, under /help, rather than from /static, so the page
 also works through a gateway that only forwards the API's own paths.
 '''
-import functools
 from pathlib import Path
 
 import drf_spectacular_sidecar
 from django.contrib.auth.decorators import login_not_required
-from django.http import HttpResponse
 from django.views.decorators.http import require_safe
+from django.views.static import serve
 
 from .constants import DOCUMENT_MAX_AGE
 
@@ -20,21 +19,16 @@ DOCS = Path(__file__).parent / 'docs'
 SWAGGER_UI = Path(drf_spectacular_sidecar.__file__).parent / 'static' / 'drf_spectacular_sidecar' / 'swagger-ui-dist'
 
 PAGE = DOCS / 'help.html'
-ASSETS = {
-    'help.js': (DOCS / 'help.js', 'text/javascript'),
-    'swagger-ui-bundle.js': (SWAGGER_UI / 'swagger-ui-bundle.js', 'text/javascript'),
-    'swagger-ui.css': (SWAGGER_UI / 'swagger-ui.css', 'text/css'),
-    'favicon-32x32.png': (SWAGGER_UI / 'favicon-32x32.png', 'image/png'),
-}
+ASSETS = {file.name: file for file in (
+    DOCS / 'help.js',
+    SWAGGER_UI / 'swagger-ui-bundle.js',
+    SWAGGER_UI / 'swagger-ui.css',
+    SWAGGER_UI / 'favicon-32x32.png',
+)}
 
 
-@functools.cache
-def contents(file):
-    return file.read_bytes()
-
-
-def respond(file, content_type):
-    response = HttpResponse(contents(file), content_type=content_type)
+def respond(request, file):
+    response = serve(request, file.name, document_root=file.parent)
     response['Cache-Control'] = f'public, max-age={DOCUMENT_MAX_AGE}'
     return response
 
@@ -42,10 +36,10 @@ def respond(file, content_type):
 @login_not_required
 @require_safe
 def page(request):
-    return respond(PAGE, 'text/html; charset=utf-8')
+    return respond(request, PAGE)
 
 
 @login_not_required
 @require_safe
 def asset(request, name):
-    return respond(*ASSETS[name])
+    return respond(request, ASSETS[name])
