@@ -121,10 +121,12 @@ export default function AvalancheLocation({ errors, event, dispatch, readOnly })
   const area = allAreas.find((candidate) => candidate.id === avalanche.area);
 
   // Effects
-  // The Avalanche page loads the areas; elsewhere they're read here
+  // Read again for every form, and once the server refuses the area or a point, as they can be
+  // changed in Map settings while this page is open
+  const isRefused = !!(errors.avalanche_area || errors.avalanche_start || errors.avalanche_end);
   useEffect(() => {
-    if (!readOnly && !allAreas.length) { appDispatch(refreshAvalancheAreas()); }
-  }, [readOnly, allAreas.length, appDispatch]);
+    if (!readOnly) { appDispatch(refreshAvalancheAreas()); }
+  }, [readOnly, isRefused, appDispatch]);
 
   // Areas saved without time zones, such as sample ones, get the start's here, as the server
   // does when it saves the event. Otherwise the dates would be entered in the browser's

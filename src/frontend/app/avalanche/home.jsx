@@ -1,5 +1,5 @@
 // React
-import { use, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 // Navigation
@@ -44,6 +44,9 @@ export function meta() {
     { title: "RIDE Avalanche" },
   ];
 }
+
+// It can also have got another category, so that it isn't an avalanche event any more
+const NOT_LISTED = { type: 'info', message: 'This event is no longer in the list. It may have been cleared.' };
 
 const COLUMNS = [
   { key: 'event', label: 'Active avalanche events' },
@@ -203,6 +206,8 @@ export default function Home() {
   const openerRef = useRef(null);  // the row or button that opened the panels, for the focus
   const openRef = useRef({});  // what is open now, for requests answered after it has changed
   const onDialogClosedRef = useRef(null);
+  const focusedIdRef = useRef(null);  // the row that had the focus last
+  const shownRef = useRef({ events: [], rows: [] });  // before the latest change
 
   // Effects
   useEffect(() => {
@@ -278,6 +283,38 @@ export default function Home() {
     const active = document.activeElement;
     return !active || active === document.body || panelsRef.current.contains(active);
   };
+
+  // From a row that goes to the row after it, or before it at the end, or to the first New
+  // button when it was the only one
+  const focusNear = (id, list) => {
+    const index = list.findIndex((row) => row.id === id);
+    const near = [...list.slice(index + 1), ...list.slice(0, Math.max(index, 0)).reverse()];
+    const next = near.map((row) => getRowElement(row.id)).find(Boolean) || newButtonRef.current;
+    next?.focus({ preventScroll: true });
+  };
+
+  // An event that someone else cleared leaves the list by itself. Its preview and its Clear
+  // dialog close, with a message, and the focus that was in them or in its row goes on as above
+  useLayoutEffect(() => {
+    const before = shownRef.current;
+    const isGone = (id) => before.events.some((row) => row.id === id) && !events.some((row) => row.id === id);
+    if (clearing && isGone(clearing.id)) {
+      onDialogClosedRef.current = () => { if (isFocusLost()) { focusNear(clearing.id, before.rows); } };
+      setClearing(null);
+      setAlertContext(NOT_LISTED);
+
+    } else if (!formOpen && isGone(previewId)) {
+      if (isFocusLost()) { focusNear(previewId, before.rows); }
+      setPreviewId(null);
+      setAlertContext(NOT_LISTED);
+
+    } else if (isGone(focusedIdRef.current) && document.activeElement === document.body) {
+      focusNear(focusedIdRef.current, before.rows);
+    }
+  }, [events]);
+
+  // After the effect above, which compares with what was here before
+  useLayoutEffect(() => { shownRef.current = { events, rows }; });
 
   /* Handlers */
   // Back to what opened the panels, or to the event's row when that is gone or was on another
@@ -367,19 +404,13 @@ export default function Home() {
     setAlertContext({ type: 'success', message });
   };
 
-  // A cleared event's row goes, and its panels. Focus that was in either goes to the row
-  // after it, or before it at the end, or to the first New button when it was the only one
+  // A cleared event's row goes, and its panels, with the focus that was in either
   const onCleared = ({ id }) => {
     const wasOpen = openRef.current.id === id;
     const hadFocus = getRowElement(id)?.contains(document.activeElement) ||
       document.activeElement === document.body || (wasOpen && isFocusLost());
 
-    if (hadFocus) {
-      const index = rows.findIndex((row) => row.id === id);
-      const near = [...rows.slice(index + 1), ...rows.slice(0, Math.max(index, 0)).reverse()];
-      const next = near.map((row) => getRowElement(row.id)).find(Boolean) || newButtonRef.current;
-      next?.focus({ preventScroll: true });
-    }
+    if (hadFocus) { focusNear(id, rows); }
 
     if (wasOpen) {
       setFormOpen(false);
@@ -408,7 +439,12 @@ export default function Home() {
       setAlertContext({ type: 'success', message: 'Event reconfirmed' });
 
     }).catch((error) => {
-      setAlertContext({ message: error.message });
+      if (error instanceof NotFoundError) {
+        setAlertContext(NOT_LISTED);
+        dispatch(refreshAvalancheEvents());
+      } else {
+        setAlertContext({ message: error.message });
+      }
 
     }).finally(() => setBusy(row.id, false));
   };
@@ -506,7 +542,10 @@ export default function Home() {
   // Main Component
   return (
     <div className="avalanche-home">
-      <div className="avalanche-list" ref={listRef}>
+      <div
+        className="avalanche-list"
+        ref={listRef}
+        onFocus={(e) => { focusedIdRef.current = e.target.closest('tr[data-id]')?.dataset.id || null; }}>
         <ListPage title="Avalanche" filters={filters}>
           <ListTable
             label="Active avalanche events"
@@ -565,7 +604,10 @@ export default function Home() {
         danger
         onConfirm={confirmClear}
         onCancel={() => setClearing(null)}
-        onClosed={() => onDialogClosedRef.current?.()}
+        onClosed={() => {
+          onDialogClosedRef.current?.();
+          onDialogClosedRef.current = null;
+        }}
       >
         Are you sure you want to clear this event?
       </ConfirmDialog>
