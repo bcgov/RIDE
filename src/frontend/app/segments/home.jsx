@@ -1,5 +1,5 @@
 // React
-import { useContext, useEffect, useReducer, useState } from 'react';
+import { useContext, useEffect, useReducer, useRef, useState } from 'react';
 
 // Navigation
 import { useNavigate } from "react-router";
@@ -63,6 +63,7 @@ export default function Home() {
 
   // Helper States
   const [ rcsMap, setRcsMap ] = useState({});
+  const savingRef = useRef(new Set());  // segments being cleared or reconfirmed
 
   // Selection states
   const [ checkedSegs, setCheckedSegs ] = useState([]);
@@ -239,16 +240,26 @@ export default function Home() {
   }, [checkedSegs, rcsMap]);
 
   /* Handlers */
+  // Send nothing while a request for any of the segments is in progress
+  const saveOnce = (segPks, handler) => {
+    if (segPks.some((pk) => savingRef.current.has(pk))) {
+      setAlertContext({ message: 'Still saving the last change, try again in a moment' });
+      return;
+    }
+
+    segPks.forEach((pk) => savingRef.current.add(pk));
+    handler(segPks).finally(() => segPks.forEach((pk) => savingRef.current.delete(pk)));
+  }
+
   const clearConditions = (segPks) => {
     const payload = segPks.map(pk => rcsMap[pk]?.uuid).filter(Boolean);
-    clearRcs(payload).then((response) => {
+    return clearRcs(payload).then((response) => {
       if (response.status === 202) {
         // Update road conditions map
-        const newRcsMap = { ...rcsMap };
-        response.data.forEach(rc => {
-          newRcsMap[rc.segment] = rc;
-        });
-        setRcsMap(newRcsMap);
+        setRcsMap((current) => ({
+          ...current,
+          ...Object.fromEntries(response.data.map((rc) => [rc.segment, rc]))
+        }));
 
         // Send alert
         setAlertContext({
@@ -267,14 +278,13 @@ export default function Home() {
 
   const reconfirmConditions = (segPks) => {
     const payload = segPks.map(pk => rcsMap[pk]?.uuid).filter(Boolean);
-    confirmRcs(payload).then((response) => {
+    return confirmRcs(payload).then((response) => {
       if (response.status === 202) {
         // Update road conditions map
-        const newRcsMap = { ...rcsMap };
-        response.data.forEach(rc => {
-          newRcsMap[rc.segment] = rc;
-        });
-        setRcsMap(newRcsMap);
+        setRcsMap((current) => ({
+          ...current,
+          ...Object.fromEntries(response.data.map((rc) => [rc.segment, rc]))
+        }));
 
         // Send alert
         setAlertContext({
@@ -348,14 +358,14 @@ export default function Home() {
 
         {event && event.status === 'Active' &&
           <div className={'action-row'}>
-            <div className={'action'} onClick={() => clearConditions([seg.uuid])}>
+            <button type="button" className={'action'} onClick={() => saveOnce([seg.uuid], clearConditions)}>
               <FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />
               Clear conditions
-            </div>
-            <div className={'action'} onClick={() => reconfirmConditions([seg.uuid])}>
+            </button>
+            <button type="button" className={'action'} onClick={() => saveOnce([seg.uuid], reconfirmConditions)}>
               <FontAwesomeIcon icon={faCheck} aria-hidden="true" />
               Reconfirm conditions
-            </div>
+            </button>
           </div>
         }
       </div>
@@ -499,8 +509,8 @@ export default function Home() {
 
           {showBulkBtns &&
             <>
-              <div className={'select-btn'} onClick={() => clearConditions(checkedSegs)}>Clear selected</div>
-              <div className={'select-btn'} onClick={() => reconfirmConditions(checkedSegs)}>Reconfirm selected</div>
+              <button type="button" className={'select-btn'} onClick={() => saveOnce(checkedSegs, clearConditions)}>Clear selected</button>
+              <button type="button" className={'select-btn'} onClick={() => saveOnce(checkedSegs, reconfirmConditions)}>Reconfirm selected</button>
             </>
           }
         </div>

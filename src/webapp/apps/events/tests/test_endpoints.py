@@ -384,6 +384,16 @@ class TestOrganizationUsers(TestCase):
         response = self.client.patch('/api/events/RIDE-9', moved_in, content_type='application/json')
         assert response.status_code == 403
 
+    def test_adding_notes(self):
+        # ids after the first are picked as integers
+        event = Event.objects.create(id='RIDE-10', user=self.user, event_type=EventType.INCIDENT, approved=True)
+        for text in ('first', 'second'):
+            response = self.client.post('/api/notes', {'event': event.id, 'text': text},
+                                        content_type='application/json')
+            assert response.status_code == 201
+
+        assert Note.current.filter(event=event.id).count() == 2
+
     def test_deleting_notes(self):
         others = Note.objects.create(id='1', event='RIDE-9', text='theirs', user=self.other, latest=True)
         own = Note.objects.create(id='2', event='RIDE-9', text='mine', user=self.user, latest=True)
