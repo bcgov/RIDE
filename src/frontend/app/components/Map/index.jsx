@@ -267,6 +267,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
 
   const elementRef = useRef();
   const searchRef = useRef();
+  const latestSearch = useRef();
   const eventRef = useRef();
   eventRef.current = event;
 
@@ -337,7 +338,15 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
               setSearchInput(newValue);
             }
           }}
-          loadOptions={(input) => getLocations(input, store)}
+          // stay in the field after a keyboard choice; otherwise use the default, which blurs on touch devices
+          blurInputOnSelect={isNavigating ? false : undefined}
+          loadOptions={(input) => {
+            const search = latestSearch.current = {};
+            return getLocations(input, store).finally(() => {
+              // new results replace the highlighted suggestion, so Enter shouldn't choose one until the user moves again
+              if (search === latestSearch.current) { setIsNavigating(false); }
+            });
+          }}
           placeholder="Search location"
           openMenuOnFocus={false}
           openMenuOnClick={false}
