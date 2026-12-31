@@ -1,4 +1,4 @@
-import { useState, useContext } from 'react';
+import { useState, useContext, useId } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router';
 import Select from 'react-select';
@@ -106,6 +106,7 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
 
   const navigate = useNavigate();
   const { authContext } = useContext(AuthContext);
+  const id = useId();
 
   const isOverdue = event.delta < 0;
   const isClose = event.delta > 0 && event.delta < (ONE_MINUTE_MS * 10);
@@ -137,6 +138,7 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
       }}
     >
       <div
+        id={`${id}-status`}
         className={`title
           ${isOverdue ? 'overdue' : ''}
           ${isClose ? 'close' : ''}
@@ -151,10 +153,15 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
 
       <div className='body'>
         <div className='icon-row'>
-          <div className='icon'><img src={getPlainIcon(event, 'active')} /></div>
+          <div className='icon'><img src={getPlainIcon(event, 'active')} alt='' /></div>
 
           <div className='name'>
-            <div className='situation'>
+            <button
+              type='button'
+              className='situation'
+              id={`${id}-situation`}
+              aria-labelledby={`${id}-situation ${id}-status ${id}-event-id ${id}-location`}
+            >
               { isRoadCondition && <>{situation}&nbsp;-&nbsp;Road condition</> }
 
               { isChainUp && 'Chain up' }
@@ -164,8 +171,8 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
                   {event.details.severity} {event.type}
                 </>
               }
-            </div>
-            <div className='event-id'>
+            </button>
+            <div className='event-id' id={`${id}-event-id`}>
               {event.id} v{event.version}
             </div>
           </div>
@@ -190,7 +197,9 @@ function Event({ event, goToFunc, dispatch, map, selected }) {
           }
         </div>
 
-        <EventCardLocation event={event} />
+        <div id={`${id}-location`}>
+          <EventCardLocation event={event} />
+        </div>
       </div>
     </div>
   )
