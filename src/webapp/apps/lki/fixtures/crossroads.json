@@ -844,13 +844,13 @@
     "pk": 57,
     "fields": {
         "created": "2026-07-31T21:06:38.555Z",
-        "last_updated": "2026-07-31T21:06:38.555Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 1",
         "km_from_start": 7.494,
         "locality": "Saanich",
-        "name": "McKenzie Ave",
+        "name": "Exit 6: McKenzie Ave",
         "geometry": "SRID=4326;POINT (-123.404713 48.459747)"
     }
 },
@@ -859,13 +859,13 @@
     "pk": 58,
     "fields": {
         "created": "2026-07-31T21:06:38.556Z",
-        "last_updated": "2026-07-31T21:06:38.556Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 1",
         "km_from_start": 9.573,
         "locality": "View Royal",
-        "name": "Helmcken Rd",
+        "name": "Exit 8: Helmcken Rd",
         "geometry": "SRID=4326;POINT (-123.43094 48.464053)"
     }
 },
@@ -889,13 +889,13 @@
     "pk": 60,
     "fields": {
         "created": "2026-07-31T21:06:38.557Z",
-        "last_updated": "2026-07-31T21:06:38.557Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 1",
         "km_from_start": 11.271,
         "locality": "View Royal",
-        "name": "Burnside Rd W",
+        "name": "Exit 10: Burnside Rd W",
         "geometry": "SRID=4326;POINT (-123.453541 48.461659)"
     }
 },
@@ -919,13 +919,13 @@
     "pk": 62,
     "fields": {
         "created": "2026-07-31T21:06:38.560Z",
-        "last_updated": "2026-07-31T21:06:38.560Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 1",
         "km_from_start": 12.205,
         "locality": "View Royal",
-        "name": "Six Mile Rd",
+        "name": "Exit 11: Six Mile Rd",
         "geometry": "SRID=4326;POINT (-123.466043 48.461495)"
     }
 },
@@ -934,13 +934,13 @@
     "pk": 63,
     "fields": {
         "created": "2026-07-31T21:06:38.561Z",
-        "last_updated": "2026-07-31T21:06:38.561Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 1",
         "km_from_start": 16.738,
         "locality": "Langford",
-        "name": "Leigh Rd",
+        "name": "Exit 16: Leigh Rd",
         "geometry": "SRID=4326;POINT (-123.519177 48.454923)"
     }
 },
@@ -3784,13 +3784,13 @@
     "pk": 253,
     "fields": {
         "created": "2026-07-31T21:06:38.679Z",
-        "last_updated": "2026-07-31T21:06:38.679Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 17",
         "km_from_start": 7.494,
         "locality": "Saanich",
-        "name": "Vanalman Avenue",
+        "name": "Exit 8: Vanalman Avenue",
         "geometry": "SRID=4326;POINT (-123.386512 48.480899)"
     }
 },
@@ -3799,13 +3799,13 @@
     "pk": 254,
     "fields": {
         "created": "2026-07-31T21:06:38.679Z",
-        "last_updated": "2026-07-31T21:06:38.680Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 17",
         "km_from_start": 8.177,
         "locality": "Saanich",
-        "name": "Quadra St",
+        "name": "Exit 9: Quadra St",
         "geometry": "SRID=4326;POINT (-123.38463 48.486771)"
     }
 },
@@ -3889,13 +3889,13 @@
     "pk": 260,
     "fields": {
         "created": "2026-07-31T21:06:38.683Z",
-        "last_updated": "2026-07-31T21:06:38.683Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 17",
         "km_from_start": 13.892,
         "locality": "Saanich",
-        "name": "Sayward Rd",
+        "name": "Exit 15: Sayward Rd",
         "geometry": "SRID=4326;POINT (-123.389201 48.537592)"
     }
 },
@@ -3949,13 +3949,13 @@
     "pk": 264,
     "fields": {
         "created": "2026-07-31T21:06:38.686Z",
-        "last_updated": "2026-07-31T21:06:38.686Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 17",
         "km_from_start": 16.86,
         "locality": "Central Saanich",
-        "name": "Keating Cross Rd",
+        "name": "Exit 18: Keating Cross Rd",
         "geometry": "SRID=4326;POINT (-123.397066 48.563797)"
     }
 },
@@ -3994,13 +3994,13 @@
     "pk": 267,
     "fields": {
         "created": "2026-07-31T21:06:38.687Z",
-        "last_updated": "2026-07-31T21:06:38.687Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 17",
         "km_from_start": 17.857,
         "locality": "Central Saanich",
-        "name": "Island View Rd",
+        "name": "Exit 19: Island View Rd",
         "geometry": "SRID=4326;POINT (-123.398142 48.572433)"
     }
 },
@@ -4009,13 +4009,13 @@
     "pk": 268,
     "fields": {
         "created": "2026-07-31T21:06:38.688Z",
-        "last_updated": "2026-07-31T21:06:38.688Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 17",
         "km_from_start": 20.339,
         "locality": "Central Saanich",
-        "name": "Mt Newton Cross Rd",
+        "name": "Exit 21: Mt Newton Cross Rd",
         "geometry": "SRID=4326;POINT (-123.398114 48.594148)"
     }
 },
@@ -4024,13 +4024,13 @@
     "pk": 269,
     "fields": {
         "created": "2026-07-31T21:06:38.688Z",
-        "last_updated": "2026-07-31T21:06:38.689Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 17",
         "km_from_start": 24.648,
         "locality": "North Saanich",
-        "name": "McTavish Rd",
+        "name": "Exit 26: McTavish Rd",
         "geometry": "SRID=4326;POINT (-123.411927 48.630531)"
     }
 },
@@ -4039,13 +4039,13 @@
     "pk": 270,
     "fields": {
         "created": "2026-07-31T21:06:38.689Z",
-        "last_updated": "2026-07-31T21:06:38.689Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 8,
         "route": "Highway 17",
         "km_from_start": 26.785,
         "locality": "Sidney",
-        "name": "Beacon Ave",
+        "name": "Exit 28: Beacon Ave",
         "geometry": "SRID=4326;POINT (-123.406948 48.648844)"
     }
 },
@@ -8104,13 +8104,13 @@
     "pk": 541,
     "fields": {
         "created": "2026-07-31T21:06:38.885Z",
-        "last_updated": "2026-07-31T21:06:38.885Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 19",
         "km_from_start": 373.1,
         "locality": "",
-        "name": "Ware Rd",
+        "name": "Exit 29: Ware Rd",
         "geometry": "SRID=4326;POINT (-124.078991 49.244273)"
     }
 },
@@ -8194,13 +8194,13 @@
     "pk": 547,
     "fields": {
         "created": "2026-07-31T21:06:38.889Z",
-        "last_updated": "2026-07-31T21:06:38.889Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 19",
         "km_from_start": 379.108,
         "locality": "Nanaimo",
-        "name": "Mostar Rd",
+        "name": "Exit 24: Mostar Rd",
         "geometry": "SRID=4326;POINT (-124.035044 49.206045)"
     }
 },
@@ -8209,13 +8209,13 @@
     "pk": 548,
     "fields": {
         "created": "2026-07-31T21:06:38.890Z",
-        "last_updated": "2026-07-31T21:06:38.890Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 19",
         "km_from_start": 382.322,
         "locality": "Nanaimo",
-        "name": "Northfield Rd",
+        "name": "Exit 21: Northfield Rd",
         "geometry": "SRID=4326;POINT (-124.002423 49.188452)"
     }
 },
@@ -8239,13 +8239,13 @@
     "pk": 550,
     "fields": {
         "created": "2026-07-31T21:06:38.893Z",
-        "last_updated": "2026-07-31T21:06:38.893Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 19",
         "km_from_start": 385.225,
         "locality": "Nanaimo",
-        "name": "Jingle Pot Rd",
+        "name": "Exit 18: Jingle Pot Rd",
         "geometry": "SRID=4326;POINT (-123.981964 49.168748)"
     }
 },
@@ -9214,14 +9214,14 @@
     "pk": 615,
     "fields": {
         "created": "2026-07-31T21:06:38.940Z",
-        "last_updated": "2026-07-31T21:06:38.940Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 19A",
-        "km_from_start": 22.447,
+        "km_from_start": 22.439,
         "locality": "",
         "name": "Johnstone Rd",
-        "geometry": "SRID=4326;POINT (-124.37691 49.346713)"
+        "geometry": "SRID=4326;POINT (-124.376811 49.346752)"
     }
 },
 {
@@ -9454,14 +9454,14 @@
     "pk": 631,
     "fields": {
         "created": "2026-07-31T21:06:38.953Z",
-        "last_updated": "2026-07-31T21:06:38.953Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 19A",
-        "km_from_start": 29.764,
+        "km_from_start": 29.761,
         "locality": "Qualicum Beach",
         "name": "Beach Terr",
-        "geometry": "SRID=4326;POINT (-124.470365 49.359513)"
+        "geometry": "SRID=4326;POINT (-124.470329 49.3595)"
     }
 },
 {
@@ -9889,14 +9889,14 @@
     "pk": 660,
     "fields": {
         "created": "2026-07-31T21:06:38.970Z",
-        "last_updated": "2026-07-31T21:06:38.970Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 19A",
-        "km_from_start": 41.232,
+        "km_from_start": 41.219,
         "locality": "",
         "name": "Horne Lake Rd",
-        "geometry": "SRID=4326;POINT (-124.60804 49.395422)"
+        "geometry": "SRID=4326;POINT (-124.607886 49.395366)"
     }
 },
 {
@@ -12784,14 +12784,14 @@
     "pk": 853,
     "fields": {
         "created": "2026-07-31T21:06:39.112Z",
-        "last_updated": "2026-07-31T21:06:39.112Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
-        "km_from_start": 162.611,
+        "km_from_start": 162.589,
         "locality": "Qualicum Beach",
         "name": "Rupert Rd W",
-        "geometry": "SRID=4326;POINT (-124.442275 49.339236)"
+        "geometry": "SRID=4326;POINT (-124.441735 49.339118)"
     }
 },
 {
@@ -12799,14 +12799,14 @@
     "pk": 854,
     "fields": {
         "created": "2026-07-31T21:06:39.113Z",
-        "last_updated": "2026-07-31T21:06:39.113Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
-        "km_from_start": 162.964,
+        "km_from_start": 162.966,
         "locality": "Qualicum Beach",
         "name": "Garden Rd W",
-        "geometry": "SRID=4326;POINT (-124.441911 49.342336)"
+        "geometry": "SRID=4326;POINT (-124.441783 49.342335)"
     }
 },
 {
@@ -12814,14 +12814,14 @@
     "pk": 855,
     "fields": {
         "created": "2026-07-31T21:06:39.113Z",
-        "last_updated": "2026-07-31T21:06:39.113Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
-        "km_from_start": 163.175,
+        "km_from_start": 163.18,
         "locality": "Qualicum Beach",
         "name": "Fifth Ave W",
-        "geometry": "SRID=4326;POINT (-124.441751 49.344229)"
+        "geometry": "SRID=4326;POINT (-124.441635 49.344266)"
     }
 },
 {
@@ -12874,14 +12874,14 @@
     "pk": 859,
     "fields": {
         "created": "2026-07-31T21:06:39.115Z",
-        "last_updated": "2026-07-31T21:06:39.115Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
-        "km_from_start": 163.583,
+        "km_from_start": 163.585,
         "locality": "Qualicum Beach",
         "name": "Harlech Rd",
-        "geometry": "SRID=4326;POINT (-124.441619 49.347899)"
+        "geometry": "SRID=4326;POINT (-124.441627 49.347917)"
     }
 },
 {
@@ -12889,14 +12889,14 @@
     "pk": 860,
     "fields": {
         "created": "2026-07-31T21:06:39.116Z",
-        "last_updated": "2026-07-31T21:06:39.116Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
         "km_from_start": 163.632,
         "locality": "Qualicum Beach",
         "name": "Railway St",
-        "geometry": "SRID=4326;POINT (-124.441543 49.348333)"
+        "geometry": "SRID=4326;POINT (-124.441557 49.348337)"
     }
 },
 {
@@ -12904,14 +12904,14 @@
     "pk": 861,
     "fields": {
         "created": "2026-07-31T21:06:39.116Z",
-        "last_updated": "2026-07-31T21:06:39.116Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
-        "km_from_start": 163.753,
+        "km_from_start": 163.769,
         "locality": "Qualicum Beach",
         "name": "Village Way",
-        "geometry": "SRID=4326;POINT (-124.442422 49.349198)"
+        "geometry": "SRID=4326;POINT (-124.442583 49.349299)"
     }
 },
 {
@@ -12919,14 +12919,14 @@
     "pk": 862,
     "fields": {
         "created": "2026-07-31T21:06:39.117Z",
-        "last_updated": "2026-07-31T21:06:39.117Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
-        "km_from_start": 163.883,
+        "km_from_start": 163.885,
         "locality": "Qualicum Beach",
         "name": "Sunningdale Rd",
-        "geometry": "SRID=4326;POINT (-124.443607 49.350066)"
+        "geometry": "SRID=4326;POINT (-124.443639 49.350061)"
     }
 },
 {
@@ -12934,14 +12934,14 @@
     "pk": 863,
     "fields": {
         "created": "2026-07-31T21:06:39.117Z",
-        "last_updated": "2026-07-31T21:06:39.117Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
-        "km_from_start": 164.034,
+        "km_from_start": 164.031,
         "locality": "Qualicum Beach",
         "name": "Hoylake Rd",
-        "geometry": "SRID=4326;POINT (-124.443916 49.351321)"
+        "geometry": "SRID=4326;POINT (-124.443951 49.351321)"
     }
 },
 {
@@ -12949,14 +12949,14 @@
     "pk": 864,
     "fields": {
         "created": "2026-07-31T21:06:39.118Z",
-        "last_updated": "2026-07-31T21:06:39.118Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 9,
         "route": "Highway 4",
-        "km_from_start": 164.202,
+        "km_from_start": 164.179,
         "locality": "Qualicum Beach",
         "name": "Crescent Rd",
-        "geometry": "SRID=4326;POINT (-124.442439 49.352476)"
+        "geometry": "SRID=4326;POINT (-124.442648 49.352325)"
     }
 },
 {
@@ -18049,13 +18049,13 @@
     "pk": 1204,
     "fields": {
         "created": "2026-07-31T21:06:39.342Z",
-        "last_updated": "2026-07-31T21:06:39.342Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 175.7,
         "locality": "West Vancouver",
-        "name": "Marine Dr",
+        "name": "Exit 0: Marine Dr",
         "geometry": "SRID=4326;POINT (-123.275577 49.3695)"
     }
 },
@@ -18064,13 +18064,13 @@
     "pk": 1205,
     "fields": {
         "created": "2026-07-31T21:06:39.343Z",
-        "last_updated": "2026-07-31T21:06:39.343Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 176.752,
         "locality": "West Vancouver",
-        "name": "Eagleridge Dr",
+        "name": "Exit 2: Eagleridge Dr",
         "geometry": "SRID=4326;POINT (-123.273695 49.361004)"
     }
 },
@@ -18094,13 +18094,13 @@
     "pk": 1207,
     "fields": {
         "created": "2026-07-31T21:06:39.345Z",
-        "last_updated": "2026-07-31T21:06:39.346Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 179.208,
         "locality": "West Vancouver",
-        "name": "Headland Dr",
+        "name": "Exit 4: Headland Dr",
         "geometry": "SRID=4326;POINT (-123.251562 49.351514)"
     }
 },
@@ -18124,13 +18124,13 @@
     "pk": 1209,
     "fields": {
         "created": "2026-07-31T21:06:39.347Z",
-        "last_updated": "2026-07-31T21:06:39.347Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 181.869,
         "locality": "West Vancouver",
-        "name": "Westridge Ave",
+        "name": "Exit 7: Westridge Ave",
         "geometry": "SRID=4326;POINT (-123.216464 49.346223)"
     }
 },
@@ -18139,13 +18139,13 @@
     "pk": 1210,
     "fields": {
         "created": "2026-07-31T21:06:39.349Z",
-        "last_updated": "2026-07-31T21:06:39.349Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 183.46,
         "locality": "West Vancouver",
-        "name": "Cypress Bowl Rd",
+        "name": "Exit 8: Cypress Bowl Rd",
         "geometry": "SRID=4326;POINT (-123.194722 49.347287)"
     }
 },
@@ -18154,13 +18154,13 @@
     "pk": 1211,
     "fields": {
         "created": "2026-07-31T21:06:39.350Z",
-        "last_updated": "2026-07-31T21:06:39.350Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 184.866,
         "locality": "West Vancouver",
-        "name": "Orchard Way",
+        "name": "Exit 10: Orchard Way",
         "geometry": "SRID=4326;POINT (-123.176649 49.343994)"
     }
 },
@@ -18169,13 +18169,13 @@
     "pk": 1212,
     "fields": {
         "created": "2026-07-31T21:06:39.350Z",
-        "last_updated": "2026-07-31T21:06:39.350Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 185.512,
         "locality": "West Vancouver",
-        "name": "21st St",
+        "name": "Exit 10: 21st St",
         "geometry": "SRID=4326;POINT (-123.167821 49.343909)"
     }
 },
@@ -18184,13 +18184,13 @@
     "pk": 1213,
     "fields": {
         "created": "2026-07-31T21:06:39.351Z",
-        "last_updated": "2026-07-31T21:06:39.352Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 186.402,
         "locality": "West Vancouver",
-        "name": "15th St",
+        "name": "Exit 11: 15th St",
         "geometry": "SRID=4326;POINT (-123.155696 49.342968)"
     }
 },
@@ -18214,13 +18214,13 @@
     "pk": 1215,
     "fields": {
         "created": "2026-07-31T21:06:39.353Z",
-        "last_updated": "2026-07-31T21:06:39.353Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 189.567,
         "locality": "North Vancouver - District",
-        "name": "Capilano Rd",
+        "name": "Exit 14: Capilano Rd",
         "geometry": "SRID=4326;POINT (-123.117181 49.332497)"
     }
 },
@@ -18259,13 +18259,13 @@
     "pk": 1218,
     "fields": {
         "created": "2026-07-31T21:06:39.354Z",
-        "last_updated": "2026-07-31T21:06:39.354Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 191.682,
         "locality": "North Vancouver - City",
-        "name": "Westview Dr",
+        "name": "Exit 17: Westview Dr",
         "geometry": "SRID=4326;POINT (-123.088138 49.331915)"
     }
 },
@@ -18274,13 +18274,13 @@
     "pk": 1219,
     "fields": {
         "created": "2026-07-31T21:06:39.354Z",
-        "last_updated": "2026-07-31T21:06:39.354Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 192.855,
         "locality": "North Vancouver - City",
-        "name": "Lonsdale Ave",
+        "name": "Exit 18: Lonsdale Ave",
         "geometry": "SRID=4326;POINT (-123.072007 49.331879)"
     }
 },
@@ -18289,13 +18289,13 @@
     "pk": 1220,
     "fields": {
         "created": "2026-07-31T21:06:39.355Z",
-        "last_updated": "2026-07-31T21:06:39.355Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 194.325,
         "locality": "North Vancouver - City",
-        "name": "Lynn Valley Rd",
+        "name": "Exit 19: Lynn Valley Rd",
         "geometry": "SRID=4326;POINT (-123.053636 49.328879)"
     }
 },
@@ -18304,13 +18304,13 @@
     "pk": 1221,
     "fields": {
         "created": "2026-07-31T21:06:39.355Z",
-        "last_updated": "2026-07-31T21:06:39.355Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 196.298,
         "locality": "North Vancouver - District",
-        "name": "Mountain Hwy",
+        "name": "Exit 21: Mountain Hwy",
         "geometry": "SRID=4326;POINT (-123.037311 49.315384)"
     }
 },
@@ -18319,13 +18319,13 @@
     "pk": 1222,
     "fields": {
         "created": "2026-07-31T21:06:39.356Z",
-        "last_updated": "2026-07-31T21:06:39.356Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 197.091,
         "locality": "North Vancouver - District",
-        "name": "Lillooet Rd",
+        "name": "Exit 22: Lillooet Rd",
         "geometry": "SRID=4326;POINT (-123.028327 49.311489)"
     }
 },
@@ -18379,14 +18379,14 @@
     "pk": 1226,
     "fields": {
         "created": "2026-07-31T21:06:39.360Z",
-        "last_updated": "2026-07-31T21:06:39.360Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
-        "km_from_start": 198.904,
+        "km_from_start": 198.954,
         "locality": "North Vancouver - District",
         "name": "Second Narrows Bridge",
-        "geometry": "SRID=4326;POINT (-123.026347 49.295359)"
+        "geometry": "SRID=4326;POINT (-123.02635 49.294907)"
     }
 },
 {
@@ -18409,13 +18409,13 @@
     "pk": 1228,
     "fields": {
         "created": "2026-07-31T21:06:39.361Z",
-        "last_updated": "2026-07-31T21:06:39.361Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 199.94,
         "locality": "Vancouver",
-        "name": "McGill St",
+        "name": "Exit 25: McGill St",
         "geometry": "SRID=4326;POINT (-123.031074 49.287065)"
     }
 },
@@ -18424,14 +18424,14 @@
     "pk": 1229,
     "fields": {
         "created": "2026-07-31T21:06:39.362Z",
-        "last_updated": "2026-07-31T21:06:39.362Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
-        "km_from_start": 200.324,
+        "km_from_start": 200.323,
         "locality": "Vancouver",
         "name": "Bridgeway St",
-        "geometry": "SRID=4326;POINT (-123.032034 49.283772)"
+        "geometry": "SRID=4326;POINT (-123.032049 49.283778)"
     }
 },
 {
@@ -18439,14 +18439,14 @@
     "pk": 1230,
     "fields": {
         "created": "2026-07-31T21:06:39.363Z",
-        "last_updated": "2026-07-31T21:06:39.363Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
-        "km_from_start": 200.79,
+        "km_from_start": 200.77,
         "locality": "Vancouver",
         "name": "Cassiar Tunnel",
-        "geometry": "SRID=4326;POINT (-123.031731 49.279576)"
+        "geometry": "SRID=4326;POINT (-123.031642 49.279757)"
     }
 },
 {
@@ -18454,14 +18454,14 @@
     "pk": 1231,
     "fields": {
         "created": "2026-07-31T21:06:39.363Z",
-        "last_updated": "2026-07-31T21:06:39.363Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 1",
         "km_from_start": 201.029,
         "locality": "Vancouver",
         "name": "Adanac St",
-        "geometry": "SRID=4326;POINT (-123.031684 49.277432)"
+        "geometry": "SRID=4326;POINT (-123.031655 49.277436)"
     }
 },
 {
@@ -18499,14 +18499,14 @@
     "pk": 1234,
     "fields": {
         "created": "2026-07-31T21:06:39.365Z",
-        "last_updated": "2026-07-31T21:06:39.365Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 7A",
         "km_from_start": 5.616,
         "locality": "Vancouver",
         "name": "Lillooet St",
-        "geometry": "SRID=4326;POINT (-123.038843 49.281161)"
+        "geometry": "SRID=4326;POINT (-123.038843 49.281138)"
     }
 },
 {
@@ -18514,14 +18514,14 @@
     "pk": 1235,
     "fields": {
         "created": "2026-07-31T21:06:39.365Z",
-        "last_updated": "2026-07-31T21:06:39.365Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 7A",
-        "km_from_start": 6.137,
+        "km_from_start": 6.139,
         "locality": "Vancouver",
-        "name": "East Hastings St",
-        "geometry": "SRID=4326;POINT (-123.031684 49.281145)"
+        "name": "Exit 26: East Hastings St",
+        "geometry": "SRID=4326;POINT (-123.031649 49.281081)"
     }
 },
 {
@@ -18574,14 +18574,14 @@
     "pk": 1239,
     "fields": {
         "created": "2026-07-31T21:06:39.367Z",
-        "last_updated": "2026-07-31T21:06:39.367Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 7A",
         "km_from_start": 6.72,
         "locality": "Vancouver",
         "name": "Boundary Rd",
-        "geometry": "SRID=4326;POINT (-123.023679 49.281125)"
+        "geometry": "SRID=4326;POINT (-123.02368 49.281126)"
     }
 },
 {
@@ -18874,13 +18874,13 @@
     "pk": 1259,
     "fields": {
         "created": "2026-07-31T21:06:39.379Z",
-        "last_updated": "2026-07-31T21:06:39.379Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 3,
         "route": "Highway 99",
         "km_from_start": 69.193,
         "locality": "West Vancouver",
-        "name": "Horseshoe Bay Junction",
+        "name": "Exit 3: Horseshoe Bay Junction",
         "geometry": "SRID=4326;POINT (-123.26971 49.361135)"
     }
 },
@@ -21694,14 +21694,14 @@
     "pk": 1447,
     "fields": {
         "created": "2026-07-31T21:06:39.490Z",
-        "last_updated": "2026-07-31T21:06:39.490Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 4,
         "route": "Highway 10",
         "km_from_start": 47.991,
         "locality": "",
         "name": "Loubert Rd",
-        "geometry": "SRID=4326;POINT (-124.313461 49.775091)"
+        "geometry": "SRID=4326;POINT (-124.313465 49.775092)"
     }
 },
 {
@@ -22099,14 +22099,14 @@
     "pk": 1474,
     "fields": {
         "created": "2026-07-31T21:06:39.507Z",
-        "last_updated": "2026-07-31T21:06:39.507Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 4,
         "route": "Highway 10",
-        "km_from_start": 102.764,
+        "km_from_start": 102.761,
         "locality": "",
         "name": "Harbour View Rd",
-        "geometry": "SRID=4326;POINT (-124.021248 49.619527)"
+        "geometry": "SRID=4326;POINT (-124.021239 49.619551)"
     }
 },
 {
@@ -22114,14 +22114,14 @@
     "pk": 1475,
     "fields": {
         "created": "2026-07-31T21:06:39.507Z",
-        "last_updated": "2026-07-31T21:06:39.507Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 4,
         "route": "Highway 10",
-        "km_from_start": 102.97,
+        "km_from_start": 102.963,
         "locality": "",
         "name": "Madeira Park Rd",
-        "geometry": "SRID=4326;POINT (-124.021012 49.617716)"
+        "geometry": "SRID=4326;POINT (-124.021072 49.617764)"
     }
 },
 {
@@ -24079,14 +24079,14 @@
     "pk": 1606,
     "fields": {
         "created": "2026-07-31T21:06:39.604Z",
-        "last_updated": "2026-07-31T21:06:39.604Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
-        "km_from_start": 201.977,
+        "km_from_start": 201.975,
         "locality": "Vancouver",
-        "name": "E 1st Ave",
-        "geometry": "SRID=4326;POINT (-123.027735 49.269374)"
+        "name": "Exit 27: E 1st Ave",
+        "geometry": "SRID=4326;POINT (-123.027722 49.269398)"
     }
 },
 {
@@ -24094,14 +24094,14 @@
     "pk": 1607,
     "fields": {
         "created": "2026-07-31T21:06:39.604Z",
-        "last_updated": "2026-07-31T21:06:39.604Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
-        "km_from_start": 202.981,
+        "km_from_start": 202.98,
         "locality": "Vancouver",
-        "name": "Boundary Rd",
-        "geometry": "SRID=4326;POINT (-123.023708 49.260915)"
+        "name": "Exit 28: Boundary Rd",
+        "geometry": "SRID=4326;POINT (-123.023723 49.260921)"
     }
 },
 {
@@ -24139,13 +24139,13 @@
     "pk": 1610,
     "fields": {
         "created": "2026-07-31T21:06:39.606Z",
-        "last_updated": "2026-07-31T21:06:39.606Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 204.569,
         "locality": "Burnaby",
-        "name": "Willingdon Ave",
+        "name": "Exit 29: Willingdon Ave",
         "geometry": "SRID=4326;POINT (-123.003967 49.257525)"
     }
 },
@@ -24169,13 +24169,13 @@
     "pk": 1612,
     "fields": {
         "created": "2026-07-31T21:06:39.607Z",
-        "last_updated": "2026-07-31T21:06:39.607Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 207.205,
         "locality": "Burnaby",
-        "name": "Sprott St",
+        "name": "Exit 32: Sprott St",
         "geometry": "SRID=4326;POINT (-122.973638 49.249953)"
     }
 },
@@ -24184,13 +24184,13 @@
     "pk": 1613,
     "fields": {
         "created": "2026-07-31T21:06:39.608Z",
-        "last_updated": "2026-07-31T21:06:39.608Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 208.031,
         "locality": "Burnaby",
-        "name": "Kensington Ave",
+        "name": "Exit 33: Kensington Ave",
         "geometry": "SRID=4326;POINT (-122.967706 49.24363)"
     }
 },
@@ -24199,13 +24199,13 @@
     "pk": 1614,
     "fields": {
         "created": "2026-07-31T21:06:39.609Z",
-        "last_updated": "2026-07-31T21:06:39.609Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 212.294,
         "locality": "Burnaby",
-        "name": "Gaglardi Way",
+        "name": "Exit 37: Gaglardi Way",
         "geometry": "SRID=4326;POINT (-122.914669 49.242626)"
     }
 },
@@ -24259,13 +24259,13 @@
     "pk": 1618,
     "fields": {
         "created": "2026-07-31T21:06:39.612Z",
-        "last_updated": "2026-07-31T21:06:39.612Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 215.472,
         "locality": "Coquitlam",
-        "name": "Brunette Ave",
+        "name": "Exit 40: Brunette Ave",
         "geometry": "SRID=4326;POINT (-122.878696 49.234499)"
     }
 },
@@ -24334,13 +24334,13 @@
     "pk": 1623,
     "fields": {
         "created": "2026-07-31T21:06:39.615Z",
-        "last_updated": "2026-07-31T21:06:39.615Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 223.177,
         "locality": "Surrey",
-        "name": "152 St",
+        "name": "Exit 48: 152 St",
         "geometry": "SRID=4326;POINT (-122.798027 49.201297)"
     }
 },
@@ -24349,13 +24349,13 @@
     "pk": 1624,
     "fields": {
         "created": "2026-07-31T21:06:39.616Z",
-        "last_updated": "2026-07-31T21:06:39.616Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 224.096,
         "locality": "Surrey",
-        "name": "156 St",
+        "name": "Exit 49: 156 St",
         "geometry": "SRID=4326;POINT (-122.789762 49.195151)"
     }
 },
@@ -24364,13 +24364,13 @@
     "pk": 1625,
     "fields": {
         "created": "2026-07-31T21:06:39.616Z",
-        "last_updated": "2026-07-31T21:06:39.616Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 225.033,
         "locality": "Surrey",
-        "name": "160 St",
+        "name": "Exit 50: 160 St",
         "geometry": "SRID=4326;POINT (-122.777814 49.192106)"
     }
 },
@@ -24379,13 +24379,13 @@
     "pk": 1626,
     "fields": {
         "created": "2026-07-31T21:06:39.616Z",
-        "last_updated": "2026-07-31T21:06:39.617Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 228.378,
         "locality": "Surrey",
-        "name": "176th St / Highway 15",
+        "name": "Exit 53: 176th St / Highway 15",
         "geometry": "SRID=4326;POINT (-122.734962 49.181398)"
     }
 },
@@ -24409,13 +24409,13 @@
     "pk": 1628,
     "fields": {
         "created": "2026-07-31T21:06:39.617Z",
-        "last_updated": "2026-07-31T21:06:39.617Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 231.72,
         "locality": "Surrey",
-        "name": "192 St",
+        "name": "Exit 55: 192 St",
         "geometry": "SRID=4326;POINT (-122.692501 49.170161)"
     }
 },
@@ -24424,13 +24424,13 @@
     "pk": 1629,
     "fields": {
         "created": "2026-07-31T21:06:39.618Z",
-        "last_updated": "2026-07-31T21:06:39.618Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 233.562,
         "locality": "Langley - District",
-        "name": "200 St",
+        "name": "Exit 58: 200 St",
         "geometry": "SRID=4326;POINT (-122.669006 49.164111)"
     }
 },
@@ -24499,13 +24499,13 @@
     "pk": 1634,
     "fields": {
         "created": "2026-07-31T21:06:39.620Z",
-        "last_updated": "2026-07-31T21:06:39.620Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1",
         "km_from_start": 240.701,
         "locality": "Langley - District",
-        "name": "232nd St",
+        "name": "Exit 66: 232nd St",
         "geometry": "SRID=4326;POINT (-122.581332 49.136075)"
     }
 },
@@ -26659,14 +26659,14 @@
     "pk": 1778,
     "fields": {
         "created": "2026-07-31T21:06:39.716Z",
-        "last_updated": "2026-07-31T21:06:39.716Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
-        "km_from_start": 41.298,
+        "km_from_start": 41.296,
         "locality": "Vancouver",
         "name": "Richards St",
-        "geometry": "SRID=4326;POINT (-123.112864 49.283416)"
+        "geometry": "SRID=4326;POINT (-123.112902 49.283395)"
     }
 },
 {
@@ -26704,14 +26704,14 @@
     "pk": 1781,
     "fields": {
         "created": "2026-07-31T21:06:39.718Z",
-        "last_updated": "2026-07-31T21:06:39.718Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
-        "km_from_start": 41.588,
+        "km_from_start": 41.593,
         "locality": "Vancouver",
         "name": "Cambie St",
-        "geometry": "SRID=4326;POINT (-123.110066 49.281561)"
+        "geometry": "SRID=4326;POINT (-123.110001 49.28154)"
     }
 },
 {
@@ -27049,14 +27049,14 @@
     "pk": 1804,
     "fields": {
         "created": "2026-07-31T21:06:39.730Z",
-        "last_updated": "2026-07-31T21:06:39.730Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
         "km_from_start": 43.922,
         "locality": "Vancouver",
         "name": "E 5th Ave",
-        "geometry": "SRID=4326;POINT (-123.100845 49.266418)"
+        "geometry": "SRID=4326;POINT (-123.100891 49.266419)"
     }
 },
 {
@@ -27094,14 +27094,14 @@
     "pk": 1807,
     "fields": {
         "created": "2026-07-31T21:06:39.731Z",
-        "last_updated": "2026-07-31T21:06:39.731Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
-        "km_from_start": 44.13,
+        "km_from_start": 44.127,
         "locality": "Vancouver",
         "name": "Main St",
-        "geometry": "SRID=4326;POINT (-123.100994 49.26455)"
+        "geometry": "SRID=4326;POINT (-123.100992 49.264579)"
     }
 },
 {
@@ -27109,14 +27109,14 @@
     "pk": 1808,
     "fields": {
         "created": "2026-07-31T21:06:39.732Z",
-        "last_updated": "2026-07-31T21:06:39.732Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
-        "km_from_start": 44.161,
+        "km_from_start": 44.165,
         "locality": "Vancouver",
         "name": "Main St",
-        "geometry": "SRID=4326;POINT (-123.100842 49.264302)"
+        "geometry": "SRID=4326;POINT (-123.100808 49.264275)"
     }
 },
 {
@@ -27469,14 +27469,14 @@
     "pk": 1832,
     "fields": {
         "created": "2026-07-31T21:06:39.747Z",
-        "last_updated": "2026-07-31T21:06:39.747Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
-        "km_from_start": 46.936,
+        "km_from_start": 46.929,
         "locality": "Vancouver",
         "name": "E King Edward Ave",
-        "geometry": "SRID=4326;POINT (-123.072442 49.2485)"
+        "geometry": "SRID=4326;POINT (-123.072518 49.248494)"
     }
 },
 {
@@ -27559,14 +27559,14 @@
     "pk": 1838,
     "fields": {
         "created": "2026-07-31T21:06:39.750Z",
-        "last_updated": "2026-07-31T21:06:39.750Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
-        "km_from_start": 47.569,
+        "km_from_start": 47.568,
         "locality": "Vancouver",
         "name": "Victoria Dr",
-        "geometry": "SRID=4326;POINT (-123.065174 49.245143)"
+        "geometry": "SRID=4326;POINT (-123.065173 49.245171)"
     }
 },
 {
@@ -27574,14 +27574,14 @@
     "pk": 1839,
     "fields": {
         "created": "2026-07-31T21:06:39.751Z",
-        "last_updated": "2026-07-31T21:06:39.751Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
-        "km_from_start": 47.694,
+        "km_from_start": 47.698,
         "locality": "Vancouver",
         "name": "Sidney St",
-        "geometry": "SRID=4326;POINT (-123.063766 49.244501)"
+        "geometry": "SRID=4326;POINT (-123.063721 49.24448)"
     }
 },
 {
@@ -28054,14 +28054,14 @@
     "pk": 1871,
     "fields": {
         "created": "2026-07-31T21:06:39.768Z",
-        "last_updated": "2026-07-31T21:06:39.768Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 1A",
         "km_from_start": 51.038,
         "locality": "Vancouver",
         "name": "Boundary Rd",
-        "geometry": "SRID=4326;POINT (-123.0236 49.232289)"
+        "geometry": "SRID=4326;POINT (-123.0236 49.232317)"
     }
 },
 {
@@ -30919,14 +30919,14 @@
     "pk": 2062,
     "fields": {
         "created": "2026-07-31T21:06:39.877Z",
-        "last_updated": "2026-07-31T21:06:39.877Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 7",
         "km_from_start": 5.69,
         "locality": "Vancouver",
         "name": "Boundary Rd",
-        "geometry": "SRID=4326;POINT (-123.02348 49.265555)"
+        "geometry": "SRID=4326;POINT (-123.02348 49.26554)"
     }
 },
 {
@@ -31159,14 +31159,14 @@
     "pk": 2078,
     "fields": {
         "created": "2026-07-31T21:06:39.885Z",
-        "last_updated": "2026-07-31T21:06:39.885Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 7",
-        "km_from_start": 13.586,
+        "km_from_start": 13.589,
         "locality": "Burnaby",
         "name": "Brighton Ave",
-        "geometry": "SRID=4326;POINT (-122.919025 49.253223)"
+        "geometry": "SRID=4326;POINT (-122.918989 49.253215)"
     }
 },
 {
@@ -32029,14 +32029,14 @@
     "pk": 2136,
     "fields": {
         "created": "2026-07-31T21:06:39.918Z",
-        "last_updated": "2026-07-31T21:06:39.918Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 7",
-        "km_from_start": 43.285,
+        "km_from_start": 43.297,
         "locality": "Maple Ridge",
         "name": "River Rd",
-        "geometry": "SRID=4326;POINT (-122.601537 49.211524)"
+        "geometry": "SRID=4326;POINT (-122.601419 49.211484)"
     }
 },
 {
@@ -32359,14 +32359,14 @@
     "pk": 2158,
     "fields": {
         "created": "2026-07-31T21:06:39.931Z",
-        "last_updated": "2026-07-31T21:06:39.931Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 7A",
-        "km_from_start": 0.434,
+        "km_from_start": 0.437,
         "locality": "Vancouver",
         "name": "Cambie St",
-        "geometry": "SRID=4326;POINT (-123.10961 49.282556)"
+        "geometry": "SRID=4326;POINT (-123.109571 49.282543)"
     }
 },
 {
@@ -32824,14 +32824,14 @@
     "pk": 2189,
     "fields": {
         "created": "2026-07-31T21:06:39.949Z",
-        "last_updated": "2026-07-31T21:06:39.949Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 7A",
-        "km_from_start": 5.958,
+        "km_from_start": 5.957,
         "locality": "Vancouver",
         "name": "E Hastings St",
-        "geometry": "SRID=4326;POINT (-123.034141 49.281155)"
+        "geometry": "SRID=4326;POINT (-123.034161 49.281134)"
     }
 },
 {
@@ -33829,13 +33829,13 @@
     "pk": 2256,
     "fields": {
         "created": "2026-07-31T21:06:39.986Z",
-        "last_updated": "2026-07-31T21:06:39.986Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 91",
         "km_from_start": 1.62,
         "locality": "Richmond",
-        "name": "Knight St",
+        "name": "Exit 21: Knight St",
         "geometry": "SRID=4326;POINT (-123.074395 49.177609)"
     }
 },
@@ -33889,13 +33889,13 @@
     "pk": 2260,
     "fields": {
         "created": "2026-07-31T21:06:39.988Z",
-        "last_updated": "2026-07-31T21:06:39.988Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 91",
         "km_from_start": 9.497,
         "locality": "Richmond",
-        "name": "Westminster Hwy",
+        "name": "Exit 11: Westminster Hwy",
         "geometry": "SRID=4326;POINT (-122.972559 49.169597)"
     }
 },
@@ -33934,13 +33934,13 @@
     "pk": 2263,
     "fields": {
         "created": "2026-07-31T21:06:39.989Z",
-        "last_updated": "2026-07-31T21:06:39.989Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 91",
         "km_from_start": 11.763,
         "locality": "Delta",
-        "name": "Cliveden Ave",
+        "name": "Exit 9: Cliveden Ave",
         "geometry": "SRID=4326;POINT (-122.951435 49.170882)"
     }
 },
@@ -34009,13 +34009,13 @@
     "pk": 2268,
     "fields": {
         "created": "2026-07-31T21:06:39.994Z",
-        "last_updated": "2026-07-31T21:06:39.994Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 91",
         "km_from_start": 14.853,
         "locality": "Delta",
-        "name": "Nordel Way",
+        "name": "Exit 8: Nordel Way",
         "geometry": "SRID=4326;POINT (-122.936911 49.145278)"
     }
 },
@@ -34024,13 +34024,13 @@
     "pk": 2269,
     "fields": {
         "created": "2026-07-31T21:06:39.994Z",
-        "last_updated": "2026-07-31T21:06:39.994Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 91",
         "km_from_start": 16.232,
         "locality": "Delta",
-        "name": "72 Ave",
+        "name": "Exit 6: 72 Ave",
         "geometry": "SRID=4326;POINT (-122.928994 49.134119)"
     }
 },
@@ -34039,13 +34039,13 @@
     "pk": 2270,
     "fields": {
         "created": "2026-07-31T21:06:39.995Z",
-        "last_updated": "2026-07-31T21:06:39.995Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 91",
         "km_from_start": 17.869,
         "locality": "Delta",
-        "name": "Kittson Pky",
+        "name": "Exit 4: Kittson Pky",
         "geometry": "SRID=4326;POINT (-122.927017 49.119482)"
     }
 },
@@ -34159,13 +34159,13 @@
     "pk": 2278,
     "fields": {
         "created": "2026-07-31T21:06:40.000Z",
-        "last_updated": "2026-07-31T21:06:40.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
         "km_from_start": 0.614,
         "locality": "Surrey",
-        "name": "Beach Rd",
+        "name": "Exit 1: Beach Rd",
         "geometry": "SRID=4326;POINT (-122.757372 49.007492)"
     }
 },
@@ -34189,13 +34189,13 @@
     "pk": 2280,
     "fields": {
         "created": "2026-07-31T21:06:40.001Z",
-        "last_updated": "2026-07-31T21:06:40.001Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
         "km_from_start": 3.408,
         "locality": "Surrey",
-        "name": "16 Ave",
+        "name": "Exit 4: 16 Ave",
         "geometry": "SRID=4326;POINT (-122.769061 49.030978)"
     }
 },
@@ -34369,13 +34369,13 @@
     "pk": 2292,
     "fields": {
         "created": "2026-07-31T21:06:40.010Z",
-        "last_updated": "2026-07-31T21:06:40.010Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
         "km_from_start": 31.601,
         "locality": "Richmond",
-        "name": "Steveston Hwy",
+        "name": "Exit 32: Steveston Hwy",
         "geometry": "SRID=4326;POINT (-123.086593 49.133477)"
     }
 },
@@ -34399,13 +34399,13 @@
     "pk": 2294,
     "fields": {
         "created": "2026-07-31T21:06:40.011Z",
-        "last_updated": "2026-07-31T21:06:40.011Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
         "km_from_start": 35.703,
         "locality": "Richmond",
-        "name": "Westminster Hwy",
+        "name": "Exit 36: Westminster Hwy",
         "geometry": "SRID=4326;POINT (-123.086899 49.170362)"
     }
 },
@@ -34939,14 +34939,14 @@
     "pk": 2330,
     "fields": {
         "created": "2026-07-31T21:06:40.035Z",
-        "last_updated": "2026-07-31T21:06:40.035Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
-        "km_from_start": 43.11,
+        "km_from_start": 43.111,
         "locality": "Vancouver",
         "name": "W 56th Ave",
-        "geometry": "SRID=4326;POINT (-123.140105 49.219898)"
+        "geometry": "SRID=4326;POINT (-123.14013 49.219906)"
     }
 },
 {
@@ -35389,14 +35389,14 @@
     "pk": 2360,
     "fields": {
         "created": "2026-07-31T21:06:40.056Z",
-        "last_updated": "2026-07-31T21:06:40.056Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
         "km_from_start": 46.55,
         "locality": "Vancouver",
         "name": "Laurier Ave",
-        "geometry": "SRID=4326;POINT (-123.139056 49.250841)"
+        "geometry": "SRID=4326;POINT (-123.139047 49.250841)"
     }
 },
 {
@@ -35404,14 +35404,14 @@
     "pk": 2361,
     "fields": {
         "created": "2026-07-31T21:06:40.056Z",
-        "last_updated": "2026-07-31T21:06:40.056Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
         "km_from_start": 46.668,
         "locality": "Vancouver",
         "name": "Balfour Ave",
-        "geometry": "SRID=4326;POINT (-123.139025 49.251906)"
+        "geometry": "SRID=4326;POINT (-123.139008 49.251907)"
     }
 },
 {
@@ -35644,14 +35644,14 @@
     "pk": 2377,
     "fields": {
         "created": "2026-07-31T21:06:40.067Z",
-        "last_updated": "2026-07-31T21:06:40.067Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
-        "km_from_start": 48.451,
+        "km_from_start": 48.452,
         "locality": "Vancouver",
         "name": "W 4th Ave",
-        "geometry": "SRID=4326;POINT (-123.138335 49.26794)"
+        "geometry": "SRID=4326;POINT (-123.13832 49.267951)"
     }
 },
 {
@@ -35659,14 +35659,14 @@
     "pk": 2378,
     "fields": {
         "created": "2026-07-31T21:06:40.068Z",
-        "last_updated": "2026-07-31T21:06:40.068Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
         "km_from_start": 48.611,
         "locality": "Vancouver",
         "name": "Lamey's Mill Rd",
-        "geometry": "SRID=4326;POINT (-123.137753 49.269312)"
+        "geometry": "SRID=4326;POINT (-123.137808 49.269348)"
     }
 },
 {
@@ -35779,14 +35779,14 @@
     "pk": 2386,
     "fields": {
         "created": "2026-07-31T21:06:40.072Z",
-        "last_updated": "2026-07-31T21:06:40.073Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
-        "km_from_start": 49.515,
+        "km_from_start": 49.511,
         "locality": "Vancouver",
         "name": "Pacific St",
-        "geometry": "SRID=4326;POINT (-123.128558 49.274586)"
+        "geometry": "SRID=4326;POINT (-123.128608 49.274559)"
     }
 },
 {
@@ -35794,14 +35794,14 @@
     "pk": 2387,
     "fields": {
         "created": "2026-07-31T21:06:40.073Z",
-        "last_updated": "2026-07-31T21:06:40.073Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
-        "km_from_start": 49.652,
+        "km_from_start": 49.649,
         "locality": "Vancouver",
         "name": "Seymour St",
-        "geometry": "SRID=4326;POINT (-123.127025 49.275271)"
+        "geometry": "SRID=4326;POINT (-123.127078 49.275294)"
     }
 },
 {
@@ -35809,14 +35809,14 @@
     "pk": 2388,
     "fields": {
         "created": "2026-07-31T21:06:40.073Z",
-        "last_updated": "2026-07-31T21:06:40.074Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 5,
         "route": "Highway 99",
-        "km_from_start": 49.679,
+        "km_from_start": 49.678,
         "locality": "Vancouver",
         "name": "Drake St",
-        "geometry": "SRID=4326;POINT (-123.126773 49.275452)"
+        "geometry": "SRID=4326;POINT (-123.1268 49.27547)"
     }
 },
 {
@@ -36949,13 +36949,13 @@
     "pk": 2464,
     "fields": {
         "created": "2026-07-31T21:06:40.120Z",
-        "last_updated": "2026-07-31T21:06:40.120Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 257.72,
         "locality": "Abbotsford",
-        "name": "Mt Lehman Rd",
+        "name": "Exit 83: Mt Lehman Rd",
         "geometry": "SRID=4326;POINT (-122.381448 49.057631)"
     }
 },
@@ -36979,13 +36979,13 @@
     "pk": 2466,
     "fields": {
         "created": "2026-07-31T21:06:40.121Z",
-        "last_updated": "2026-07-31T21:06:40.121Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 261.611,
         "locality": "Abbotsford",
-        "name": "Clearbrook Rd",
+        "name": "Exit 87: Clearbrook Rd",
         "geometry": "SRID=4326;POINT (-122.337792 49.037646)"
     }
 },
@@ -36994,13 +36994,13 @@
     "pk": 2467,
     "fields": {
         "created": "2026-07-31T21:06:40.122Z",
-        "last_updated": "2026-07-31T21:06:40.122Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 264.947,
         "locality": "Abbotsford",
-        "name": "McCallum Rd",
+        "name": "Exit 90: McCallum Rd",
         "geometry": "SRID=4326;POINT (-122.292837 49.034037)"
     }
 },
@@ -37024,13 +37024,13 @@
     "pk": 2469,
     "fields": {
         "created": "2026-07-31T21:06:40.123Z",
-        "last_updated": "2026-07-31T21:06:40.123Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 270.454,
         "locality": "Abbotsford",
-        "name": "Whatcom Rd",
+        "name": "Exit 95: Whatcom Rd",
         "geometry": "SRID=4326;POINT (-122.219748 49.038909)"
     }
 },
@@ -37039,13 +37039,13 @@
     "pk": 2470,
     "fields": {
         "created": "2026-07-31T21:06:40.123Z",
-        "last_updated": "2026-07-31T21:06:40.123Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 273.915,
         "locality": "Abbotsford",
-        "name": "South Parallel Rd",
+        "name": "Exit 99: South Parallel Rd",
         "geometry": "SRID=4326;POINT (-122.180624 49.056382)"
     }
 },
@@ -37069,13 +37069,13 @@
     "pk": 2472,
     "fields": {
         "created": "2026-07-31T21:06:40.124Z",
-        "last_updated": "2026-07-31T21:06:40.124Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 279.431,
         "locality": "Abbotsford",
-        "name": "No 3 Rd",
+        "name": "Exit 104: No 3 Rd",
         "geometry": "SRID=4326;POINT (-122.124591 49.089511)"
     }
 },
@@ -37099,13 +37099,13 @@
     "pk": 2474,
     "fields": {
         "created": "2026-07-31T21:06:40.125Z",
-        "last_updated": "2026-07-31T21:06:40.125Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 285.053,
         "locality": "Chilliwack",
-        "name": "Yale Rd",
+        "name": "Exit 109: Yale Rd",
         "geometry": "SRID=4326;POINT (-122.081623 49.129756)"
     }
 },
@@ -37114,13 +37114,13 @@
     "pk": 2475,
     "fields": {
         "created": "2026-07-31T21:06:40.126Z",
-        "last_updated": "2026-07-31T21:06:40.126Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 290.94,
         "locality": "Chilliwack",
-        "name": "Lickman Rd",
+        "name": "Exit 116: Lickman Rd",
         "geometry": "SRID=4326;POINT (-122.006907 49.144219)"
     }
 },
@@ -37129,13 +37129,13 @@
     "pk": 2476,
     "fields": {
         "created": "2026-07-31T21:06:40.127Z",
-        "last_updated": "2026-07-31T21:06:40.127Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 293.081,
         "locality": "Chilliwack",
-        "name": "Evans Rd",
+        "name": "Exit 118: Evans Rd",
         "geometry": "SRID=4326;POINT (-121.977602 49.14368)"
     }
 },
@@ -37144,13 +37144,13 @@
     "pk": 2477,
     "fields": {
         "created": "2026-07-31T21:06:40.127Z",
-        "last_updated": "2026-07-31T21:06:40.127Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 294.246,
         "locality": "Chilliwack",
-        "name": "Vedder Rd",
+        "name": "Exit 119: Vedder Rd",
         "geometry": "SRID=4326;POINT (-121.961942 49.144767)"
     }
 },
@@ -37159,13 +37159,13 @@
     "pk": 2478,
     "fields": {
         "created": "2026-07-31T21:06:40.128Z",
-        "last_updated": "2026-07-31T21:06:40.128Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 295.387,
         "locality": "Chilliwack",
-        "name": "Young Rd",
+        "name": "Exit 120: Young Rd",
         "geometry": "SRID=4326;POINT (-121.947335 49.1484)"
     }
 },
@@ -37174,13 +37174,13 @@
     "pk": 2479,
     "fields": {
         "created": "2026-07-31T21:06:40.128Z",
-        "last_updated": "2026-07-31T21:06:40.128Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 297.649,
         "locality": "Chilliwack",
-        "name": "Prest Rd",
+        "name": "Exit 123: Prest Rd",
         "geometry": "SRID=4326;POINT (-121.918206 49.155177)"
     }
 },
@@ -37234,13 +37234,13 @@
     "pk": 2483,
     "fields": {
         "created": "2026-07-31T21:06:40.130Z",
-        "last_updated": "2026-07-31T21:06:40.130Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 313.207,
         "locality": "",
-        "name": "Bridal Falls Rd",
+        "name": "Exit 138: Bridal Falls Rd",
         "geometry": "SRID=4326;POINT (-121.728936 49.1979)"
     }
 },
@@ -37264,13 +37264,13 @@
     "pk": 2485,
     "fields": {
         "created": "2026-07-31T21:06:40.131Z",
-        "last_updated": "2026-07-31T21:06:40.131Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 326.344,
         "locality": "",
-        "name": "Peters Rd",
+        "name": "Exit 151: Peters Rd",
         "geometry": "SRID=4326;POINT (-121.6556 49.296306)"
     }
 },
@@ -37279,13 +37279,13 @@
     "pk": 2486,
     "fields": {
         "created": "2026-07-31T21:06:40.132Z",
-        "last_updated": "2026-07-31T21:06:40.132Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 328.528,
         "locality": "",
-        "name": "Laidlaw Rd",
+        "name": "Exit 153: Laidlaw Rd",
         "geometry": "SRID=4326;POINT (-121.634938 49.310129)"
     }
 },
@@ -37294,13 +37294,13 @@
     "pk": 2487,
     "fields": {
         "created": "2026-07-31T21:06:40.132Z",
-        "last_updated": "2026-07-31T21:06:40.132Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 334.879,
         "locality": "",
-        "name": "Hunter Creek Rd",
+        "name": "Exit 160: Hunter Creek Rd",
         "geometry": "SRID=4326;POINT (-121.579731 49.354212)"
     }
 },
@@ -37309,13 +37309,13 @@
     "pk": 2488,
     "fields": {
         "created": "2026-07-31T21:06:40.132Z",
-        "last_updated": "2026-07-31T21:06:40.132Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 339.556,
         "locality": "Hope",
-        "name": "Flood Rd",
+        "name": "Exit 165: Flood Rd",
         "geometry": "SRID=4326;POINT (-121.520452 49.363727)"
     }
 },
@@ -37324,13 +37324,13 @@
     "pk": 2489,
     "fields": {
         "created": "2026-07-31T21:06:40.133Z",
-        "last_updated": "2026-07-31T21:06:40.133Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 342.756,
         "locality": "Hope",
-        "name": "Flood Hope Rd",
+        "name": "Exit 168: Flood Hope Rd",
         "geometry": "SRID=4326;POINT (-121.478115 49.364537)"
     }
 },
@@ -37354,13 +37354,13 @@
     "pk": 2491,
     "fields": {
         "created": "2026-07-31T21:06:40.134Z",
-        "last_updated": "2026-07-31T21:06:40.134Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 1",
         "km_from_start": 345.763,
         "locality": "Hope",
-        "name": "Old Hope-Princeton Highway",
+        "name": "Exit 171: Old Hope-Princeton Highway",
         "geometry": "SRID=4326;POINT (-121.441745 49.373075)"
     }
 },
@@ -38839,13 +38839,13 @@
     "pk": 2590,
     "fields": {
         "created": "2026-07-31T21:06:40.212Z",
-        "last_updated": "2026-07-31T21:06:40.212Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 3",
         "km_from_start": 3.06,
         "locality": "Hope",
-        "name": "Old Hope Princeton Way",
+        "name": "Exit 173: Old Hope Princeton Way",
         "geometry": "SRID=4326;POINT (-121.408469 49.370732)"
     }
 },
@@ -39004,13 +39004,13 @@
     "pk": 2601,
     "fields": {
         "created": "2026-07-31T21:06:40.221Z",
-        "last_updated": "2026-07-31T21:06:40.221Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 5",
         "km_from_start": 6.459,
         "locality": "",
-        "name": "Othello Rd",
+        "name": "Exit 183: Othello Rd",
         "geometry": "SRID=4326;POINT (-121.318636 49.388211)"
     }
 },
@@ -39019,13 +39019,13 @@
     "pk": 2602,
     "fields": {
         "created": "2026-07-31T21:06:40.222Z",
-        "last_updated": "2026-07-31T21:06:40.222Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 5",
         "km_from_start": 23.01,
         "locality": "",
-        "name": "Shylock Rd",
+        "name": "Exit 200: Shylock Rd",
         "geometry": "SRID=4326;POINT (-121.213614 49.494231)"
     }
 },
@@ -39034,13 +39034,13 @@
     "pk": 2603,
     "fields": {
         "created": "2026-07-31T21:06:40.222Z",
-        "last_updated": "2026-07-31T21:06:40.223Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 6,
         "route": "Highway 5",
         "km_from_start": 24.795,
         "locality": "",
-        "name": "Portia",
+        "name": "Exit 202: Portia",
         "geometry": "SRID=4326;POINT (-121.199421 49.505642)"
     }
 },
@@ -42259,14 +42259,14 @@
     "pk": 2818,
     "fields": {
         "created": "2026-07-31T21:06:40.368Z",
-        "last_updated": "2026-07-31T21:06:40.368Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 18,
         "route": "Highway 3",
-        "km_from_start": 247.229,
+        "km_from_start": 247.227,
         "locality": "Osoyoos",
         "name": "Eagle Crt",
-        "geometry": "SRID=4326;POINT (-119.47324 49.034289)"
+        "geometry": "SRID=4326;POINT (-119.473251 49.0343)"
     }
 },
 {
@@ -43969,14 +43969,14 @@
     "pk": 2932,
     "fields": {
         "created": "2026-07-31T21:06:40.435Z",
-        "last_updated": "2026-07-31T21:06:40.435Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 18,
         "route": "Highway 3A",
-        "km_from_start": 21.631,
+        "km_from_start": 21.622,
         "locality": "",
         "name": "Taggart Cres",
-        "geometry": "SRID=4326;POINT (-119.711887 49.346574)"
+        "geometry": "SRID=4326;POINT (-119.711978 49.346516)"
     }
 },
 {
@@ -48394,14 +48394,14 @@
     "pk": 3227,
     "fields": {
         "created": "2026-07-31T21:06:40.641Z",
-        "last_updated": "2026-07-31T21:06:40.641Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 15,
         "route": "Highway 22",
-        "km_from_start": 20.17,
+        "km_from_start": 20.169,
         "locality": "Trail",
         "name": "Second St",
-        "geometry": "SRID=4326;POINT (-117.716223 49.096757)"
+        "geometry": "SRID=4326;POINT (-117.716228 49.096682)"
     }
 },
 {
@@ -48604,14 +48604,14 @@
     "pk": 3241,
     "fields": {
         "created": "2026-07-31T21:06:40.650Z",
-        "last_updated": "2026-07-31T21:06:40.650Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 15,
         "route": "Highway 22",
-        "km_from_start": 42.885,
+        "km_from_start": 42.888,
         "locality": "Castlegar",
         "name": "34th St",
-        "geometry": "SRID=4326;POINT (-117.649031 49.270532)"
+        "geometry": "SRID=4326;POINT (-117.648969 49.2706)"
     }
 },
 {
@@ -48634,14 +48634,14 @@
     "pk": 3243,
     "fields": {
         "created": "2026-07-31T21:06:40.652Z",
-        "last_updated": "2026-07-31T21:06:40.652Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 15,
         "route": "Highway 22",
-        "km_from_start": 43.616,
+        "km_from_start": 43.62,
         "locality": "Castlegar",
         "name": "28th St",
-        "geometry": "SRID=4326;POINT (-117.648596 49.27752)"
+        "geometry": "SRID=4326;POINT (-117.648625 49.277544)"
     }
 },
 {
@@ -50014,14 +50014,14 @@
     "pk": 3335,
     "fields": {
         "created": "2026-07-31T21:06:40.700Z",
-        "last_updated": "2026-07-31T21:06:40.700Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 15,
         "route": "Highway 3",
-        "km_from_start": 466.596,
+        "km_from_start": 466.595,
         "locality": "Castlegar",
         "name": "Junction Hwy 22",
-        "geometry": "SRID=4326;POINT (-117.656081 49.298673)"
+        "geometry": "SRID=4326;POINT (-117.656111 49.298713)"
     }
 },
 {
@@ -77209,14 +77209,14 @@
     "pk": 5148,
     "fields": {
         "created": "2026-07-31T21:06:41.787Z",
-        "last_updated": "2026-07-31T21:06:41.787Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 19,
         "route": "Westside Rd",
-        "km_from_start": 55.272,
+        "km_from_start": 55.267,
         "locality": "",
         "name": "Able Cove Rd",
-        "geometry": "SRID=4326;POINT (-119.392953 50.302604)"
+        "geometry": "SRID=4326;POINT (-119.393011 50.302576)"
     }
 },
 {
@@ -77749,13 +77749,13 @@
     "pk": 5184,
     "fields": {
         "created": "2026-07-31T21:06:41.811Z",
-        "last_updated": "2026-07-31T21:06:41.811Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 38.803,
         "locality": "",
-        "name": "Zopkios Brake Check",
+        "name": "Exit 217: Zopkios Brake Check",
         "geometry": "SRID=4326;POINT (-121.121125 49.595191)"
     }
 },
@@ -77764,13 +77764,13 @@
     "pk": 5185,
     "fields": {
         "created": "2026-07-31T21:06:41.812Z",
-        "last_updated": "2026-07-31T21:06:41.812Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 44.613,
         "locality": "",
-        "name": "Falls Lake Rd",
+        "name": "Exit 221: Falls Lake Rd",
         "geometry": "SRID=4326;POINT (-121.051962 49.610746)"
     }
 },
@@ -77779,13 +77779,13 @@
     "pk": 5186,
     "fields": {
         "created": "2026-07-31T21:06:41.812Z",
-        "last_updated": "2026-07-31T21:06:41.812Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 51.398,
         "locality": "",
-        "name": "Coquihalla Lakes Rd",
+        "name": "Exit 228: Coquihalla Lakes Rd",
         "geometry": "SRID=4326;POINT (-121.006686 49.65636)"
     }
 },
@@ -77794,13 +77794,13 @@
     "pk": 5187,
     "fields": {
         "created": "2026-07-31T21:06:41.813Z",
-        "last_updated": "2026-07-31T21:06:41.813Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 54.37,
         "locality": "",
-        "name": "Mine Creek Rd",
+        "name": "Exit 231: Mine Creek Rd",
         "geometry": "SRID=4326;POINT (-121.013409 49.681902)"
     }
 },
@@ -77809,13 +77809,13 @@
     "pk": 5188,
     "fields": {
         "created": "2026-07-31T21:06:41.813Z",
-        "last_updated": "2026-07-31T21:06:41.813Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 61.118,
         "locality": "",
-        "name": "Juliet Rd",
+        "name": "Exit 238: Juliet Rd",
         "geometry": "SRID=4326;POINT (-121.01233 49.74088)"
     }
 },
@@ -77824,13 +77824,13 @@
     "pk": 5189,
     "fields": {
         "created": "2026-07-31T21:06:41.814Z",
-        "last_updated": "2026-07-31T21:06:41.814Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 72.961,
         "locality": "",
-        "name": "Larson Hill",
+        "name": "Exit 250: Larson Hill",
         "geometry": "SRID=4326;POINT (-120.934689 49.83045)"
     }
 },
@@ -77839,13 +77839,13 @@
     "pk": 5190,
     "fields": {
         "created": "2026-07-31T21:06:41.814Z",
-        "last_updated": "2026-07-31T21:06:41.814Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 79.714,
         "locality": "",
-        "name": "Coldwater Rd",
+        "name": "Exit 256: Coldwater Rd",
         "geometry": "SRID=4326;POINT (-120.901465 49.882937)"
     }
 },
@@ -77854,13 +77854,13 @@
     "pk": 5191,
     "fields": {
         "created": "2026-07-31T21:06:41.815Z",
-        "last_updated": "2026-07-31T21:06:41.815Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 99.597,
         "locality": "",
-        "name": "Comstock Rd",
+        "name": "Exit 276: Comstock Rd",
         "geometry": "SRID=4326;POINT (-120.819811 50.021545)"
     }
 },
@@ -77869,13 +77869,13 @@
     "pk": 5192,
     "fields": {
         "created": "2026-07-31T21:06:41.815Z",
-        "last_updated": "2026-07-31T21:06:41.815Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 109.292,
         "locality": "Merritt",
-        "name": "Merritt - 97C",
+        "name": "Exit 286: Merritt - 97C",
         "geometry": "SRID=4326;POINT (-120.748777 50.089813)"
     }
 },
@@ -77884,13 +77884,13 @@
     "pk": 5193,
     "fields": {
         "created": "2026-07-31T21:06:41.816Z",
-        "last_updated": "2026-07-31T21:06:41.816Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 122.332,
         "locality": "",
-        "name": "Merritt",
+        "name": "Exit 290: Merritt",
         "geometry": "SRID=4326;POINT (-120.680463 50.185074)"
     }
 },
@@ -77899,13 +77899,13 @@
     "pk": 5194,
     "fields": {
         "created": "2026-07-31T21:06:41.816Z",
-        "last_updated": "2026-07-31T21:06:41.816Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 138.509,
         "locality": "",
-        "name": "Helmer Rd",
+        "name": "Exit 315: Helmer Rd",
         "geometry": "SRID=4326;POINT (-120.639602 50.313761)"
     }
 },
@@ -77914,13 +77914,13 @@
     "pk": 5195,
     "fields": {
         "created": "2026-07-31T21:06:41.817Z",
-        "last_updated": "2026-07-31T21:06:41.817Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5",
         "km_from_start": 159.171,
         "locality": "",
-        "name": "Walloper Interchange",
+        "name": "Exit 336: Walloper Interchange",
         "geometry": "SRID=4326;POINT (-120.557509 50.484451)"
     }
 },
@@ -78019,13 +78019,13 @@
     "pk": 5202,
     "fields": {
         "created": "2026-07-31T21:06:41.820Z",
-        "last_updated": "2026-07-31T21:06:41.820Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 5A",
         "km_from_start": 69.338,
         "locality": "Merritt",
-        "name": "Highway 5",
+        "name": "Exit 290: Highway 5",
         "geometry": "SRID=4326;POINT (-120.759237 50.123188)"
     }
 },
@@ -78139,14 +78139,14 @@
     "pk": 5210,
     "fields": {
         "created": "2026-07-31T21:06:41.823Z",
-        "last_updated": "2026-07-31T21:06:41.823Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 21,
         "route": "Highway 8",
-        "km_from_start": 23.9,
+        "km_from_start": 23.894,
         "locality": "",
         "name": "Shackan IR",
-        "geometry": "SRID=4326;POINT (-121.174893 50.29358)"
+        "geometry": "SRID=4326;POINT (-121.174887 50.293635)"
     }
 },
 {
@@ -79534,13 +79534,13 @@
     "pk": 5303,
     "fields": {
         "created": "2026-07-31T21:06:41.889Z",
-        "last_updated": "2026-07-31T21:06:41.889Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 22,
         "route": "Highway 5",
         "km_from_start": 186.405,
         "locality": "Kamloops",
-        "name": "Afton Interchange",
+        "name": "Exit 362: Afton Interchange",
         "geometry": "SRID=4326;POINT (-120.442304 50.666301)"
     }
 },
@@ -105184,14 +105184,14 @@
     "pk": 7013,
     "fields": {
         "created": "2026-07-31T21:06:42.939Z",
-        "last_updated": "2026-07-31T21:06:42.939Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 29,
         "route": "Highway 29",
-        "km_from_start": 163.766,
+        "km_from_start": 163.743,
         "locality": "",
         "name": "Powell Rd",
-        "geometry": "SRID=4326;POINT (-121.888658 56.045148)"
+        "geometry": "SRID=4326;POINT (-121.888916 56.045044)"
     }
 },
 {
@@ -106429,14 +106429,14 @@
     "pk": 7096,
     "fields": {
         "created": "2026-07-31T21:06:42.996Z",
-        "last_updated": "2026-07-31T21:06:42.996Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 29,
         "route": "Highway 97",
-        "km_from_start": 1204.862,
+        "km_from_start": 1204.841,
         "locality": "",
         "name": "283 Rd",
-        "geometry": "SRID=4326;POINT (-121.084314 56.340682)"
+        "geometry": "SRID=4326;POINT (-121.084043 56.340572)"
     }
 },
 {
@@ -117184,14 +117184,14 @@
     "pk": 7813,
     "fields": {
         "created": "2026-07-31T21:06:43.467Z",
-        "last_updated": "2026-07-31T21:06:43.468Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 40,
         "route": "Highway 16",
-        "km_from_start": 91.748,
+        "km_from_start": 91.754,
         "locality": "",
         "name": "Brandt Rd",
-        "geometry": "SRID=4326;POINT (-131.952624 53.532193)"
+        "geometry": "SRID=4326;POINT (-131.952728 53.532191)"
     }
 },
 {
@@ -117199,14 +117199,14 @@
     "pk": 7814,
     "fields": {
         "created": "2026-07-31T21:06:43.468Z",
-        "last_updated": "2026-07-31T21:06:43.468Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 40,
         "route": "Highway 16",
-        "km_from_start": 98.306,
+        "km_from_start": 98.307,
         "locality": "",
         "name": "Davis Rd",
-        "geometry": "SRID=4326;POINT (-131.93763 53.47866)"
+        "geometry": "SRID=4326;POINT (-131.937627 53.478653)"
     }
 },
 {
@@ -117214,14 +117214,14 @@
     "pk": 7815,
     "fields": {
         "created": "2026-07-31T21:06:43.469Z",
-        "last_updated": "2026-07-31T21:06:43.469Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 40,
         "route": "Highway 16",
-        "km_from_start": 107.424,
+        "km_from_start": 107.428,
         "locality": "",
         "name": "Lawnhill Rd",
-        "geometry": "SRID=4326;POINT (-131.925009 53.402169)"
+        "geometry": "SRID=4326;POINT (-131.925099 53.402184)"
     }
 },
 {
@@ -117544,14 +117544,14 @@
     "pk": 7837,
     "fields": {
         "created": "2026-07-31T21:06:43.482Z",
-        "last_updated": "2026-07-31T21:06:43.482Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
         "deleted": false,
         "service_area": 40,
         "route": "Highway 16",
-        "km_from_start": 306.092,
+        "km_from_start": 306.083,
         "locality": "Prince Rupert",
         "name": "McBride St",
-        "geometry": "SRID=4326;POINT (-130.321984 54.315677)"
+        "geometry": "SRID=4326;POINT (-130.321989 54.315462)"
     }
 },
 {
@@ -119097,6 +119097,516 @@
         "locality": "Dease Lake",
         "name": "Boulder Ave",
         "geometry": "SRID=4326;POINT (-130.012666 58.437258)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7941,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 9,
+        "route": "Highway 19A",
+        "km_from_start": 10.9,
+        "locality": "Parksville",
+        "name": "Exit 46",
+        "geometry": "SRID=4326;POINT (-124.256539 49.297232)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7942,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 1",
+        "km_from_start": 248.235,
+        "locality": "Langley - District",
+        "name": "Exit 73",
+        "geometry": "SRID=4326;POINT (-122.492806 49.101322)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7943,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 1",
+        "km_from_start": 258.31,
+        "locality": "Abbotsford",
+        "name": "Exit 83",
+        "geometry": "SRID=4326;POINT (-122.374614 49.054807)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7944,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 1",
+        "km_from_start": 266.898,
+        "locality": "Abbotsford",
+        "name": "Exit 92",
+        "geometry": "SRID=4326;POINT (-122.266232 49.033355)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7945,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 1",
+        "km_from_start": 304.08,
+        "locality": "Chilliwack",
+        "name": "Exit 129",
+        "geometry": "SRID=4326;POINT (-121.83014 49.154696)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7946,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 1",
+        "km_from_start": 310.218,
+        "locality": "",
+        "name": "Exit 135",
+        "geometry": "SRID=4326;POINT (-121.760609 49.181215)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7947,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 1",
+        "km_from_start": 321.267,
+        "locality": "",
+        "name": "Exit 146",
+        "geometry": "SRID=4326;POINT (-121.678122 49.255999)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7948,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 1",
+        "km_from_start": 345.134,
+        "locality": "Hope",
+        "name": "Exit 170",
+        "geometry": "SRID=4326;POINT (-121.448518 49.370692)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7949,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 1",
+        "km_from_start": 218.883,
+        "locality": "Coquitlam",
+        "name": "Exit 44",
+        "geometry": "SRID=4326;POINT (-122.832683 49.229063)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7950,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 3",
+        "km_from_start": 6.652,
+        "locality": "",
+        "name": "Exit 177",
+        "geometry": "SRID=4326;POINT (-121.361778 49.361629)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7951,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 3,
+        "route": "Highway 1",
+        "km_from_start": 177.471,
+        "locality": "West Vancouver",
+        "name": "Exit 3",
+        "geometry": "SRID=4326;POINT (-123.264094 49.36197)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7952,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 91",
+        "km_from_start": 6.452,
+        "locality": "Richmond",
+        "name": "Exit 15",
+        "geometry": "SRID=4326;POINT (-123.012199 49.172276)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7953,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 91",
+        "km_from_start": 20.756,
+        "locality": "Delta",
+        "name": "Exit 1",
+        "geometry": "SRID=4326;POINT (-122.900383 49.102377)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7954,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 3,
+        "route": "Highway 1",
+        "km_from_start": 187.704,
+        "locality": "West Vancouver",
+        "name": "Exit 13",
+        "geometry": "SRID=4326;POINT (-123.140134 49.338032)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7955,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 99",
+        "km_from_start": 20.629,
+        "locality": "Delta",
+        "name": "Exit 20",
+        "geometry": "SRID=4326;POINT (-122.963112 49.090598)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7956,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 99",
+        "km_from_start": 15.681,
+        "locality": "Delta",
+        "name": "Exit 16",
+        "geometry": "SRID=4326;POINT (-122.895552 49.092342)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7957,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 99",
+        "km_from_start": 25.343,
+        "locality": "Delta",
+        "name": "Exit 26",
+        "geometry": "SRID=4326;POINT (-123.026551 49.095394)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7958,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 99",
+        "km_from_start": 27.877,
+        "locality": "Delta",
+        "name": "Exit 28",
+        "geometry": "SRID=4326;POINT (-123.055538 49.107769)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7959,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 99",
+        "km_from_start": 36.716,
+        "locality": "Richmond",
+        "name": "Exit 37",
+        "geometry": "SRID=4326;POINT (-123.096237 49.177053)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7960,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 9,
+        "route": "Highway 1",
+        "km_from_start": 106.229,
+        "locality": "Nanaimo",
+        "name": "Exit 7",
+        "geometry": "SRID=4326;POINT (-123.90496 49.113005)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7961,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 9,
+        "route": "Highway 1",
+        "km_from_start": 107.251,
+        "locality": "Nanaimo",
+        "name": "Exit 9",
+        "geometry": "SRID=4326;POINT (-123.91352 49.120236)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7962,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 8,
+        "route": "Highway 17",
+        "km_from_start": 9.557,
+        "locality": "Saanich",
+        "name": "Exit 11",
+        "geometry": "SRID=4326;POINT (-123.384989 48.498892)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7963,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 17",
+        "km_from_start": 91.982,
+        "locality": "Delta",
+        "name": "Exit 13",
+        "geometry": "SRID=4326;POINT (-123.026551 49.095394)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7964,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 8,
+        "route": "Highway 17",
+        "km_from_start": 5.986,
+        "locality": "Saanich",
+        "name": "Exit 7",
+        "geometry": "SRID=4326;POINT (-123.381331 48.467773)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7965,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 17",
+        "km_from_start": 85.652,
+        "locality": "Delta",
+        "name": "Exit 8",
+        "geometry": "SRID=4326;POINT (-123.057246 49.052728)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7966,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 8,
+        "route": "Highway 1",
+        "km_from_start": 14.971,
+        "locality": "Langford",
+        "name": "Exit 14",
+        "geometry": "SRID=4326;POINT (-123.497255 48.456955)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7967,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 5",
+        "km_from_start": 18.997,
+        "locality": "",
+        "name": "Exit 195",
+        "geometry": "SRID=4326;POINT (-121.25318 49.479311)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7968,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 6,
+        "route": "Highway 5",
+        "km_from_start": 15.489,
+        "locality": "",
+        "name": "Exit 192",
+        "geometry": "SRID=4326;POINT (-121.265757 49.449953)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7969,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 99",
+        "km_from_start": 9.631,
+        "locality": "Surrey",
+        "name": "Exit 10",
+        "geometry": "SRID=4326;POINT (-122.822772 49.074315)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7970,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 5,
+        "route": "Highway 91",
+        "km_from_start": 11.003,
+        "locality": "New Westminster",
+        "name": "Exit 11",
+        "geometry": "SRID=4326;POINT (-122.956371 49.176619)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7971,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 8,
+        "route": "Highway 17",
+        "km_from_start": 30.404,
+        "locality": "North Saanich",
+        "name": "Exit 31",
+        "geometry": "SRID=4326;POINT (-123.425975 48.676489)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7972,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 9,
+        "route": "Highway 19",
+        "km_from_start": 375.477,
+        "locality": "Nanaimo",
+        "name": "Exit 28",
+        "geometry": "SRID=4326;POINT (-124.052402 49.234402)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7973,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 9,
+        "route": "Highway 19",
+        "km_from_start": 387.177,
+        "locality": "Nanaimo",
+        "name": "Exit 16",
+        "geometry": "SRID=4326;POINT (-123.971679 49.154404)"
+    }
+},
+{
+    "model": "lki.crossroad",
+    "pk": 7974,
+    "fields": {
+        "created": "2026-12-26T20:45:55.000Z",
+        "last_updated": "2026-12-26T20:45:55.000Z",
+        "deleted": false,
+        "service_area": 21,
+        "route": "Highway 5A",
+        "km_from_start": 123.543,
+        "locality": "",
+        "name": "Exit 290",
+        "geometry": "SRID=4326;POINT (-120.327813 50.393274)"
     }
 }
 ]
