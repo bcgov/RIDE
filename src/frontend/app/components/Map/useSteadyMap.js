@@ -1,6 +1,9 @@
 // React
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+// Internal imports
+import { getMotion } from './helpers';
+
 // Room kept around a point, in pixels
 const MARGIN = 64;
 
@@ -44,7 +47,7 @@ function keepInView(map, point) {
 
   const center = view.getCenter();
   const resolution = view.getResolution();
-  view.animate({ center: [center[0] + dx * resolution, center[1] - dy * resolution], duration: 300 });
+  view.animate({ center: [center[0] + dx * resolution, center[1] - dy * resolution], duration: getMotion(300) });
 }
 
 // A panel that slides open or closed beside the map resizes it with each frame. This keeps the

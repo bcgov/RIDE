@@ -16,6 +16,7 @@ import AdminNavigation from "./components/shared/AdminNavigation";
 import Alert, { getAlertDuration } from "./components/shared/Alert";
 import EnvBadge from "./components/shared/EnvBadge";
 import HeaderButton from "./components/shared/HeaderButton";
+import MainNavigation from "./components/shared/MainNavigation";
 // import ReportBugButton from "./components/shared/ReportBugButton";
 import UserNavigation from "./components/shared/UserNavigation";
 
@@ -172,6 +173,13 @@ export default function Layout() {
   const showRoadConditionsLink = has_organization;
   const showChainUpsLink = has_organization && authContext.is_superuser;
 
+  // The links in the header
+  const pages = [
+    { to: '/events/', label: 'Events' },
+    showRoadConditionsLink && { to: '/segments/', label: 'Road conditions' },
+    showChainUpsLink && { to: '/chainups/', label: 'Chain-ups' },
+  ].filter(Boolean);
+
   // The sign-in page has its own logo and no header
   const isSignInPage = pathname === '/' && authContext.loginStateKnown && !authContext.username;
 
@@ -189,17 +197,7 @@ export default function Layout() {
         </NavLink>
 
         {authContext.username &&
-          <nav className="main-nav" aria-label="Main">
-            <NavLink to="/events/" data-label="Events">Events</NavLink>
-
-            { showRoadConditionsLink &&
-              <NavLink to="/segments/" data-label="Road conditions">Road conditions</NavLink>
-            }
-
-            { showChainUpsLink &&
-              <NavLink to="/chainups/" data-label="Chain-ups">Chain-ups</NavLink>
-            }
-          </nav>
+          <MainNavigation links={pages} />
         }
 
         <div className="header-actions">

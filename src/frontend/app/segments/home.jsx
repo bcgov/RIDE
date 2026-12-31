@@ -40,6 +40,11 @@ export function meta() {
   ];
 }
 
+// Of a bulk action, how many segments someone else changed first, which it left as they were
+const getSkippedText = (count) => count === 1 ?
+  '1 segment had changed and is still selected.' :
+  `${count} segments had changed and are still selected.`;
+
 export default function Home() {
   /* Setup */
   // Navigation
@@ -305,8 +310,13 @@ export default function Home() {
     setPendingSegs((prev) => [...prev, ...activeSegs]);
 
     request(activeSegs.map((pk) => rcsMap[pk].uuid)).then(({ data }) => {
+      // Those cleared by someone else just before a reconfirm come back as they are
+      const isDone = (rc) => done === 'cleared' || rc.status === 'Active';
+      const changed = data.filter(isDone).map((rc) => rc.segment);
+      const skipped = activeSegs.filter((pk) => !changed.includes(pk));
+
       // Someone else changed them since the list loaded
-      if (!data.length) {
+      if (!changed.length) {
         setAlertContext({ message: 'Road conditions have changed. Check the latest and try again.' });
         reloadRow(activeSegs[0]).catch(() => {
           setAlertContext({ message: 'Road conditions have changed. Reload the page to see the latest.' });
@@ -317,16 +327,26 @@ export default function Home() {
       if (!bulk) { changedRowRef.current = activeSegs[0]; }
       mergeRcs(data);
 
-      const changed = data.map((rc) => rc.segment);
       setChangedSegs(changed);
       if (done === 'cleared') { setClearedSegs((prev) => [...prev, ...changed]); }
 
-      setAlertContext({
-        type: 'success',
-        message: data.length === 1 ?
-          `Segment road conditions ${done}` :
-          `Road conditions ${done} for ${data.length} segments`
-      });
+      const message = changed.length === 1 ?
+        `Segment road conditions ${done}` :
+        `Road conditions ${done} for ${changed.length} segments`;
+
+      // The ones someone else changed stay ticked, with their latest conditions
+      if (skipped.length) {
+        const setSkippedAlert = (advice) => setAlertContext({
+          message: `${message}. ${getSkippedText(skipped.length)} ${advice}`,
+          duration: 10000,
+        });
+        setSkippedAlert('Check the latest and try again.');
+        setCheckedSegs((prev) => prev.filter((pk) => skipped.includes(pk)));
+        reloadRow(skipped[0]).catch(() => setSkippedAlert('Reload the page to see the latest.'));
+        return;
+      }
+
+      setAlertContext({ type: 'success', message });
 
       if (bulk) {
         setCheckedSegs([]);
@@ -540,14 +560,16 @@ export default function Home() {
               <IconButton
                 variant="flyout"
                 icon={faArrowsRotate}
-                label="Reconfirm conditions"
+                label={`Reconfirm conditions: ${seg.name}`}
+                tooltip="Reconfirm conditions"
                 disabled={pending}
                 onClick={() => reconfirmConditions([seg.uuid])} />
 
               <IconButton
                 variant="flyout"
                 icon={faTrashCan}
-                label="Clear conditions"
+                label={`Clear conditions: ${seg.name}`}
+                tooltip="Clear conditions"
                 disabled={pending}
                 onClick={() => setClearing(seg)} />
             </div>

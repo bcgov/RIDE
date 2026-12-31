@@ -14,7 +14,8 @@ import './IconButton.scss';
 // Props:
 //   icon: Font Awesome icon definition
 //   label: accessible name, and the tooltip text unless `tooltip` is given
-//   tooltip: tooltip text when it should differ from the label (also read as its description)
+//   tooltip: tooltip text when it should differ from the label. Also read as its description,
+//     unless the label starts with it
 //   variant: 'ghost' (36px, no fill until hover; default), 'flyout' (36px, off-white fill)
 //            or 'small' (24px, off-white fill)
 //   pressed: sets aria-pressed when a boolean
@@ -29,7 +30,7 @@ export default function IconButton(props) {
   } = props;
 
   const descriptionId = useId();
-  const described = tooltip && tooltip !== label;
+  const described = tooltip && !label.startsWith(tooltip);
 
   /* Rendering */
   // Main Component

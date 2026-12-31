@@ -15,7 +15,7 @@ import { API_HOST } from '../../../env';
 import { getRoute, getRouteWithoutClosures, getRouteWithoutClosuresOrFSRs } from '../../../shared';
 import { get } from '../../../shared/helpers';
 import { getNearby } from '../../../events/forms/Location/helpers';
-import { Drag, g2ll, getDRA, getRoadName, getSnapped, ll2g, selectFeature } from '../helpers';
+import { Drag, g2ll, getDRA, getMotion, getRoadName, getSnapped, ll2g, selectFeature } from '../helpers';
 import { PinFeature } from '../feature';
 import { transform_road_abbreviations } from "../../shared/helper";
 import ContextMenu from '../../../events/ContextMenu';
@@ -557,7 +557,7 @@ export default function PinsLayer({ event, dispatch }) {
                 canDrag: true,
               });
               map.pins.getSource().addFeature(map.end);
-              map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+              map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.end, dispatch);
             }
           });

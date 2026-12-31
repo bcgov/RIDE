@@ -75,12 +75,13 @@ function getHeading(event) {
 //   event: with its delta and timingStatus (see withTiming)
 //   request: what approval is asked for, in place of the status
 //   selected: it is the one open in the preview
-//   onOpen: called when the card is clicked
+//   onOpen: called when the card is clicked, with whether that was done with the keyboard
+//   onClose: called when Escape is pressed on the card of the selected event
 //   onEdit, onReview: show the Edit and the Review button
 export default function EventCard(props) {
   /* Setup */
   // Props
-  const { event, request, selected, onOpen, onEdit, onReview } = props;
+  const { event, request, selected, onOpen, onClose, onEdit, onReview } = props;
 
   const status = STATUSES[event.timingStatus];
   const { title, situation } = getHeading(event);
@@ -97,8 +98,15 @@ export default function EventCard(props) {
   // Main Component
   return (
     <li>
-      {/* Takes the clicks of all that is in it; the button below is the control */}
-      <div className={`event-card ${selected ? 'selected' : ''}`} role="none" onClick={onOpen}>
+      {/* Takes the clicks of all that is in it; the button below is the control. A click made
+        * with a key has no count */}
+      <div
+        className={`event-card ${selected ? 'selected' : ''}`}
+        role="none"
+        onClick={(e) => onOpen(e.detail === 0)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && selected && !e.defaultPrevented) { onClose(); }
+        }}>
         <div className="event-card-head">
           <span
             id={`${id}-status`}

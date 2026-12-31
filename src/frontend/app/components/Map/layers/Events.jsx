@@ -17,7 +17,7 @@ import { Icon, Style } from 'ol/style';
 
 import { AlertContext, AuthContext, MapContext } from '../../../contexts.js';
 
-import { g2ll, getDRA, ll2g, selectFeature } from '../helpers.js';
+import { g2ll, getDRA, getMotion, ll2g, selectFeature } from '../helpers.js';
 import { clickedPointStyle, lineStyle2 } from '../styles.js';
 import RoadDataPanel, { nearestLines, truncation } from '../RoadDataPanel.jsx';
 import { getArea, getMunicipalityName, getReferences, getRFI, getTimezone } from '../roadData.js';
@@ -364,7 +364,7 @@ export default function EventsLayer({ event, dispatch }) {
                 canDrag: true,
               });
               map.pins.getSource().addFeature(map.start);
-              map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+              map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
             }
 
@@ -383,7 +383,7 @@ export default function EventsLayer({ event, dispatch }) {
                 canDrag: true,
               });
               map.pins.getSource().addFeature(map.start);
-              map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+              map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
             }
 
@@ -402,7 +402,7 @@ export default function EventsLayer({ event, dispatch }) {
                 canDrag: true,
               });
               map.pins.getSource().addFeature(map.start);
-              map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+              map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
             }
           });
@@ -423,7 +423,7 @@ export default function EventsLayer({ event, dispatch }) {
               canDrag: true,
             });
             map.pins.getSource().addFeature(map.end);
-            map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+            map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
             applyPinLocationUpdate({ coordinate, pixel, map, }, map.end, dispatch);
           }
         });

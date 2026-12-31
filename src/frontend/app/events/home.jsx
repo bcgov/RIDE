@@ -18,7 +18,7 @@ import {
 import { clearPins } from '../components/Map/layers/Pins';
 import Layers from './Layers';
 import { AlertContext, AuthContext, MapContext } from '../contexts';
-import { ll2g, selectFeature } from '../components/Map/helpers.js';
+import { getMotion, ll2g, selectFeature } from '../components/Map/helpers.js';
 import useSteadyMap from '../components/Map/useSteadyMap';
 import SlidePanel from '../components/shared/SlidePanel';
 import Tabs from '../shared/Tabs';
@@ -213,9 +213,9 @@ export default function Home() {
     if (coords.length > 1) {
       // Narrow maps have no room for the full padding
       const inset = Math.min(250, map.getSize()[0] / 4);
-      map.getView().fit(extent, { duration: 300, padding: [100, inset, 100, inset]});
+      map.getView().fit(extent, { duration: getMotion(300), padding: [100, inset, 100, inset]});
     } else {
-      map.getView().animate({ center: getCenter(extent), duration: 300 });
+      map.getView().animate({ center: getCenter(extent), duration: getMotion(300) });
     }
   }
 
@@ -292,6 +292,11 @@ export default function Home() {
 
   const closePicked = () => dispatch({ type: 'close picked' });
 
+  // From the lists. An event opened there with the keyboard takes the focus to its preview, which
+  // is on the page by the next frame and far down the list; closing that gives it back to the card
+  const focusPreview = () => requestAnimationFrame(() => previewRef.current?.focus({ preventScroll: true }));
+  const closeOpened = ({ id }) => id === picked?.id ? closePicked() : closePreview();
+
   /* Rendering */
   // The list outlines the event beside it and the one picked on the map
   const openIds = [event.id, picked?.id];
@@ -307,11 +312,11 @@ export default function Home() {
           <h1 tabIndex={-1}>Events</h1>
           <Tabs label='Events' cropped>
             <Tabs.Tab name='active' label='Active'>
-              <Events dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} />
+              <Events dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} onOpened={focusPreview} onClose={closeOpened} />
             </Tabs.Tab>
 
             <Tabs.Tab name='queue' label='Awaiting approval' count={pendingCount}>
-              <Queue dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} />
+              <Queue dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} onOpened={focusPreview} onClose={closeOpened} />
             </Tabs.Tab>
           </Tabs>
 

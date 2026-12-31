@@ -29,7 +29,8 @@ import ContextMenu from '../events/ContextMenu';
 import EditChainUp, { areaLabel, DIRECTIONS, roadLabel, useChainUpPin } from './EditChainUp';
 import Filters from './Filters';
 import MapCallout, { placeCallout } from './MapCallout';
-import { deleteChainUp, getChainUpEvents, restoreChainUp } from '../shared/data/chainups';
+import { deleteChainUp, getChainUpEvents, getChainUps, restoreChainUp } from '../shared/data/chainups';
+import { NotFoundError } from '../shared/helpers';
 import { selectDistrictById } from '../slices/districts';
 import { getServiceAreas } from '../shared/data/organizations';
 import { getRoutes } from '../shared/data/segments';
@@ -288,6 +289,33 @@ export default function Home() {
     map.get('chainups').getSource().addFeature(feature);
   };
 
+  // Someone else saved a new version of the chain-up, or deleted it. Its feature takes the latest
+  // data, which is returned, or goes from the map
+  const refreshChainup = async (feature) => {
+    let latest;
+    try {
+      latest = (await getChainUps()).find(({ id }) => id === feature.get('raw').id);
+    } catch {
+      setAlertContext({ message: 'Chain-up has changed. Reload the page to see the latest.' });
+      return null;
+    }
+
+    if (latest) {
+      feature.set('raw', latest, true);  // silent, as its styles are made here
+      const { normal, hover, active } = chainupFeature(latest);
+      Object.assign(feature, { normal, hover, active });
+      feature.changed();
+      setAlertContext({ message: 'Chain-up has changed. Check the latest and try again.' });
+      return latest;
+    }
+
+    map.get('chainups').getSource().removeFeature(feature);
+    if (map.selectedFeature === feature) { select(map, null); }
+    setEditing(null);
+    setAlertContext({ message: 'Chain-up has been deleted by someone else' });
+    return null;
+  };
+
   const confirmDelete = () => {
     const feature = deleting;
     const { uuid } = feature.get('raw');
@@ -304,7 +332,19 @@ export default function Home() {
           setAlertContext({ type: 'success', message: 'Chain-up restored' });
         }).catch((err) => setAlertContext({ message: err.message || 'Could not restore chain-up' })),
       });
-    }).catch((err) => setAlertContext({ message: err.message || 'Could not delete chain-up' }));
+    }).catch(async (err) => {
+      if (err instanceof NotFoundError) {
+        const latest = await refreshChainup(feature);
+        if (latest) {
+          // The panel does this where it is open
+          feature.setGeometry(chainupFeature(latest).getGeometry());
+          feature.set('visible', filterRef.current(latest));
+          if (map.selectedFeature === feature) { select(map, null); }
+        }
+        return;
+      }
+      setAlertContext({ message: err.message || 'Could not delete chain-up' });
+    });
   };
 
   // bound once by Map, so only use e.map, refs and state setters here
@@ -425,7 +465,8 @@ export default function Home() {
             feature={pinFeature}
             pin={pin}
             serviceAreas={serviceAreas}
-            onClose={editing ? finishEdit : finishCreate} />
+            onClose={editing ? finishEdit : finishCreate}
+            onChanged={() => refreshChainup(editing)} />
         }
       </SlidePanel>
 

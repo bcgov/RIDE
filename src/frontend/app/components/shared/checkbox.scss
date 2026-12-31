@@ -37,6 +37,11 @@
       overflow: visible;
       stroke: currentColor;  // the design's check is bolder than the icon
       stroke-width: 40;
+
+      // With forced colours the box has no fill, so white would be lost on a light one
+      @media (forced-colors: active) {
+        color: CanvasText;
+      }
     }
   }
 

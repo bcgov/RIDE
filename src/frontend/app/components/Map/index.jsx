@@ -15,13 +15,12 @@ import {
 } from '@fortawesome/duotone-regular-svg-icons';
 
 import { DebuggingContext, MapContext } from '../../contexts';
-import { createMap, ll2g, pointerMove } from './helpers';
+import { createMap, getMotion, ll2g, pointerMove, selectFeature } from './helpers';
 import { get } from '../../shared/helpers';
 
 import { API_HOST, GEOCODER_CLIENT_ID, GEOCODER_HOST, ROUTABLE_LOCATIONS_HOST } from '../../env';
 
 import { getIconAndStroke } from '../../events/icons';
-import { selectFeature } from './helpers';
 import './map.scss';
 
 // The keys that move through the suggestions
@@ -406,7 +405,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             }
             if (e?.location) {
               const coordinate = ll2g(e.location);
-              map.getView().animate({ center: coordinate, duration: 500, zoom: 12 });
+              map.getView().animate({ center: coordinate, duration: getMotion(500), zoom: 12 });
               if (e.source !== 'tickets') {
                 map.location.getGeometry().setCoordinates(coordinate);
                 setSearchInput(e.label);

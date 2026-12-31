@@ -11,7 +11,7 @@ import EventList from './EventList';
 import { getActiveEvents } from './listHelpers';
 
 // The Active tab: published events in the user's service areas
-export default function Events({ goToFunc, dispatch, map, openIds }) {
+export default function Events({ goToFunc, dispatch, map, openIds, onOpened, onClose }) {
   /* Hooks */
   // Contexts
   const { authContext } = useContext(AuthContext);
@@ -30,6 +30,8 @@ export default function Events({ goToFunc, dispatch, map, openIds }) {
       openIds={openIds}
       dispatch={dispatch}
       goToFunc={goToFunc}
-      map={map} />
+      map={map}
+      onOpened={onOpened}
+      onClose={onClose} />
   );
 }

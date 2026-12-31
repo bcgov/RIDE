@@ -121,6 +121,11 @@ function layerStyle(feature) {
 /* Creates and returns the base OpenLayers map with layers for the vector tiles
  * and a duplicate layer containing only the highway symbols and road names.
  */
+// How long a move of the map takes: no time at all for someone who asked for less motion
+export const getMotion = (duration) => (
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration
+);
+
 export function createMap() {
   const tileSource = new VectorTileSource({
     format: new MVT({layerName: 'mvt:layer'}), // layername required for ol-mapbox-style 13+
@@ -252,7 +257,7 @@ export function createMap() {
   const zoom = new Zoom({
     zoomInLabel: icon(faPlus).node[0],
     zoomOutLabel: icon(faMinus).node[0],
-    duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
+    duration: getMotion(250),
   });
   // OpenLayers passes right-clicks on controls to the map's contextmenu handlers
   zoom.element.addEventListener('contextmenu', (e) => {

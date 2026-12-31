@@ -15,7 +15,7 @@ function getRequest(event) {
 }
 
 // The Awaiting approval tab: requests in the user's service areas
-export default function Queue({ dispatch, goToFunc, map, openIds }) {
+export default function Queue({ dispatch, goToFunc, map, openIds, onOpened, onClose }) {
   /* Hooks */
   // Contexts
   const { authContext } = useContext(AuthContext);
@@ -36,6 +36,8 @@ export default function Queue({ dispatch, goToFunc, map, openIds }) {
       openIds={openIds}
       dispatch={dispatch}
       goToFunc={goToFunc}
-      map={map} />
+      map={map}
+      onOpened={onOpened}
+      onClose={onClose} />
   );
 }

@@ -11,6 +11,7 @@ import { AlertContext } from '../contexts';
 import { g2ll, getDRA, getRoadName, ll2g } from '../components/Map/helpers.js';
 import { getNearby } from '../events/forms/Location/helpers';
 import { createChainUp, getChainUpRoute, updateChainUp } from '../shared/data/chainups';
+import { NotFoundError } from '../shared/helpers';
 import Button from '../components/shared/Button';
 import RIDEDropdown from '../components/shared/dropdown';
 import FormCard from '../components/shared/FormCard';
@@ -66,7 +67,8 @@ const without = (set, value) => new Set([...set].filter((item) => item !== value
 //   feature: a new pin has no raw data; null when there is none
 // Returns { snap, areaId, road, route, isPending, candidates, moveTo }
 //   candidates: the landmarks and roads around it, nearest first
-//   moveTo(coords, snap): moves it, and says to what
+//   moveTo(coords, snap, snapPin): moves it, and says to what; snapPin false keeps it off the
+//     nearest road, for a spot that was saved
 export function useChainUpPin(map, callout, feature) {
   const { setAlertContext } = useContext(AlertContext);
   const [ pin, setPin ] = useState(() => getPin(feature));
@@ -142,9 +144,9 @@ export function useChainUpPin(map, callout, feature) {
     });
   };
 
-  const moveTo = (coords, snap) => {
+  const moveTo = (coords, snap, snapPin) => {
     update(() => ({ snap }));
-    void locate(coords);
+    void locate(coords, snapPin);
   };
 
   useEffect(() => {
@@ -178,7 +180,9 @@ export function useChainUpPin(map, callout, feature) {
 //   pin: from useChainUpPin
 //   serviceAreas
 //   onClose: called with the saved chain-up, or null when cancelled
-export default function EditChainUp({ feature, pin, serviceAreas, onClose }) {
+//   onChanged: called when someone else has changed or deleted it. Gives feature its latest data,
+//     and returns that, or null when it is gone and the panel goes with it
+export default function EditChainUp({ feature, pin, serviceAreas, onClose, onChanged }) {
   const { setAlertContext } = useContext(AlertContext);
   const chainup = feature.get('raw');
   const creating = !chainup;
@@ -241,10 +245,36 @@ export default function EditChainUp({ feature, pin, serviceAreas, onClose }) {
     request.then((saved) => {
       setAlertContext({ message: `Chain-up successfully ${creating ? 'created' : 'updated'}`, type: 'success' });
       onClose(saved);
-    }).catch((err) => {
-      setAlertContext({ message: err.message || `Could not ${creating ? 'create' : 'update'} chain-up` });
+    }).catch(async (err) => {
+      if (!creating && err instanceof NotFoundError) {
+        showLatest(await onChanged());
+      } else {
+        setAlertContext({ message: err.message || `Could not ${creating ? 'create' : 'update'} chain-up` });
+      }
       setSaving(false);
     });
+  };
+
+  // What someone else saved meanwhile, except where it was changed here too
+  const showLatest = (latest) => {
+    if (!latest) { return; }
+
+    if (name === chainup.name) { setName(latest.name); }
+    if (description === chainup.description) { setDescription(latest.description); }
+    if (direction.value === chainup.direction) {
+      setDirection(DIRECTION_ITEMS.find((d) => d.value === latest.direction) || DIRECTION_ITEMS[0]);
+    }
+
+    const coords = feature.getGeometry().getCoordinates();
+    const latestCoords = ll2g(latest.primary_point.coordinates);
+    const isPinMoved = coords.some((c, i) => c !== originalCoords.current[i]);
+    const isLatestMoved = latestCoords.some((c, i) => c !== originalCoords.current[i]);
+    originalCoords.current = latestCoords;
+    if (isLatestMoved && !isPinMoved) {
+      // Here already, as a road lookup that fails leaves the pin where it is
+      feature.getGeometry().setCoordinates(latestCoords);
+      pin.moveTo(latestCoords, 'Current location', false);
+    }
   };
 
   const footer = (

@@ -24,10 +24,12 @@ import './EventList.scss';
 //   getCard: called with an event; returns { request, canEdit, canReview } for its card
 //   openIds: the ids of the events in the previews or the form
 //   dispatch, goToFunc, map: to open an event
+//   onOpened: called once an event has been opened with the keyboard
+//   onClose: called with an event to close its preview
 export default function EventList(props) {
   /* Setup */
   // Props
-  const { events, filtersKey, emptyText, getCard, openIds, dispatch, goToFunc, map } = props;
+  const { events, filtersKey, emptyText, getCard, openIds, dispatch, goToFunc, map, onOpened, onClose } = props;
 
   /* Hooks */
   // Navigation
@@ -40,10 +42,11 @@ export default function EventList(props) {
   const loaded = useSelector(selectEventsLoaded);
 
   /* Handlers */
-  const open = (event) => {
+  const open = (event, byKeyboard) => {
     goToFunc(event.location.start.coords);
     dispatch({ type: 'reset form', value: event, showPreview: true, showForm: false });
     selectFeature(map, map.get('events').getSource().get(event.id));
+    if (byKeyboard) { onOpened(); }
   };
 
   const edit = (event) => {
@@ -88,7 +91,8 @@ export default function EventList(props) {
                 event={event}
                 request={request}
                 selected={openIds.includes(event.id)}
-                onOpen={() => open(event)}
+                onOpen={(byKeyboard) => open(event, byKeyboard)}
+                onClose={() => onClose(event)}
                 onEdit={canEdit ? () => edit(event) : undefined}
                 onReview={canReview ? () => edit(event) : undefined} />
             );

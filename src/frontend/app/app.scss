@@ -61,74 +61,17 @@ body {
       }
     }
 
-    .main-nav {
-      flex: 1;
-      align-self: stretch;
-      display: flex;
-      gap: 1rem;
-      min-width: 0;
-      overflow: hidden;
+    // The buttons are their icons alone where they would not fit beside each other
+    @media (max-width: 480px) {
+      gap: 8px;
+      padding: 0 8px;
 
-      // Centred by auto margins, so links that do not fit overflow at the end only
-      a:first-child {
-        margin-left: auto;
+      .header-label {
+        @include visually-hidden;
       }
 
-      a:last-child {
-        margin-right: auto;
-      }
-
-      a {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        padding: 0 1rem;
-        color: $Type-Primary;
-        font-size: 0.875rem;
-        line-height: 1.25rem;
-        white-space: nowrap;
-        text-decoration: none;
-        box-shadow: inset 0 -2px 0 transparent;
-        transition: color 120ms ease-out, box-shadow 120ms ease-out;
-
-        @include reduced-motion {
-          transition: none;
-        }
-
-        // Reserves the bold width, so the links stay put as the current one turns bold
-        &::after {
-          content: attr(data-label);
-          height: 0;
-          overflow: hidden;
-          visibility: hidden;
-          font-weight: bold;
-        }
-
-        &:hover {
-          color: $Grey80;
-        }
-
-        &.active {
-          color: $Type-Primary;
-          font-weight: bold;
-          box-shadow: inset 0 -2px 0 $Focus;
-        }
-
-        &:focus-visible {
-          outline: 2px solid $Focus;
-          outline-offset: -2px;
-          border-radius: 4px;
-        }
-      }
-
-      // Closer together, so all links fit beside the buttons
-      @media (max-width: 870px) {
-        gap: 0;
-
-        a {
-          padding: 0 0.5rem;
-        }
+      .header-menu-chevron {
+        display: none;
       }
     }
 
@@ -156,24 +99,7 @@ body {
         fill: $Grey70;
       }
 
-      .main-nav a {
-        color: $White;
-
-        &:hover {
-          color: rgba($White, 0.8);
-        }
-
-        &.active {
-          color: $White;
-          box-shadow: inset 0 -2px 0 $White;
-        }
-
-        &:focus-visible {
-          outline-color: $White;
-        }
-      }
-
-      .admin-nav-btn[data-focus], .user-nav-btn[data-focus] {
+      .header-menu-btn[data-focus], .user-nav-btn[data-focus] {
         outline-color: $White;
       }
     }

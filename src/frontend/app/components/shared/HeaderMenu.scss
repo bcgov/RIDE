@@ -1,6 +1,6 @@
 @use "../../styles/variables.scss" as *;
 
-.admin-nav {
+.header-menu {
   display: flex;
 
   &-btn {
@@ -47,7 +47,7 @@
       height: 12px;
     }
 
-    .admin-nav-chevron {
+    .header-menu-chevron {
       transition: transform 120ms ease-out;
 
       @include reduced-motion {
@@ -55,12 +55,12 @@
       }
     }
 
-    &[data-open] .admin-nav-chevron {
+    &[data-open] .header-menu-chevron {
       transform: rotate(180deg);
     }
   }
 
-  // Placed against .header-actions, so its right edge lines up with the user
+  // The Admin menu is placed against .header-actions, so its right edge lines up with the user
   // button's and it stays inside the window
   &-dropdown {
     position: absolute;
@@ -89,7 +89,7 @@
       }
     }
 
-    .admin-nav-item {
+    .header-menu-item {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -106,10 +106,15 @@
         outline: none;
 
         // Reached with the keyboard, also with the pointer resting on it
-        .admin-nav[data-keyboard] & {
+        .header-menu[data-keyboard] & {
           outline: 1px solid $Focus;
           outline-offset: -1px;
         }
+      }
+
+      // The page that is shown, where the menu marks it
+      &.active {
+        font-weight: 700;
       }
 
       svg {

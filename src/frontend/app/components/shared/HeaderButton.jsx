@@ -17,7 +17,7 @@ export default function HeaderButton(props) {
   return (
     <Button className="header-btn" {...rest}>
       <FontAwesomeIcon icon={icon} aria-hidden="true" />
-      {children}
+      <span className="header-label">{children}</span>
     </Button>
   )
 }

@@ -271,7 +271,7 @@ export default function Home() {
       if (enabled) {
         openPreview(cu);
       } else {
-        setPreviewChainup((prev) => prev?.uuid === cu.uuid ? null : prev);
+        setPreviewChainup((prev) => prev?.id === cu.id ? null : prev);
       }
     });
   };
@@ -316,6 +316,12 @@ export default function Home() {
   };
 
   /* Rendering */
+  // The latest version of it, once the list has been read again
+  const previewed = previewChainup && (chainups.find((cu) => cu.id === previewChainup.id) || previewChainup);
+
+  // Tab passes what lies under the preview. Not inert, as its buttons get the focus back
+  const coveredTabIndex = previewed ? -1 : undefined;
+
   // Sub-components
   // Empty while the list loads, so that the table doesn't move down once it has
   let countBar = <span />;
@@ -333,6 +339,7 @@ export default function Home() {
 
     <RIDEDropdown
       aria-label='Road'
+      tabIndex={coveredTabIndex}
       items={['All roads', ...displayedRoutes]}
       handler={(route) => setSelectedRoute(route)}
       value={selectedRoute} />
@@ -345,7 +352,7 @@ export default function Home() {
     const name = transform_road_abbreviations(cu.name);
 
     return (
-      <tr key={cu.uuid} data-id={cu.id}>
+      <tr key={cu.id} data-id={cu.id}>
         <td>
           {/* The name is not the switch's <label>: a stray click on it would change the chain-up */}
           <div className={'ride-list-name chainup-name'}>
@@ -369,7 +376,9 @@ export default function Home() {
             <IconButton
               variant="flyout"
               icon={faEye}
-              label="Preview chain-up"
+              label={`Preview chain-up: ${name}`}
+              tooltip="Preview chain-up"
+              tabIndex={coveredTabIndex}
               onClick={() => {
                 openPreview(cu);
                 // after the panel is on the page
@@ -380,7 +389,9 @@ export default function Home() {
               <IconButton
                 variant="flyout"
                 icon={faArrowsRotate}
-                label="Reconfirm chain-up"
+                label={`Reconfirm chain-up: ${name}`}
+                tooltip="Reconfirm chain-up"
+                tabIndex={coveredTabIndex}
                 disabled={pending}
                 onClick={() => reconfirm(cu)} />
             }
@@ -413,11 +424,11 @@ export default function Home() {
         </ListPage>
       </div>
 
-      <SlidePanel open={!!previewChainup} className={'preview-panel'} ref={previewRef} tabIndex={-1}>
-        {previewChainup &&
+      <SlidePanel open={!!previewed} className={'preview-panel'} ref={previewRef} tabIndex={-1}>
+        {previewed &&
           <Preview
-            key={previewChainup.uuid}
-            event={toPreviewEvent(previewChainup)}
+            key={previewed.id}
+            event={toPreviewEvent(previewed)}
             onClose={closePreview}
           />
         }

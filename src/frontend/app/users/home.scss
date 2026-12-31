@@ -1,6 +1,20 @@
 @use "../styles/variables.scss" as *;
 
 .users-home {
+  // Its toolbar takes more lines than those of the other lists, so on a short window the page
+  // scrolls sooner. That leaves room for two users under it
+  @media (max-width: 1100px) {
+    .ride-list-page-card {
+      min-height: 460px;
+    }
+  }
+
+  @media (max-width: 700px) {
+    .ride-list-page-card {
+      min-height: 540px;
+    }
+  }
+
   // Toolbar
   .ride-list-bar {
     gap: 12px 24px;

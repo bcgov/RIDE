@@ -592,6 +592,13 @@ export default function Preview({
   const openerRef = useRef(null);
   useEffect(() => { openerRef.current = document.activeElement; }, []);
 
+  // Or when it is given the focus, for a preview that was open already
+  const rememberOpener = (e) => {
+    if (e.target === e.currentTarget && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+      openerRef.current = e.relatedTarget;
+    }
+  };
+
   /* Handlers */
   const close = () => {
     openerRef.current?.focus();
@@ -650,6 +657,7 @@ export default function Preview({
       ref={ref}
       tabIndex={-1}
       aria-label={event.id ? `Event preview ${event.id}` : 'Event preview'} // two can be open
+      onFocus={rememberOpener}
       onKeyDown={segments ? undefined : closeOnEscape}
       className={previewClass(event, theme, segments)}>
 
