@@ -218,7 +218,8 @@ class session(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, format=None):
-        flags = SiteSettings.objects.values('enable_map_setup').first() or {}
+        site_settings = SiteSettings.objects.first() or SiteSettings()  # the defaults until an admin saves them
+        flags = {'enable_map_setup': site_settings.enable_map_setup}
 
         if request.user.is_authenticated:
             # service areas come from one id query, see get_user_notification_area_ids

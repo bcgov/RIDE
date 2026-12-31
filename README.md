@@ -48,7 +48,8 @@ adapter still say DIT when they mean data or user accounts imported from it.
 - Superusers in an organization get Chain-ups and Map setup pages. Map setup
   shows chain-up segments and their direction, filtered by road and service
   area. Its road
-  segment and avalanche area layers are empty for now.
+  segment and avalanche area layers are empty for now. It's on by default; to
+  hide it, turn off "Enable map setup" under Site settings in the Django admin.
 - Users who aren't in an organization are asked to request one. The request
   is emailed to `ACCESS_REQUEST_RECEIVERS` with a link to the user in the
   Django admin, where an admin adds them.

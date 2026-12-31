@@ -295,6 +295,20 @@ class TestSession(TestCase):
 
         self.assertEqual(len(one_organization), len(two_organizations))
 
+    def test_map_setup_is_on_until_an_admin_turns_it_off(self):
+        from apps.shared.models import SiteSettings
+
+        self.assertFalse(SiteSettings.objects.exists())
+        self.assertIs(self.client.get('/session').json()['enable_map_setup'], True)
+
+        SiteSettings().save()
+        self.assertIs(self.client.get('/session').json()['enable_map_setup'], True)
+
+        SiteSettings(enable_map_setup=False).save()
+        self.assertIs(self.client.get('/session').json()['enable_map_setup'], False)
+        self.client.logout()
+        self.assertIs(self.client.get('/session').json()['enable_map_setup'], False)
+
     def test_update_unknown_or_malformed_id_is_404(self):
         admin = get_user_model().objects.create_user(username='admin2', is_staff=True, is_superuser=True)
         self.client.force_login(admin)
