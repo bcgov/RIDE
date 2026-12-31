@@ -6,8 +6,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from .enums import NotificationKind, EventType
-from .models import (Condition, Event, EventReminderNotification, Open511SyncQueue, QueuedEventNotification,
-                     TrafficImpact, _is_notification_disabled)
+from .models import (ID_PLACEHOLDER_NOTE, Condition, Event, EventReminderNotification,
+                     QueuedEventNotification, TrafficImpact, _is_notification_disabled)
 from .serializers import EventSerializer
 from ..users.models import get_task_user
 
@@ -91,26 +91,13 @@ class LatestApprovedFilter(YesNoFilter):
         return queryset.filter(latest_approved=False)
 
 
-class FailedAttemptsFilter(YesNoFilter):
-    title = 'failed attempts'
-    parameter_name = 'failed'
-    yes_label = 'Failed at least once'
-    no_label = 'Not attempted yet'
-
-    def apply_yes(self, queryset):
-        return queryset.filter(attempts__gt=0)
-
-    def apply_no(self, queryset):
-        return queryset.filter(attempts=0)
-
-
 @admin.action(description='Create dummy inactive event (advance ID sequence)')
 @transaction.atomic
 def create_dummy_inactive_event(modeladmin, request, queryset):
     # Ignore selection; Django still requires at least one row checked.
     event_id = EventSerializer().get_id()
     now = timezone.now()
-    # bulk_create bypasses Model.save(), so Open511 sync never runs.
+    # bulk_create bypasses Model.save(), so no notification is queued.
     Event.objects.bulk_create([
         Event(
             id=event_id,
@@ -121,7 +108,7 @@ def create_dummy_inactive_event(modeladmin, request, queryset):
             latest_approved=True,
             version=0,
             user=get_task_user(),
-            additional='Dummy placeholder for event ID sequence',
+            additional=ID_PLACEHOLDER_NOTE,
             last_inactivated=now - timedelta(days=30),
             created=now,
             last_updated=now,
@@ -301,46 +288,3 @@ class EventReminderNotificationAdmin(admin.ModelAdmin):
     list_display = ('id', 'event_id', 'kind', 'next_update', 'last_sent', 'count', 'stopped')
     list_filter = ['kind', 'stopped']
     search_fields = ['event_id']
-
-
-@admin.action(description='Purge all queued Open511 syncs')
-def purge_open511_queue(modeladmin, request, queryset):
-    # Ignore selection; Django still requires at least one row checked.
-    count, _ = Open511SyncQueue.objects.all().delete()
-    modeladmin.message_user(
-        request,
-        f'Purged {count} queued Open511 syncs.',
-        level=messages.SUCCESS,
-    )
-
-
-@admin.action(description='Sync all queued Open511 rows')
-def sync_open511_queue_now(modeladmin, request, queryset):
-    from huey.exceptions import TaskLockedException
-    from .tasks import sync_open511_queue
-
-    # Ignore selection; same lock as the periodic task so rows aren't sent twice
-    try:
-        sync_open511_queue.call_local()
-
-    except TaskLockedException:
-        modeladmin.message_user(request, 'Open511 sync already running, try again shortly.', level=messages.WARNING)
-        return
-
-    remaining = Open511SyncQueue.objects.count()
-    modeladmin.message_user(
-        request,
-        f'Synced queued Open511 rows; {remaining} left in queue.',
-        level=messages.SUCCESS if not remaining else messages.WARNING,
-    )
-
-
-@admin.register(Open511SyncQueue)
-class Open511SyncQueueAdmin(admin.ModelAdmin):
-    actions = [sync_open511_queue_now, purge_open511_queue]
-    list_filter = (FailedAttemptsFilter, 'event__event_type', 'created')
-    list_display = ('event_key', 'event', 'previous', 'attempts', 'created')
-    list_select_related = ('event', 'previous')
-    search_fields = ['event_key']
-    raw_id_fields = ('event', 'previous')
-    ordering = ('created',)

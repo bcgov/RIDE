@@ -33,6 +33,8 @@ CORS_ORIGIN_WHITELIST = env.list('DJANGO_CORS_ORIGIN_WHITELIST')
 CSRF_TRUSTED_ORIGINS = env.list('DJANGO_CORS_ORIGIN_WHITELIST')
 CORS_ALLOW_HEADERS = default_headers + ('contenttype',)
 CORS_ALLOW_CREDENTIALS = True
+# The public Open511 API (apps.open511) answers CORS itself, for any origin
+CORS_URLS_REGEX = r'^(?!/api/open511(/|$)).*$'
 CSRF_COOKIE_SECURE = env.bool('DJANGO_CSRF_COOKIE_SECURE')
 SECURE_SSL_REDIRECT = env.bool('DJANGO_SECURE_SSL_REDIRECT')
 SESSION_COOKIE_SECURE = env.bool('DJANGO_SESSION_COOKIE_SECURE')
@@ -83,6 +85,7 @@ INSTALLED_APPS = [
     'apps.organizations',
     'apps.segments',
     'apps.shared',
+    'apps.open511',
 
     'django.contrib.admin',
 ]
@@ -95,6 +98,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
+    'apps.open511.middleware.IgnoreCookiesMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -103,7 +107,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'debug_toolbar.middleware.DebugToolbarMiddleware',
     'allauth.account.middleware.AccountMiddleware',
-    'django.contrib.auth.middleware.LoginRequiredMiddleware',
+    'apps.shared.middleware.LoginRequiredMiddleware',
     'django_prometheus.middleware.PrometheusAfterMiddleware',
 ]
 
