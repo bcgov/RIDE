@@ -27,6 +27,7 @@ import './Dialog.scss';
 //   children: the content, such as a form's fields
 //   error: why the last attempt failed, shown above the buttons
 //   confirmLabel, confirmIcon, cancelLabel: the buttons
+//   narrow: the size of a short question, not of a form
 //   danger: red confirm button, and Cancel has the focus at first
 //   busy: greys out the confirm button while saving
 //   onConfirm, onCancel; any other props go on the <dialog>
@@ -63,7 +64,7 @@ function DialogFrame(props) {
   // Props
   const {
     title, icon, children, error, confirmLabel, confirmIcon, cancelLabel = 'Cancel',
-    danger, busy, closing, onFaded, onConfirm, onCancel, ...rest
+    narrow, danger, busy, closing, onFaded, onConfirm, onCancel, ...rest
   } = props;
 
   // Refs
@@ -143,7 +144,7 @@ function DialogFrame(props) {
         if (!closing && dialogRef.current?.open === false) { onCancel(); }
       }}
     >
-      <div className="ride-dialog-panel" ref={panelRef} onClickCapture={closing ? ignore : undefined}>
+      <div className={`ride-dialog-panel ${narrow ? 'narrow' : ''}`} ref={panelRef} onClickCapture={closing ? ignore : undefined}>
         <div className="ride-dialog-head">
           {icon &&
             <span className="ride-dialog-icon">

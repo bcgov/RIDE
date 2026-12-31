@@ -33,6 +33,10 @@
     border-radius: 8px;
     background: $White;
     box-shadow: 0 4.8px 14.4px rgba(0, 0, 0, 0.18), 0 25.6px 57.6px rgba(0, 0, 0, 0.22);
+
+    &.narrow {
+      max-width: 440px;
+    }
   }
 
   // Transitions, so that a dialog closed while it opens fades from where it is

@@ -19,7 +19,7 @@ export default function ConfirmDialog(props) {
   /* Rendering */
   // Main Component
   return (
-    <Dialog {...rest} icon={confirmIcon} confirmIcon={confirmIcon} aria-describedby={textId}>
+    <Dialog {...rest} narrow icon={confirmIcon} confirmIcon={confirmIcon} aria-describedby={textId}>
       <p className="confirm-dialog-text" id={textId}>{children}</p>
     </Dialog>
   );
