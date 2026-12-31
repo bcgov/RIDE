@@ -94,19 +94,22 @@ class Events(viewsets.ModelViewSet):
         Event(id=kwargs['id']).lock_versions()
         return super().update(request, *args, **kwargs)
 
-    def save_active(self, event, **changes):
-        ''' Save changes to the event's current version, unless it was cleared meanwhile '''
+    def save_active(self, event, skip=None, **changes):
+        '''
+        Save changes to the event's current version, unless it was cleared
+        meanwhile or `skip`, called with that version, returns True
+        '''
 
         with transaction.atomic():
             event.lock_versions()
             # duplicated events have several latest approved versions
             versions = Event.current.filter(id=event.id).order_by('-version', '-last_updated')
             event, *duplicates = versions
-            active = event.status == 'Active'
-            if active:
+            change = event.status == 'Active' and not (skip and skip(event))
+            if change:
                 for name, value in changes.items():
                     setattr(event, name, value)
-            if active or duplicates:  # saving also removes the duplicates
+            if change or duplicates:  # saving also removes the duplicates
                 event.user = self.request.user
                 event.save()
 
@@ -389,6 +392,10 @@ class RoadConditions(Events):
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': updated_events}, status=status.HTTP_202_ACCEPTED)
 
 
+# a chain-up confirmed (or enabled) less than this long ago isn't saved again
+CHAINUP_RECONFIRM_COOLDOWN = datetime.timedelta(minutes=1)
+
+
 class ChainUps(Events):
     queryset = Event.current.filter(event_type=EventType.CHAIN_UP, from_bulk=True).select_related(
         'user',
@@ -496,6 +503,19 @@ class ChainUps(Events):
 
         return Response({'status': status.HTTP_202_ACCEPTED, 'data': toggled_events}, status=status.HTTP_202_ACCEPTED)
 
+    @staticmethod
+    def recently_confirmed(event):
+        '''
+        DBC22-8108: the next update moves with the clock, so each repeat click
+        on Reconfirm would otherwise save a version and email subscribers
+        '''
+
+        if not event.next_update:
+            return False
+
+        elapsed = get_chainup_next_update() - event.next_update
+        return datetime.timedelta(0) <= elapsed < CHAINUP_RECONFIRM_COOLDOWN
+
     @action(detail=False, methods=['post'], url_path='reconfirm')
     def reconfirm_chainups(self, request):
         chainupPks = request.data.get('chainupPks', [])
@@ -506,11 +526,14 @@ class ChainUps(Events):
         try:
             with transaction.atomic():
                 self.lock_chainups(chainupPks)
-                existing_events = Event.current.filter(chainup_id__in=chainupPks, event_type=EventType.CHAIN_UP)
-                for event in existing_events:
-                    if event.status != 'Active':
-                        continue
-                    event = self.save_active(event, next_update=get_chainup_next_update())
+                # ids, as duplicated events have several latest approved versions
+                event_ids = Event.current.filter(
+                    chainup_id__in=chainupPks, event_type=EventType.CHAIN_UP, status='Active',
+                ).order_by('id').values_list('id', flat=True).distinct()
+                for event_id in event_ids:
+                    event = self.save_active(
+                        Event(id=event_id), skip=self.recently_confirmed, next_update=get_chainup_next_update(),
+                    )
                     reconfirmed_events.append(ChainUpEventSerializer(event, context={'request': request}).data)
         except ValidationError as exc:
             # Roll back the whole batch and surface the Open511 sync error to the frontend
