@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0027_event_note_id_version_index'),
+        ('events', '0028_exportedevent'),
     ]
 
     operations = [
