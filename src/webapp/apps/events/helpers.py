@@ -71,7 +71,6 @@ from apps.events.enums import (  # noqa: E402
     EventDirection,
     EventDisplayCategory,
     EventSeverity,
-    EventSubtype,
     EventType,
 )
 
@@ -97,31 +96,6 @@ DIRECTION_MAP = {
     'Northbound': EventDirection.NORTH,
     'Southbound': EventDirection.SOUTH,
     'Both directions': EventDirection.BOTH,
-}
-
-# RIDE EVENT_SUBTYPE_GROUPS, situation ids per subtype
-SUBTYPE_SITUATIONS = {
-    'OBSTRUCTION': [104, 105],
-    'HAZARD': [
-        72, 76, 77, 78, 79, 80, 81, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 102, 118, 144, 153, 156, 158,
-        160, 161, 164, 165, 168, 192, 218, 265, 266, 267, 268, 269, 271, 285, 287, 296, 305,
-    ],
-    'FIRE': [87, 88, 89, 188, 298],
-    'MUD': [103],
-    'SIGNAL_LIGHT_FAILURE': [107, 117],
-    'AVALANCHE_HAZARD': [84, 86, 283, 292],
-    'ROAD_CONSTRUCTION': [10, 11, 12, 191, 226, 282],
-    'ROAD_MAINTENANCE': [
-        13, 15, 19, 21, 25, 28, 68, 69, 70, 71, 109, 110, 111, 112, 113, 114, 115, 116, 205, 245, 251, 280,
-        284, 295, 300,
-    ],
-    'POOR_VISIBILITY': [106],
-    'SPILL': [108],
-    'ALMOST_IMPASSABLE': [
-        4, 9, 73, 74, 82, 146, 147, 148, 149, 150, 151, 152, 224, 233, 234, 235, 236, 238, 239, 240, 252, 253,
-        254, 255, 256, 257, 258, 259, 261, 262, 263, 264, 279, 281, 289, 304,
-    ],
-    'PLANNED_EVENT': [7],
 }
 
 
@@ -186,15 +160,6 @@ def get_ride_location(data, start):
         {'type': 'Point', 'coordinates': start.get('coords')}
 
 
-def get_ride_event_sub_type(data):
-    situation = data.get('details', {}).get('situation')
-    for sub_type, situations in SUBTYPE_SITUATIONS.items():
-        if situation in situations:
-            return sub_type
-
-    return EventSubtype.PLANNED_EVENT if data.get('type') == 'Planned event' else EventSubtype.HAZARD
-
-
 def get_ride_event_data(data, ride_fields):
     """Adds fields previously sourced from Open511, built the same way RIDE builds its Open511 payload."""
     details = data.get('details', {})
@@ -213,7 +178,7 @@ def get_ride_event_data(data, ride_fields):
         **ride_fields,
         'description': data.get('description', ''),
         'event_type': EVENT_TYPE_MAP.get(data.get('type'), EventType.INCIDENT),
-        'event_sub_type': get_ride_event_sub_type(data),
+        'situation_name': details.get('situation_name') or '',
         'severity': (details.get('severity') or 'Minor').upper(),
         'direction': DIRECTION_MAP.get(details.get('direction'), EventDirection.BOTH),
         'location': location,
