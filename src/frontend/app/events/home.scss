@@ -86,11 +86,6 @@ $Map-beside-preview: 1024px;
         line-height: 42px;
       }
 
-      // Once the form covers the lists, the Tab key skips them
-      &:has(> .form-overlay:not([data-transition])) > .tabs-control {
-        visibility: hidden;
-      }
-
       > .tabs-control {
         flex: 1 1 auto;
         min-height: 0;

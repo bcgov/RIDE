@@ -112,7 +112,7 @@ export default function EventFilters(props) {
     <div className="event-filters">
       <div className="event-filters-menus">
         <FilterMenu
-          name="Type"
+          name="Event type"
           label="Type"
           active={!!type}
           icon={faSliders}

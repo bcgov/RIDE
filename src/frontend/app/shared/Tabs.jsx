@@ -21,10 +21,11 @@ export const TabContext = createContext('');
  *   errors: { [name]: true } turns a tab's handle red
  *   label: accessible name for the row of handles
  *   cropped: handles only as wide as their text, 24px apart and from the sides
+ *   inert: out of reach of the pointer and the keyboard, such as under a panel that covers them
  *   className
  */
 export default function Tabs(props) {
-  const { children, onChange, hideSingleTabHandle, errors, label, cropped, className } = props;
+  const { children, onChange, hideSingleTabHandle, errors, label, cropped, inert, className } = props;
 
   const [selected, setSelected] = useState();
   const baseId = useId();
@@ -67,7 +68,7 @@ export default function Tabs(props) {
 
   return (
     <TabContext.Provider value={currentTab}>
-      <div className={`tabs-control ${cropped ? 'tabs-control--cropped' : ''} ${className || ''}`}>
+      <div className={`tabs-control ${cropped ? 'tabs-control--cropped' : ''} ${className || ''}`} inert={inert}>
         { showHandles &&
           <div className='tabs-handles' role='tablist' aria-label={label} ref={handlesRef}>
             {tabs.map((child) => {

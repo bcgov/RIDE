@@ -310,7 +310,7 @@ export default function Home() {
       { hasOrganization &&
         <div className="panel" ref={panelRef}>
           <h1 tabIndex={-1}>Events</h1>
-          <Tabs label='Events' cropped>
+          <Tabs label='Events' cropped inert={formOpen}>
             <Tabs.Tab name='active' label='Active'>
               <Events dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} onOpened={focusPreview} onClose={closeOpened} />
             </Tabs.Tab>

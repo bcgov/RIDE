@@ -25,23 +25,22 @@ import './map.scss';
 
 // The keys that move through the suggestions
 const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']);
+// Keys that don't move the focus from a suggestion back to the search field: Tab leaves the
+// list, and Narrator uses the others in its own commands
+const PASSIVE_KEYS = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Insert']);
 
 // Each suggestion has the text it was found for. Until those for the text in the field are in,
 // the list still has the earlier ones, which the keyboard then leaves alone
 const isFor = (suggestion, text) => suggestion.query === text.trim();
 const hasSuggestions = ({ options, inputValue }) => options.length > 0 && isFor(options[0], inputValue);
 
-// Enter takes the first suggestion until another is chosen, so it is read out as they load.
-// From then on react-select says where the user is
-const getFirstSuggestion = (text) => ({
-  onFocus: ({ focused, label, options }) => (isFor(focused, text) ?
-    `${label}, ${options.indexOf(focused) + 1} of ${options.length}, press Enter to select.` : ''),
-});
+// react-select has the first suggestion focused as they load, before the user has moved to one
+const SILENT_FOCUS = { onFocus: () => '' };
 
-// Only expanded while there is a list, and only pointing at a suggestion once the keys move
+// Only expanded while there is a list, and only pointing at a suggestion once the user moves
 // through them: the first keeps its id as the user types on, so a new one would go unheard
 const Input = (props) => {
-  const { menuIsOpen, isNavigating, onFieldClick } = props.selectProps;
+  const { menuIsOpen, options, isNavigating, onFieldClick } = props.selectProps;
   const expanded = menuIsOpen && hasSuggestions(props.selectProps);
 
   return (
@@ -53,9 +52,18 @@ const Input = (props) => {
       aria-expanded={expanded}
       aria-controls={expanded ? props['aria-controls'] : undefined}
       aria-activedescendant={expanded && isNavigating ? props['aria-activedescendant'] : undefined}
+      aria-describedby={undefined}  // refers to the placeholder, which isn't rendered once there's text
+      onBlur={(e) => {
+        // Narrator's scan mode takes the focus from the field while moving through the
+        // suggestions, so an open list is closed by closeSearch instead
+        if (!menuIsOpen || !options.length) { props.onBlur(e); }
+      }}
     />
   );
 };
+
+// Browsers add a scrollable list to the tab order unless it has a tabindex
+const MenuList = (props) => <components.MenuList {...props} innerProps={{ ...props.innerProps, tabIndex: -1 }} />;
 
 const DropdownIndicator = (props) => {
   // An event found by its number leaves nothing in the field to clear
@@ -127,15 +135,15 @@ function getIcon(data) {
 }
 
 const CustomOption = ({ data, label, innerProps, innerRef, isFocused, selectProps }) => {
-  const isCurrent = isFocused && isFor(data, selectProps.inputValue);
-  const isActive = isCurrent && selectProps.isNavigating;
+  const isActive = isFocused && selectProps.isNavigating && isFor(data, selectProps.inputValue);
 
   return (
     <div
       {...innerProps}
+      onFocus={() => selectProps.onOptionFocus(data)}
       ref={innerRef}
-      className={`option ${isCurrent ? 'focused' : ''} ${isActive ? 'active' : ''}`}
-      aria-selected={isCurrent}
+      className={`option ${isActive ? 'active' : ''}`}
+      aria-selected={isActive}
     >
       <div className='option-icon'>{getIcon(data)}</div>
       <div className='option-label'>{label}</div>
@@ -268,7 +276,9 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
 
   const elementRef = useRef();
   const searchRef = useRef();
+  const searchBoxRef = useRef();
   const searchCountRef = useRef(0);
+  const choseByTouchRef = useRef(false);
   const eventRef = useRef();
   eventRef.current = event;
 
@@ -278,7 +288,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   const debuggingIsOn = useContext(DebuggingContext);
   const [ base, setBase ] = useState('vector')
   const [ searchInput, setSearchInput ] = useState('');
-  const [ isNavigating, setIsNavigating ] = useState(false);  // through the suggestions, by key
+  const [ isNavigating, setIsNavigating ] = useState(false);  // through the suggestions, by key or screen reader
   const [ failedSearch, setFailedSearch ] = useState();  // the text of one with a failed lookup
 
   const click = useCallback((e) => {
@@ -309,6 +319,54 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   }, []);
   globalThis.map = map;
 
+  const closeSearch = () => {
+    // react-select returns the focus to the field if it's still in the list
+    if (searchBoxRef.current.contains(document.activeElement)) { document.activeElement.blur(); }
+    searchRef.current.onInputBlur();
+  };
+
+  // Closes the suggestions when the user goes elsewhere on the page. Losing the focus isn't
+  // enough to tell: in scan mode Narrator can leave nothing focused
+  useEffect(() => {
+    const isOpen = () => searchRef.current?.props.menuIsOpen;
+    const leave = (e) => {
+      if (isOpen() && !searchBoxRef.current.contains(e.target)) { closeSearch(); }
+    };
+    const escape = (e) => {
+      // react-select handles the key when the focus is in the field or the list
+      if (e.key === 'Escape' && isOpen() && document.activeElement === document.body) {
+        searchRef.current.focus();
+        searchRef.current.onMenuClose();
+      }
+    };
+    // Continues from the field when a key is pressed on a suggestion. This has to run before
+    // the map's own handler, which pans the map on arrow keys
+    const searchBox = searchBoxRef.current;
+    const returnToField = (e) => {
+      const field = searchRef.current.inputRef;
+      if (e.target === field || PASSIVE_KEYS.has(e.key)) { return; }
+
+      e.stopPropagation();
+      field.focus();
+      if (NAVIGATION_KEYS.has(e.key) || ['Enter', ' ', 'Escape'].includes(e.key)) {
+        e.preventDefault();
+        const key = e.key === ' ' ? 'Enter' : e.key;
+        field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      }
+    };
+
+    searchBox?.addEventListener('keydown', returnToField);
+    document.addEventListener('pointerdown', leave, true);
+    document.addEventListener('focusin', leave);
+    document.addEventListener('keydown', escape);
+    return () => {
+      searchBox?.removeEventListener('keydown', returnToField);
+      document.removeEventListener('pointerdown', leave, true);
+      document.removeEventListener('focusin', leave);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
+
   const otherBase = base === 'vector' ? 'aerial' : 'vector';
 
   if (map) {
@@ -319,7 +377,12 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
     const query = input.trim();
     const search = ++searchCountRef.current;
     const { found, failed } = await getLocations(query, store);
-    if (search === searchCountRef.current) { setFailedSearch(failed ? query : undefined); }
+    if (search === searchCountRef.current) {
+      setFailedSearch(failed ? query : undefined);
+      // New results replace the highlighted suggestion, so Enter shouldn't choose one until the
+      // user moves again
+      setIsNavigating(false);
+    }
     return found.map((suggestion) => ({ ...suggestion, query }));
   };
 
@@ -340,22 +403,40 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
 
   return (
     <div ref={elementRef} className="map-container">
-      { !hideSearch && <div className="geosearch">
+      { !hideSearch && <div
+        className="geosearch"
+        ref={searchBoxRef}
+        onPointerDown={(e) => { choseByTouchRef.current = e.pointerType === 'touch'; }}
+      >
         <AsyncSelect
           ref={searchRef}
           inputValue={searchInput}
           controlShouldRenderValue={false}
           isNavigating={isNavigating}
-          ariaLiveMessages={isNavigating ? undefined : getFirstSuggestion(searchInput)}
+          ariaLiveMessages={isNavigating ? undefined : SILENT_FOCUS}
+          onOptionFocus={(option) => {
+            // A screen reader moved the focus to a suggestion, so highlight that one
+            const select = searchRef.current;
+            select.setState({ focusedOption: option, focusedOptionId: select.getFocusedOptionId(option) });
+            setIsNavigating(true);
+          }}
           onFieldClick={() => {
             // Not for a place that was just chosen, whose name the field has
             if (searchRef.current.props.value?.label !== searchInput) { reopenSearch(); }
           }}
           onKeyDown={(e) => {
+            choseByTouchRef.current = false;
             const { menuIsOpen, options } = searchRef.current.props;
             const isArrow = ['ArrowDown', 'ArrowUp'].includes(e.key);
             if (hasSuggestions(searchRef.current.props)) {
-              if (NAVIGATION_KEYS.has(e.key)) { setIsNavigating(true); }
+              if (isNavigating) { return; }
+              // Enter chooses nothing until the user has moved to a suggestion
+              if (e.key === 'Enter') { e.preventDefault(); }
+              if (menuIsOpen && NAVIGATION_KEYS.has(e.key)) {
+                setIsNavigating(true);
+                // react-select already has the first suggestion focused, so stay on it
+                if (e.key === 'ArrowDown') { e.preventDefault(); }
+              }
             } else if (menuIsOpen && options.length && (e.key === 'Enter' || NAVIGATION_KEYS.has(e.key))) {
               e.preventDefault();  // these are for the text before
             } else if (isArrow ? !menuIsOpen || hasFailed : e.key === 'Enter' && menuIsOpen && hasFailed) {
@@ -367,6 +448,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             setIsNavigating(false);
             if (action === 'input-change') { setSearchInput(newValue); }
           }}
+          blurInputOnSelect={false}  // see onChange
           loadOptions={loadSuggestions}
           placeholder="Search"
           aria-label="Search location"
@@ -380,6 +462,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             DropdownIndicator,
             ClearIndicator: () => null,
             Input,
+            MenuList,
             Option: CustomOption,
           }}
           styles={{
@@ -404,6 +487,13 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
               return;
             }
             if (e?.location) {
+              // Stay in the field, except after a tap, to hide the on-screen keyboard
+              if (choseByTouchRef.current) {
+                closeSearch();
+              } else {
+                searchRef.current.focus();
+              }
+
               const coordinate = ll2g(e.location);
               map.getView().animate({ center: coordinate, duration: getMotion(500), zoom: 12 });
               if (e.source !== 'tickets') {
