@@ -35,6 +35,7 @@ import { API_HOST, CLEARING_TIMEOUT } from '../../env';
 import { AuthContext } from '../../contexts';
 import { patch, getNextUpdate, getPendingNextUpdate } from '../../shared/helpers';
 import Tabs from '../../shared/Tabs';
+import { needsApproval } from '../approval';
 import History from '../History/History';
 
 import './forms.scss';
@@ -434,11 +435,11 @@ export class EventForm extends Component {
       if (!event.approved && event.status === 'Inactive') { return 'Clear'; }
       return event.id ? 'Update' : 'Publish';
 
-    } else if (event.details.severity.startsWith('Minor') && !event.is_closure && !event.was_closure) {
-      return event.id ? 'Update' : 'Publish';
+    } else if (needsApproval(event, authContext)) {
+      return 'Request approval';
     }
 
-    return 'Request approval';
+    return event.id ? 'Update' : 'Publish';
   }
 
   componentDidUpdate() {
@@ -477,7 +478,7 @@ export class EventForm extends Component {
 
     const { authContext } = this.context;
 
-    const needsApproval = (event?.is_closure || event?.details?.severity === 'Major') && !authContext?.is_approver;
+    const clearNeedsApproval = needsApproval(event, authContext);
 
     // User can only edit events within the service area that contains the event start point.
     let canEditStartPoint = !!authContext?.is_approver;
@@ -721,7 +722,7 @@ export class EventForm extends Component {
       <dialog className="clear-modal" ref={this.modalRef}>
         <div className="header">Clear {event?.id}</div>
         <div className="body">
-          <p>Are you sure you want to { needsApproval ? 'submit this event to be cleared' : 'clear this event'}?</p>
+          <p>Are you sure you want to { clearNeedsApproval ? 'submit this event to be cleared' : 'clear this event'}?</p>
         </div>
         <div className="buttons">
           <button
@@ -730,7 +731,7 @@ export class EventForm extends Component {
             onClick={() => this.clearEvent(event?.id)}
           >
             <FontAwesomeIcon icon={faTrashCan} />
-            { needsApproval ? 'Submit' : 'Clear event' }
+            { clearNeedsApproval ? 'Submit' : 'Clear event' }
           </button>
           <button
             type="button"

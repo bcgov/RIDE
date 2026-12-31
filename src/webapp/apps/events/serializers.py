@@ -104,6 +104,10 @@ class NotesListSerializer(fields.ListField):
         return self._notes_by_event.get(instance.id, [])
 
 
+def has_closure(impacts):
+    return any(impact.get('closed', False) for impact in impacts or [])
+
+
 class EventSerializer(KeyMoveSerializer):
     is_closure = fields.SerializerMethodField()
     ongoing = fields.SerializerMethodField()
@@ -112,6 +116,7 @@ class EventSerializer(KeyMoveSerializer):
     chainup = ChainUpSerializer(required=False, allow_null=True)
     description = fields.SerializerMethodField()
     ivr = fields.SerializerMethodField()
+    changes_need_approval = fields.SerializerMethodField()
 
     class Meta:
         model = Event
@@ -153,6 +158,20 @@ class EventSerializer(KeyMoveSerializer):
         return False
 
     @cached_property
+    def _published_versions(self):
+        return {}  # by the uuid of the version asked for
+
+    def _get_published_version(self, event):
+        ''' The last approved version of an event, or None; only pending versions need the query '''
+        if event.latest_approved:
+            return event
+
+        if event.uuid not in self._published_versions:
+            self._published_versions[event.uuid] = Event.objects.filter(id=event.id, approved=True)\
+                .only('severity', 'impacts').order_by('-version').first()
+        return self._published_versions[event.uuid]
+
+    @cached_property
     def _editable_areas(self):
         '''
         Resolve the requesting user's editable service areas once per request to avoid repetition
@@ -174,13 +193,20 @@ class EventSerializer(KeyMoveSerializer):
     def get_ivr(self, obj):
         return obj.ivr
 
+    def get_changes_need_approval(self, obj):
+        ''' Whether any change to the event needs an approver, as it is published as major or a closure '''
+        published = self._get_published_version(obj)
+        return published is not None and (published.severity == 'Major' or has_closure(published.impacts))
+
     def to_internal_value(self, data):
         request = self.context.get("request")
         # each save adds a version; it records who made it
         if self.instance and request and hasattr(request, "user"):
             self.instance.user = request.user
 
-        if data.get('id') is None and self.instance is None:  # creating
+        # The id is never the client's: with another event's, a version would be
+        # added to that one, past the check of its approval
+        if self.instance is None:  # creating
             data['id'] = self.get_id()
 
             # Notes can only be created on Event creation; this allows an
@@ -189,6 +215,7 @@ class EventSerializer(KeyMoveSerializer):
             for note in data['notes']:  # Note needs event ID
                 note['event'] = data['id']
         else:  # updating
+            data['id'] = self.instance.id
             if len(data.get('notes', [])) > 0:
                 raise serializers.ValidationError({
                     'Notes': 'Submitting notes with existing events is not allowed.'
@@ -264,39 +291,27 @@ class EventSerializer(KeyMoveSerializer):
         Where the submission does not include the impacts or severity, the
         current values for the instance are used if an instance exists.
 
-        When an event had an impact with closure, and the update removes that
-        impact, approval is still required.
+        The same goes for any change to an event that is published as major or
+        as a closure.  That is the last approved version, not the instance: the
+        instance can be an earlier request, which must not make the next one
+        automatic.
         '''
 
         impacts = data.get('impacts')
         severity = data.get('severity')
-        currently_major = False
-        was_closure = False
 
         if self.instance is not None:
             if severity is None:
                 severity = self.instance.severity
 
-            prior_impacts = self.instance.impacts
-            # need to detect a change from closure to non closure due to
-            # removing an impact triggering closure
-            was_closure = len([el for el in (prior_impacts or []) if el.get('closed', False)]) > 0
-
             if impacts is None:
-                impacts = prior_impacts
+                impacts = self.instance.impacts
 
-            currently_major = self.instance.severity == 'Major'
-
-        is_closure = was_closure or len([el for el in (impacts or []) if el.get('closed', False)]) > 0
-
-        if severity == 'Minor' and not is_closure and not currently_major:
+        was_guarded = self.instance is not None and self.get_changes_need_approval(self.instance)
+        if severity == 'Minor' and not has_closure(impacts) and not was_guarded:
             return True
 
-        request = self.context.get('request')
-        if request.user.is_approver:
-            return True
-
-        return False
+        return self.context['request'].user.is_approver
 
     def create(self, validated_data):
         # Notes need to be saved separately since they don't have an actual
@@ -355,7 +370,7 @@ class PublicEventSerializer(EventSerializer):
 
 
 class EventHistorySerializer(EventSerializer, HistorySerializer):
-    pass
+    changes_need_approval = None  # not worth querying
 
 
 class EventDiffSerializer(EventSerializer, HistorySerializer):
@@ -472,6 +487,7 @@ class RcSerializer(EventSerializer):
     # unused on bulk rcs page; None removes the fields EventSerializer declares
     description = None
     ivr = None
+    changes_need_approval = None
 
     # build one cached map for the whole list for performance
     @cached_property

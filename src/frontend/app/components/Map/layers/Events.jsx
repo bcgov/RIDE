@@ -21,6 +21,7 @@ import { clickedPointStyle, lineStyle2 } from '../styles.js';
 import RoadDataPanel, { nearestLines, truncation } from '../RoadDataPanel.jsx';
 import { getArea, getMunicipalityName, getReferences, getRFI, getTimezone } from '../roadData.js';
 import RideFeature, { PinFeature } from '../feature.js';
+import { needsApproval } from '../../../events/approval.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
 import { getInitialEvent } from '../../../events/forms/index.jsx';
 
@@ -81,8 +82,6 @@ export function addEvent(event, map, dispatch, visibleLayers) {
     styles[state] = [new Style({ image: new Icon({ src: icon, scale }), ...stroke, })];
   });
 
-  // capture initial value so that later changes are are handled correctly
-  event.was_closure = event.is_closure;
   const feature = new RideFeature({
     styles,
     type: 'event',
@@ -595,7 +594,7 @@ export default function EventsLayer({ event, dispatch }) {
     return () => clearInterval(interval);
   }, [map, isVerified, storeDispatch]);
 
-  const needsApproval = (clearing?.is_closure || clearing?.details.severity === 'Major') && !authContext.is_approver;
+  const clearNeedsApproval = needsApproval(clearing, authContext);
 
   function clearEvent(id) {
     modalRef.current?.close();
@@ -630,7 +629,7 @@ export default function EventsLayer({ event, dispatch }) {
       <dialog className="clear-modal" ref={modalRef}>
         <div className="header">Clear {clearing?.id}</div>
         <div className="body">
-          <p>Are you sure you want to { needsApproval ? 'submit this event to be cleared' : 'clear this event'}?</p>
+          <p>Are you sure you want to { clearNeedsApproval ? 'submit this event to be cleared' : 'clear this event'}?</p>
         </div>
         <div className="buttons">
           <button
@@ -639,7 +638,7 @@ export default function EventsLayer({ event, dispatch }) {
             onClick={() => clearEvent(clearing?.id)}
           >
             <FontAwesomeIcon icon={faTrashCan} />
-            { needsApproval ? 'Submit' : 'Clear event'}
+            { clearNeedsApproval ? 'Submit' : 'Clear event'}
           </button>
           <button
             type="button"
