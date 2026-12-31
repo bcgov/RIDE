@@ -39,9 +39,20 @@ const Input = (props) => {
       aria-expanded={expanded}
       aria-controls={expanded ? props['aria-controls'] : undefined}
       aria-activedescendant={expanded && isNavigating ? props['aria-activedescendant'] : undefined}
+      onBlur={(e) => {
+        // react-select closes the menu on blur, so keep focus here if a screen reader moves it to the list
+        if (e.relatedTarget?.closest('[role="listbox"]')) {
+          e.target.focus();
+          return;
+        }
+        props.onBlur(e);
+      }}
     />
   );
 };
+
+// browsers add a scrollable list to the tab order unless it has a tabindex
+const MenuList = (props) => <components.MenuList {...props} innerProps={{ ...props.innerProps, tabIndex: -1 }} />;
 
 const DropdownIndicator = (props) => {
   const showClear = props.selectProps.inputValue || props.selectProps.value;
@@ -116,6 +127,7 @@ const CustomOption = ({ data, label, innerProps, innerRef, isFocused, selectProp
   return (
     <div
       {...innerProps}
+      tabIndex={undefined}  // Narrator moves focus to focusable options, which closes the menu
       ref={innerRef}
       className={`option ${isActive ? 'active' : ''}`}
       aria-selected={isActive}
@@ -336,6 +348,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             DropdownIndicator,
             ClearIndicator: () => null,
             Input,
+            MenuList,
             Option: CustomOption,
           }}
           styles={{
