@@ -72,6 +72,7 @@
 
   // Cut to the box's corners here, not by the box: the menus in the bar reach past it
   &-scroll {
+    container-type: inline-size;  // the columns narrow with it
     min-height: 0;
     border-radius: 0 0 7px 7px;
     overflow: auto;

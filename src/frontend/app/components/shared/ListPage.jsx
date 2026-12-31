@@ -37,12 +37,22 @@ export default function ListPage(props) {
   );
 }
 
+// The width of a column that gives up room before the table scrolls: its own width while all
+// of them fit, down to its minWidth where the table is as narrow as it gets
+function getColumnWidth({ width, minWidth = width }, tableWidth, tableMinWidth) {
+  if (!width || minWidth === width) { return width; }
+
+  const share = (width - minWidth) / (tableWidth - tableMinWidth);
+  return `clamp(${minWidth}px, ${minWidth}px + (100cqi - ${tableMinWidth}px) * ${share}, ${width}px)`;
+}
+
 // Bordered table with a pale blue header row that stays put while the rows scroll.
 // Narrower than its columns, it scrolls sideways.
 // Props:
 //   label: accessible name of the table
-//   columns: [{ key, label, width }], width in px; the first column without one
-//     takes the space left over. A label can be any content (a sort button, a checkbox);
+//   columns: [{ key, label, width, minWidth }], widths in px; the first column without a
+//     width takes the space left over. Columns with a minWidth narrow to it, all in step,
+//     before the table scrolls. A label can be any content (a sort button, a checkbox);
 //     a column of buttons with no visible label gives its name in `hiddenLabel`
 //   bar: content above the header row (a count, bulk buttons)
 //   children: the rows, plain <tr>s of <td>s. Useful classes on what is inside:
@@ -66,7 +76,8 @@ export function ListTable(props) {
   ].filter(Boolean).join(' ');
 
   // Room for a name of about two lines in the column that takes the rest
-  const minWidth = columns.reduce((total, column) => total + (column.width || 320), 0);
+  const tableWidth = columns.reduce((total, { width = 320 }) => total + width, 0);
+  const tableMinWidth = columns.reduce((total, { width = 320, minWidth = width }) => total + minWidth, 0);
 
   /* Rendering */
   // Main Component
@@ -77,9 +88,11 @@ export function ListTable(props) {
       }
 
       <div className="ride-list-scroll">
-        <table className="ride-list-table" aria-label={label} aria-busy={loading || undefined} style={{ minWidth }}>
+        <table className="ride-list-table" aria-label={label} aria-busy={loading || undefined} style={{ minWidth: tableMinWidth }}>
           <colgroup>
-            {columns.map(({ key, width }) => <col key={key} style={{ width }} />)}
+            {columns.map((column) => (
+              <col key={column.key} style={{ width: getColumnWidth(column, tableWidth, tableMinWidth) }} />
+            ))}
           </colgroup>
 
           <thead>

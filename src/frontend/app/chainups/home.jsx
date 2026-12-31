@@ -31,12 +31,12 @@ export function meta() {
 }
 
 const COLUMNS = [
-  { key: 'location', label: 'Chain-up location' },
-  { key: 'current', label: 'Current chain-up', width: 216 },
-  { key: 'first', label: 'First reported', width: 216 },
-  { key: 'last', label: 'Last updated', width: 216 },
-  { key: 'next', label: 'Next update', width: 216 },
-  { key: 'actions', hiddenLabel: 'Actions', width: 183 },
+  { key: 'location', label: 'Chain-up location', minWidth: 310 },
+  { key: 'current', label: 'Current chain-up', width: 216, minWidth: 160 },
+  { key: 'first', label: 'First reported', width: 216, minWidth: 180 },
+  { key: 'last', label: 'Last updated', width: 216, minWidth: 180 },
+  { key: 'next', label: 'Next update', width: 216, minWidth: 180 },
+  { key: 'actions', hiddenLabel: 'Actions', width: 183, minWidth: 130 },
 ];
 
 // The latest event of each chain-up
