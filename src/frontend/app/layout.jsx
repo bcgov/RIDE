@@ -142,6 +142,8 @@ export default function Layout() {
             ret.is_superuser = data.is_superuser;
             ret.is_approver = data.is_approver;
             ret.is_verified = data.is_verified;
+            ret.is_camera_role = data.is_camera_role || data.is_camera_admin;
+            ret.is_camera_admin = data.is_camera_admin;
             ret.service_areas = Array.isArray(data.service_areas) ? data.service_areas : [];
             ret.request_organization = data.request_organization;
             ret.enable_map_setup = data.enable_map_setup;
@@ -155,6 +157,8 @@ export default function Layout() {
             if (ret.is_verified != prior.is_verified) { return ret; }
             if (ret.request_organization != prior.request_organization) { return ret; }
             if (ret.enable_map_setup != prior.enable_map_setup) { return ret; }
+            if (ret.is_camera_role != prior.is_camera_role) { return ret; }
+            if (ret.is_camera_admin != prior.is_camera_admin) { return ret; }
             if ((ret.service_areas || []).join(',') != (prior.service_areas || []).join(',')) { return ret; }
             return prior;
           });
@@ -202,6 +206,10 @@ export default function Layout() {
 
             { showChainUpsLink && authContext.enable_map_setup &&
               <NavLink to="/mapsetup/">Map setup</NavLink>
+            }
+
+            {authContext.is_camera_role &&
+              <NavLink to="/cameras/">Cameras</NavLink>
             }
           </>
         }

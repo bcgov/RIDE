@@ -18,7 +18,13 @@ const CREATOR_SUMMARIES = CREATOR_OPTIONS.map((option) => ({ id: option.id, name
 
 // Styling
 import './editUser.scss';
+import RIDECheckBoxes from "../../components/shared/checkboxes.jsx";
 import RIDEDropdown from "../../components/shared/dropdown.jsx";
+
+export const CAMERA_ROLES = [
+  { id: 'access_camera_page', name: 'Cameras' },
+  { id: 'administer_cameras', name: 'Camera admin' },
+];
 
 export default function EditUserForm(props) {
   /* Setup */
@@ -33,6 +39,7 @@ export default function EditUserForm(props) {
   const hasOrg = Array.isArray(user.organizations) && user.organizations.length > 0;
   const [ selectedOrgId, setSelectedOrgId ] = useState(hasOrg ? user.organizations[0] : null);
   const [ selectedRole, setSelectedRole ] = useState(user.is_approver);
+  const [ cameraRoles, setCameraRoles ] = useState(user.camera_roles);
   const [ isSuperuser, setIsSuperuser ] = useState(user.is_superuser);
 
   const dispatch = useDispatch();
@@ -48,6 +55,7 @@ export default function EditUserForm(props) {
       id: user.id,
       organizations: selectedOrgId ? [selectedOrgId] : [],
       is_approver: selectedRole,
+      camera_roles: cameraRoles,
       is_superuser: isSuperuser
 
     })).then((result) => {
@@ -60,6 +68,7 @@ export default function EditUserForm(props) {
           id: user.id,
           organizations: user.organizations,
           is_approver: user.is_approver,
+          camera_roles: user.camera_roles,
           is_superuser: user.is_superuser,
         })
       });
@@ -115,6 +124,13 @@ export default function EditUserForm(props) {
           items={['Submitter', 'Approver']}
           value={user.is_approver ? 'Approver' : 'Submitter'}
           handler={(value) => setSelectedRole(value === 'Approver')} />
+
+        <RIDECheckBoxes
+          label={'Camera role(s): '}
+          extraClasses={'extra-margin-right'}
+          itemsList={CAMERA_ROLES}
+          itemsState={cameraRoles}
+          setItemsState={setCameraRoles} />
 
         <RIDEDropdown
           label={'Superuser: '}
