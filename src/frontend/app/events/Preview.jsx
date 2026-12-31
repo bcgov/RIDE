@@ -147,7 +147,7 @@ export default function Preview({ event, dispatch, mapRef, segments, onComputed 
         <div className="preview__title">
           <div className="preview__title__name">
             <div className="icons">
-              <img src={icon} />
+              <img src={icon} alt="" />
             </div>
             <div className="name-div">
                 <EventName />
