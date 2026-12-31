@@ -27,6 +27,7 @@ from apps.shared.serializers import HistorySerializer, KeyMoveSerializer, UserSe
 log = logging.getLogger('debug')
 
 PLANNED_EVENT = 'Planned event'
+LINK_MAX_LENGTH = 200  # of the database column
 MINUTES_PER_DAY = 1440
 MINUTES_PER_WEEK = MINUTES_PER_DAY * 7
 
@@ -315,6 +316,11 @@ class EventSerializer(KeyMoveSerializer):
     def get_was_published(self, obj):
         ''' Whether this or an earlier version was approved; only pending ones need the query '''
         return obj.approved or Event.objects.filter(id=obj.id, approved=True).exists()
+
+    def validate_link(self, link):
+        if link and len(link) > LINK_MAX_LENGTH:
+            raise serializers.ValidationError(f'Must be {LINK_MAX_LENGTH} characters or fewer')
+        return link
 
     def to_internal_value(self, data):
         request = self.context.get("request")

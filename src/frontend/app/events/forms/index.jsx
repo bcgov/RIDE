@@ -51,6 +51,7 @@ import './forms.scss';
 
 const ONE_HOUR = 1000 * 60 * 60;
 const TOAST_DURATION = 3500;
+const LINK_MAX_LENGTH = 200;
 export const INVALID_ADDITIONAL_CHARACTERS = /[<>[\]{}\\|~`!@#$%^&*()_+=]/;
 
 export function getLater(severity) {
@@ -321,6 +322,7 @@ export class EventForm extends Component {
       errors: {},
       errorValues: {},
       clearing: false,
+      reconfirming: false,
       // Schedule times typed as text that can't be read, by schedule id and field;
       // kept out of the event so they never reach the payload
       badTimes: {},
@@ -570,6 +572,11 @@ export class EventForm extends Component {
       err['external'] = 'Must be a valid link';
     }
 
+    // As much as the server can store
+    if (!err.external && form.external?.url?.length > LINK_MAX_LENGTH) {
+      err.external = `Must be ${LINK_MAX_LENGTH} characters or fewer`;
+    }
+
     const ivrProblem = getIvrProblem(computed);
     if (ivrProblem) { err['ivr'] = ivrProblem; }
 
@@ -608,6 +615,8 @@ export class EventForm extends Component {
             const messages = data?.open511 || data?.schedules || [data?.detail || 'Could not save event'];
             console.error(data);
             setAlertContext?.({ message: `${prefix}${messages.join('\n')}` });
+            // A link that only the server finds fault with
+            if (data?.link) { this.setState({ errors: { external: 'Must be a valid link' } }); }
             return;
           }
 
@@ -708,7 +717,7 @@ export class EventForm extends Component {
 
   render() {
     const { event, eventDispatch, cancel, goToFunc, serviceAreaBoundaries } = this.props;
-    const { clearing, savedHighway, badTimes } = this.state;
+    const { clearing, reconfirming, savedHighway, badTimes } = this.state;
     const errors = this.getOpenErrors();
 
     const { authContext } = this.context;
@@ -754,9 +763,10 @@ export class EventForm extends Component {
             variant="tertiary"
             icon={faArrowsRotate}
             bold
-            aria-disabled={!pendingNextUpdate || undefined}
+            aria-disabled={!pendingNextUpdate || reconfirming || undefined}
             onClick={() => {
-              if (pendingNextUpdate) {
+              if (pendingNextUpdate && !reconfirming) {
+                this.setState({ reconfirming: true });
                 patch(
                   `${API_HOST}/api/events/${event.id}`,
                   { timing: { nextUpdate: pendingNextUpdate.toISOString() } },
@@ -775,7 +785,7 @@ export class EventForm extends Component {
 
                 }).catch((error) => {
                   this.props.setAlertContext?.({ message: error.message });
-                });
+                }).finally(() => this.setState({ reconfirming: false }));
               }
             }}
           >
