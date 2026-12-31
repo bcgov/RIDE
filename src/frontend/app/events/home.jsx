@@ -1,5 +1,5 @@
 // React
-import { useContext, useEffect, useReducer, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 
 // Navigation
 import { useNavigate, useSearchParams } from 'react-router';
@@ -58,6 +58,7 @@ export default function Home() {
   // Refs
   const mapRef = useRef();
   const modalRef = useRef();
+  const overlayRef = useRef();
   const linkedEventId = useRef(searchParams.get('event'));  // DBC22-7322: "View on RIDE" links
 
   // States
@@ -155,6 +156,23 @@ export default function Home() {
     selectFeature(map, map.get('events')?.getSource().get(linked.id));
   }, [map, linkedVersions, eventsLoaded, authContext]);
 
+  const showOverlay = !!((event.showForm || event.showHistory) && event.location.start.name);
+
+  // The overlay makes the tabs inert, which drops focus from the button that
+  // opened it, so move focus to the overlay and return it on closing
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    if (!showOverlay || !opener?.closest('[inert]')) { return; }
+
+    overlayRef.current?.focus();
+    return () => {
+      // wait for the tabs to stop being inert
+      setTimeout(() => {
+        if (document.activeElement === document.body) { opener.focus(); }
+      });
+    };
+  }, [showOverlay]);
+
   const cancel = () => {
     clearPins(map);
     dispatch({ type: 'reset form', cancel: true });
@@ -197,7 +215,6 @@ export default function Home() {
   }
 
   const hasOrganization = (authContext.service_areas || []).length > 0;
-  const showOverlay = !!((event.showForm || event.showHistory) && event.location.start.name);
 
   return authContext.loginStateKnown && authContext.username && (
     <div className="events-home">
@@ -220,7 +237,7 @@ export default function Home() {
           </Tabs>
 
           { showOverlay &&
-            <div className="form-overlay">
+            <section className="form-overlay" ref={overlayRef} tabIndex={-1} aria-label="Event form">
               <EventForm
                 map={mapRef.current}
                 preview={() => setPreview(!preview)}
@@ -232,7 +249,7 @@ export default function Home() {
                 serviceAreaBoundaries={serviceAreaBoundaries}
                 goToFunc={centerMap}
                 setAlertContext={setAlertContext} />
-            </div>
+            </section>
           }
         </div>
       }

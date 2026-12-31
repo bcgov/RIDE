@@ -25,6 +25,9 @@ import { selectFeature } from './helpers';
 import './map.scss';
 
 const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']);
+// keys that don't move focus from a suggestion back to the search field: Tab
+// leaves the list, and Narrator uses the others in its own commands
+const PASSIVE_KEYS = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Insert']);
 const SILENT_FOCUS = { onFocus: () => '' };
 
 const Input = (props) => {
@@ -39,9 +42,18 @@ const Input = (props) => {
       aria-expanded={expanded}
       aria-controls={expanded ? props['aria-controls'] : undefined}
       aria-activedescendant={expanded && isNavigating ? props['aria-activedescendant'] : undefined}
+      aria-describedby={undefined}  // refers to the placeholder, which isn't rendered once there's text
+      onBlur={(e) => {
+        // Narrator's scan mode takes focus from the field while moving through
+        // the suggestions, so an open list is closed by closeSearch instead
+        if (!expanded) { props.onBlur(e); }
+      }}
     />
   );
 };
+
+// browsers add a scrollable list to the tab order unless it has a tabindex
+const MenuList = (props) => <components.MenuList {...props} innerProps={{ ...props.innerProps, tabIndex: -1 }} />;
 
 const DropdownIndicator = (props) => {
   const showClear = props.selectProps.inputValue || props.selectProps.value;
@@ -116,6 +128,7 @@ const CustomOption = ({ data, label, innerProps, innerRef, isFocused, selectProp
   return (
     <div
       {...innerProps}
+      onFocus={() => selectProps.onOptionFocus(data)}
       ref={innerRef}
       className={`option ${isActive ? 'active' : ''}`}
       aria-selected={isActive}
@@ -255,6 +268,9 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
 
   const elementRef = useRef();
   const searchRef = useRef();
+  const searchBoxRef = useRef();
+  const latestSearch = useRef();
+  const choseByTouch = useRef(false);
   const eventRef = useRef();
   eventRef.current = event;
 
@@ -294,6 +310,53 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   }, []);
   globalThis.map = map;
 
+  const closeSearch = () => {
+    // react-select returns focus to the field if it's still in the list
+    if (searchBoxRef.current.contains(document.activeElement)) { document.activeElement.blur(); }
+    searchRef.current.onInputBlur();
+  };
+
+  // Close the suggestions when the user goes elsewhere on the page. Losing
+  // focus isn't enough to tell: in scan mode Narrator can leave nothing focused.
+  useEffect(() => {
+    const isOpen = () => searchRef.current?.props.menuIsOpen;
+    const leave = (e) => {
+      if (isOpen() && !searchBoxRef.current.contains(e.target)) { closeSearch(); }
+    };
+    const escape = (e) => {
+      // react-select handles the key when focus is in the field or the list
+      if (e.key === 'Escape' && isOpen() && document.activeElement === document.body) {
+        searchRef.current.focus();
+        searchRef.current.onMenuClose();
+      }
+    };
+    // Continue from the field when a key is pressed on a suggestion. This has
+    // to run before the map's own handler, which pans the map on arrow keys.
+    const searchBox = searchBoxRef.current;
+    const returnToField = (e) => {
+      const field = searchRef.current.inputRef;
+      if (e.target === field || PASSIVE_KEYS.has(e.key)) { return; }
+
+      e.stopPropagation();
+      field.focus();
+      if (NAVIGATION_KEYS.has(e.key) || ['Enter', ' ', 'Escape'].includes(e.key)) {
+        e.preventDefault();
+        const key = e.key === ' ' ? 'Enter' : e.key;
+        field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      }
+    };
+    searchBox?.addEventListener('keydown', returnToField);
+    document.addEventListener('pointerdown', leave, true);
+    document.addEventListener('focusin', leave);
+    document.addEventListener('keydown', escape);
+    return () => {
+      searchBox?.removeEventListener('keydown', returnToField);
+      document.removeEventListener('pointerdown', leave, true);
+      document.removeEventListener('focusin', leave);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
+
   const otherBase = base === 'vector' ? 'aerial' : 'vector';
 
   if (map) {
@@ -302,7 +365,11 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
 
   return (
     <div ref={elementRef} className="map-container">
-      { !hideSearch && <div className="geosearch">
+      { !hideSearch && <div
+        className="geosearch"
+        ref={searchBoxRef}
+        onPointerDown={(e) => { choseByTouch.current = e.pointerType === 'touch'; }}
+      >
         <AsyncSelect
           ref={searchRef}
           inputValue={searchInput}
@@ -310,7 +377,14 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           aria-label="Search location"
           isNavigating={isNavigating}
           ariaLiveMessages={isNavigating ? undefined : SILENT_FOCUS}
+          onOptionFocus={(option) => {
+            // a screen reader moved focus to a suggestion, so highlight that one
+            const select = searchRef.current;
+            select.setState({ focusedOption: option, focusedOptionId: select.getFocusedOptionId(option) });
+            setIsNavigating(true);
+          }}
           onKeyDown={(e) => {
+            choseByTouch.current = false;
             if (e.key === 'Enter' && !isNavigating) { e.preventDefault(); return; }
 
             const { menuIsOpen, options } = searchRef.current.props;
@@ -325,7 +399,14 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
               setSearchInput(newValue);
             }
           }}
-          loadOptions={(input) => getLocations(input, store)}
+          blurInputOnSelect={false}  // see onChange
+          loadOptions={(input) => {
+            const search = latestSearch.current = {};
+            return getLocations(input, store).finally(() => {
+              // new results replace the highlighted suggestion, so Enter shouldn't choose one until the user moves again
+              if (search === latestSearch.current) { setIsNavigating(false); }
+            });
+          }}
           placeholder="Search location"
           openMenuOnFocus={false}
           openMenuOnClick={false}
@@ -336,6 +417,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             DropdownIndicator,
             ClearIndicator: () => null,
             Input,
+            MenuList,
             Option: CustomOption,
           }}
           styles={{
@@ -356,6 +438,13 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
               return;
             }
             if (e?.location) {
+              // stay in the field, except after a tap, to hide the on-screen keyboard
+              if (choseByTouch.current) {
+                closeSearch();
+              } else {
+                searchRef.current.focus();
+              }
+
               const coordinate = ll2g(e.location);
               map.getView().animate({ center: coordinate, duration: 500, zoom: 12 });
               if (e.source !== 'tickets') {
