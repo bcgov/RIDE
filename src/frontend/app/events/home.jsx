@@ -56,6 +56,9 @@ const CROWDED_WIDTH = 760;
 // Windows with room for a preview beside the lists, another at the right edge and some of the map
 const ROOM_FOR_TWO = '(min-width: 1440px)';
 
+// Windows where a preview at the right edge covers the map, as in home.scss
+const NO_ROOM_FOR_MAP = '(max-width: 1023px)';
+
 const watchRoom = (onChange) => {
   const query = window.matchMedia(ROOM_FOR_TWO);
   query.addEventListener('change', onChange);
@@ -76,6 +79,7 @@ export default function Home() {
   const mapRef = useRef();
   const panelRef = useRef();
   const previewRef = useRef();  // the preview beside the lists
+  const pickedRef = useRef();  // the preview at the right edge
   const editedRef = useRef(null);  // the event in the form, or that was in it last
   const linkedEventId = useRef(searchParams.get('event'));  // DBC22-7322: "View on RIDE" links
 
@@ -290,7 +294,26 @@ export default function Home() {
     dispatch(formOpen ? { type: 'set', value: { showPreview: false } } : { type: 'reset form' });
   };
 
+  // From the preview itself, which has given the focus back to where it was opened from. The
+  // lists can't take it under the form, so then it goes to the form's Preview button
+  const onPreviewClose = () => {
+    if (formOpen && previewRef.current?.contains(document.activeElement)) {
+      panelRef.current?.querySelector('.form-overlay .ride-panel-actions button')?.focus({ preventScroll: true });
+    }
+    closePreview();
+  };
+
   const closePicked = () => dispatch({ type: 'close picked' });
+
+  // Where the preview covers the map, it covers the search field that the event was chosen in
+  // too. It takes the focus then, and gives it back as it closes
+  const onPickedOpened = () => {
+    onOpened();
+    const isCovered = hasOrganization && window.matchMedia(NO_ROOM_FOR_MAP).matches;
+    if (isCovered && document.activeElement.closest('.map-container')) {
+      pickedRef.current?.focus({ preventScroll: true });
+    }
+  };
 
   // From the lists. An event opened there with the keyboard takes the focus to its preview, which
   // is on the page by the next frame and far down the list; closing that gives it back to the card
@@ -339,7 +362,7 @@ export default function Home() {
 
       <SlidePanel open={showPreview} side="left" beside onOpened={onOpened} className="preview-slot preview-slot--left">
         { showPreview &&
-          <Preview key={event.id} ref={previewRef} event={event} onClose={closePreview} computed={computed} mapRef={mapRef} />
+          <Preview key={event.id} ref={previewRef} event={event} onClose={onPreviewClose} computed={computed} mapRef={mapRef} />
         }
       </SlidePanel>
 
@@ -353,8 +376,8 @@ export default function Home() {
         </Map>
       </MapContext.Provider>
 
-      <SlidePanel open={showRight} beside onOpened={onOpened} className="preview-slot preview-slot--right">
-        { picked && <Preview key={picked.id} event={picked} onClose={closePicked} /> }
+      <SlidePanel open={showRight} beside onOpened={onPickedOpened} className="preview-slot preview-slot--right">
+        { picked && <Preview key={picked.id} ref={pickedRef} event={picked} onClose={closePicked} /> }
         { sign && <Dms key={sign.id} sign={sign} close={closePicked} /> }
       </SlidePanel>
 
