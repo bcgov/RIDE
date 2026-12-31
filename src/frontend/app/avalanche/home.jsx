@@ -49,12 +49,12 @@ export function meta() {
 const NOT_LISTED = { type: 'info', message: 'This event is no longer in the list. It may have been cleared.' };
 
 const COLUMNS = [
-  { key: 'event', label: 'Active avalanche events' },
-  { key: 'situation', label: 'Situation and type', width: 344 },
-  { key: 'first', label: 'First reported', width: 216 },
-  { key: 'last', label: 'Last updated', width: 216 },
-  { key: 'next', label: 'Next update', width: 216 },
-  { key: 'actions', hiddenLabel: 'Actions', width: 150 },
+  { key: 'event', label: 'Active avalanche events', minWidth: 240 },
+  { key: 'situation', label: 'Situation and type', width: 344, minWidth: 230 },
+  { key: 'first', label: 'First reported', width: 216, minWidth: 180 },
+  { key: 'last', label: 'Last updated', width: 216, minWidth: 180 },
+  { key: 'next', label: 'Next update', width: 216, minWidth: 180 },
+  { key: 'actions', hiddenLabel: 'Actions', width: 150, minWidth: 130 },
 ];
 
 // Under the header row of a table without rows; none while it loads
