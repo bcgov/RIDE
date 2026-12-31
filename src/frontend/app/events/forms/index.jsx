@@ -54,7 +54,7 @@ const ONE_HOUR = 1000 * 60 * 60;
 const TOAST_DURATION = 3500;
 const LINK_MAX_LENGTH = 200;
 // The server's errors for an event in an avalanche area, shown on its Location card
-const AVALANCHE_ERRORS = ['avalanche_area', 'avalanche_start', 'avalanche_end'];
+export const AVALANCHE_ERRORS = ['avalanche_area', 'avalanche_start', 'avalanche_end'];
 export const INVALID_ADDITIONAL_CHARACTERS = /[<>[\]{}\\|~`!@#$%^&*()_+=]/;
 
 export function getLater(severity) {

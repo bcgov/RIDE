@@ -24,6 +24,7 @@ export default function AvalancheRow(props) {
 
   const tags = rowTags(event);
   const blocked = reconfirmBlocked(event);
+  const name = `${event.highway}, ${rowPlace(event)}`;  // for screen readers, as each row has the same buttons
 
   /* Handlers */
   const onClick = (e) => {
@@ -83,7 +84,7 @@ export default function AvalancheRow(props) {
           <IconButton
             variant="flyout"
             icon={faArrowsRotate}
-            label="Reconfirm event"
+            label={`Reconfirm event: ${name}`}
             tooltip={blocked || 'Reconfirm event'}
             disabled={!!blocked || busy}
             tabIndex={covered ? -1 : undefined}
@@ -92,7 +93,8 @@ export default function AvalancheRow(props) {
           <IconButton
             variant="flyout"
             icon={faTrashCan}
-            label="Clear event"
+            label={`Clear event: ${name}`}
+            tooltip="Clear event"
             disabled={busy}
             tabIndex={covered ? -1 : undefined}
             onClick={() => onClear(event)} />

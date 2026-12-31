@@ -571,10 +571,6 @@ class AvalancheEvents(viewsets.ReadOnlyModelViewSet):
             areas = get_user_service_areas(user)
             queryset = queryset.filter(Q(service_area__in=areas) | Q(service_area__parent__in=areas))
 
-        if self.action == 'reconfirm':
-            # held until the reconfirmed version is saved
-            queryset = queryset.select_for_update(of=('self',))
-
         return queryset
 
     @action(detail=True, methods=['post'])
@@ -587,6 +583,8 @@ class AvalancheEvents(viewsets.ReadOnlyModelViewSet):
 
         try:
             with transaction.atomic():
+                # locked before the event is read, as in Events.update
+                Event(id=id).lock_versions()
                 event = self.get_object()
                 if event.status != 'Active':
                     return Response({'detail': 'Only active events can be reconfirmed'},

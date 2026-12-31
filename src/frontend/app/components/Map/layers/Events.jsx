@@ -23,7 +23,7 @@ import useRoadData from '../useRoadData.js';
 import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
 import ConfirmDialog from '../../shared/ConfirmDialog.jsx';
-import { getInitialEvent } from '../../../events/forms/index.jsx';
+import { AVALANCHE_ERRORS, getInitialEvent } from '../../../events/forms/index.jsx';
 
 import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
 import { getIconAndStroke } from '../../../events/icons/index.js';
@@ -455,7 +455,9 @@ export default function EventsLayer({ event, dispatch }) {
                 });
 
               }).catch((error) => {
-                setAlertContext?.({ message: error.message });
+                // Such as another event that is active there by now, for one in an avalanche area
+                const areaErrors = AVALANCHE_ERRORS.flatMap((key) => error.data?.[key] || []);
+                setAlertContext?.({ message: areaErrors.join('\n') || error.message });
               });
             }
           });
