@@ -197,13 +197,14 @@ export default function Home() {
   }
 
   const hasOrganization = (authContext.service_areas || []).length > 0;
+  const showOverlay = !!((event.showForm || event.showHistory) && event.location.start.name);
 
   return authContext.loginStateKnown && authContext.username && (
     <div className="events-home">
       { hasOrganization &&
         <div className="panel">
           <h3>Events</h3>
-          <Tabs>
+          <Tabs inert={showOverlay}>
             <Tabs.Tab name='active' label='Active'>
               <Events dispatch={dispatch} goToFunc={centerMap} map={mapRef.current} current={event} />
             </Tabs.Tab>
@@ -218,7 +219,7 @@ export default function Home() {
             </Tabs.Tab>
           </Tabs>
 
-          { (event.showForm || event.showHistory) && event.location.start.name &&
+          { showOverlay &&
             <div className="form-overlay">
               <EventForm
                 map={mapRef.current}

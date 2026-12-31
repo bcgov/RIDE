@@ -311,6 +311,8 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           isNavigating={isNavigating}
           ariaLiveMessages={isNavigating ? undefined : SILENT_FOCUS}
           onKeyDown={(e) => {
+            if (e.key === 'Enter' && !isNavigating) { e.preventDefault(); return; }
+
             const { menuIsOpen, options } = searchRef.current.props;
             if (isNavigating || !menuIsOpen || !options.length || !NAVIGATION_KEYS.has(e.key)) { return; }
             setIsNavigating(true);
