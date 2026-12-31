@@ -53,7 +53,16 @@ class RideSocialAdapter(DefaultSocialAccountAdapter):
         ).exclude(user=ride_user).exists():
             return
 
-        # Link imported DIT user to social account
+        # DBC22-8107: linking keeps the existing user's details, so fill in any
+        # that are blank from the provider's.  The name is filled in as a whole,
+        # as one field may already hold the full name.
+        if not ride_user.get_full_name():
+            ride_user.first_name = sociallogin.user.first_name
+            ride_user.last_name = sociallogin.user.last_name
+        if not ride_user.email:
+            ride_user.email = sociallogin.user.email
+
+        # Link imported DIT user to social account; this saves the user
         sociallogin.connect(request, ride_user)
 
     def populate_user(self, request, sociallogin, data):
