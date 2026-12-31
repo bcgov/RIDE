@@ -13,6 +13,8 @@ import { faBug } from '@fortawesome/pro-solid-svg-icons';
 // Internal imports
 import { AlertContext, AuthContext, DebuggingContext } from './contexts';
 import { API_HOST, ENVIRONMENT, SHOW_DEBUG_CONTROL } from './env.js';
+import { apiFetch, installActionTracking } from './shared/correlation.js';
+import { setCallReporting } from './shared/externalCalls.js';
 import Alert from "./components/shared/Alert";
 import UserNavigation from "./components/shared/UserNavigation";
 
@@ -65,6 +67,9 @@ export default function Layout() {
 
   globalThis.enableDebuging = () => setDebuggingIsOn(true);
   globalThis.disableDebuging = () => setDebuggingIsOn(false);
+
+  // an id for each user action, sent with its API requests for the logs
+  useEffect(() => installActionTracking(), []);
 
   // DBC22-8073: shared lists load once the session allows them: organization
   // names for any signed-in user, to ask to join one, the rest when verified
@@ -126,7 +131,9 @@ export default function Layout() {
     if (!sessionStateKnown && !callingSession) {
       callingSession = true;
 
-      fetch(`${API_HOST}/session`, {
+      // not awaited: a request that fails outright is left to the page's
+      // error reporting (shared/errorReporting.js)
+      void apiFetch(`${API_HOST}/session`, {
         headers: { 'Accept': 'application/json' },
         credentials: "include",
       }).then((response) => response.json())
@@ -135,6 +142,7 @@ export default function Layout() {
             loginStateKnown: true,
           };
           sessionStateKnown = true;
+          setCallReporting(!!data.username);
 
           if (data.username) {
             ret.username = data.username;

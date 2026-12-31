@@ -26,8 +26,9 @@ export function parseEventTimes(event) {
 
 export const refreshThunk = createAsyncThunk(
   'events/refresh',
-  async () => {
-    const response = await client.get(`${API_HOST}/api/events/internal`);
+  // background: the map's poll, marked so the backend can tell it from a load
+  async ({ background = false } = {}) => {
+    const response = await client.get(`${API_HOST}/api/events/internal`, { background });
     return response.data.map(parseEventTimes);
   },
   {

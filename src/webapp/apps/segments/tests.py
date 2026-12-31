@@ -15,6 +15,7 @@ from apps.events.models import Event
 from apps.events.tests.notification_utils import approver_permission
 from apps.organizations.models import Organization, ServiceArea
 from apps.segments.models import ChainUp, Segment
+from apps.shared.tests.utils import capture
 
 
 # local .env may enable toolbar; it renders even on json and needs djdt urls
@@ -327,14 +328,82 @@ class TestITNAPIView(TestCase):
         response = self.client.get('/api/itn', MERRITT)
         self.assertEqual(response.status_code, 502)
 
-    @patch('apps.segments.views.time.monotonic')
+    # The view's own `time` only: patching time.monotonic itself would also
+    # feed these values to the request logging's clock
+    @patch('apps.segments.views.time')
     @patch('apps.segments.views.requests.get')
-    def test_slow_download_hits_total_deadline(self, mock_get, mock_monotonic):
+    def test_slow_download_hits_total_deadline(self, mock_get, mock_time):
         self.mock_gba(mock_get)
         mock_get.return_value.iter_content.return_value = [b'{"type": ', b'"FeatureCollection"}']
-        mock_monotonic.side_effect = [0, 5, 13]  # start, first chunk, second chunk past DEADLINE
+        mock_time.monotonic.side_effect = [0, 5, 13]  # start, first chunk, second chunk past DEADLINE
         response = self.client.get('/api/itn', MERRITT)
         self.assertEqual(response.status_code, 502)
+
+    def external_lines(self):
+        ''' The external lines one lookup logs: (event, level, details) '''
+
+        with capture() as logs:
+            self.client.get('/api/itn', MERRITT)
+        self.assertNotIn('test-key', str(logs))
+        self.assertNotIn('INTERSECTS', str(logs))  # the query
+        return [(log['event'], log['log_level'], log) for log in logs if log.get('category') == 'external']
+
+    @patch('apps.segments.views.requests.get')
+    def test_call_is_logged(self, mock_get):
+        self.mock_gba(mock_get)
+
+        [(event, level, line)] = self.external_lines()
+
+        self.assertEqual((event, level), ('external_request', 'info'))
+        self.assertEqual((line['service'], line['method'], line['url'], line['status_code']),
+                         ('gba', 'GET', 'https://gba.example/wfs', 200))
+        self.assertIn('duration_ms', line)
+
+    @patch('apps.segments.views.requests.get')
+    def test_failures_are_logged_by_class(self, mock_get):
+        cases = [
+            (dict(status=401), [('external_request', 'warning'), ('itn_lookup_failed', 'warning')], 'HTTPError'),
+            (dict(status=503), [('external_request', 'error'), ('itn_lookup_failed', 'warning')], 'HTTPError'),
+            (dict(body='<ows:ExceptionReport/>'), [('external_request', 'info'), ('itn_lookup_failed', 'warning')],
+             'JSONDecodeError'),
+        ]
+        for gba, expected, error_type in cases:
+            self.mock_gba(mock_get, **gba)
+
+            lines = self.external_lines()
+
+            self.assertEqual([(event, level) for event, level, _ in lines], expected, gba)
+            self.assertEqual(lines[-1][2]['error_type'], error_type, gba)
+            self.assertNotIn('error', lines[-1][2], gba)  # the message quotes the URL
+
+    @patch('apps.segments.views.requests.get')
+    def test_no_answer_is_logged(self, mock_get):
+        mock_get.side_effect = requests.Timeout('read timed out: https://gba.example/wfs?cql_filter=INTERSECTS')
+
+        lines = self.external_lines()
+
+        self.assertEqual([(event, level) for event, level, _ in lines],
+                         [('external_request_failed', 'error'), ('itn_lookup_failed', 'warning')])
+        self.assertEqual({line['service'] for _, _, line in lines}, {'gba'})
+        self.assertEqual(lines[-1][2]['error_type'], 'Timeout')
+
+    @patch('apps.segments.views.time')
+    @patch('apps.segments.views.requests.get')
+    def test_download_past_the_deadline_is_logged(self, mock_get, mock_time):
+        self.mock_gba(mock_get)
+        mock_get.return_value.iter_content.return_value = [b'{"type": ', b'"FeatureCollection"}']
+        mock_time.monotonic.side_effect = [0, 5, 13]
+
+        lines = self.external_lines()
+
+        self.assertEqual([(event, level) for event, level, _ in lines],
+                         [('external_request', 'info'), ('itn_lookup_failed', 'warning')])
+        self.assertEqual(lines[-1][2]['error_type'], 'Timeout')
+
+    @override_settings(GBA_URL='', GBA_API_KEY='')
+    def test_unconfigured_is_logged(self):
+        self.assertEqual([(event, level) for event, level, _ in self.external_lines()],
+                         [('itn_lookup_not_configured', 'warning')])
 
     @override_settings(GBA_URL='', GBA_API_KEY='')
     def test_unconfigured_returns_503(self):

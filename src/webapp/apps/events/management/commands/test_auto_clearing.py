@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.events.models import Event
 from apps.events.tasks import check_end_time
+from apps.shared.audit import audit_bulk
 from apps.users.models import get_task_user
 
 
@@ -23,14 +24,16 @@ class Command(BaseCommand):
 
         if options['revert']:
             new_end_time = datetime.now(timezone.utc) + timedelta(days=30)
-            Event.objects.filter(id=options['revert']).update(end_time=new_end_time)
+            # QuerySet.update() skips the signals the audit log is written
+            # from; the delete below logs itself
+            audit_bulk('updated', Event, Event.objects.filter(id=options['revert']).update(end_time=new_end_time))
             event = Event.objects.get(id=options['revert'], latest=True)
             prior = event.prior()
-            Event.objects.filter(pk=prior.pk).update(latest=True, latest_approved=True)
+            audit_bulk('updated', Event, Event.objects.filter(pk=prior.pk).update(latest=True, latest_approved=True))
             Event.objects.filter(pk=event.pk).delete();
         elif options['end']:
             new_end_time = datetime.now(timezone.utc) + timedelta(seconds=30)
-            event = Event.current.filter(id=options['end']).update(end_time=new_end_time)
+            audit_bulk('updated', Event, Event.current.filter(id=options['end']).update(end_time=new_end_time))
         elif options['clear']:
             check_end_time()
         else:

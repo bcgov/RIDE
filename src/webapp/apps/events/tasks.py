@@ -8,10 +8,13 @@ from django.contrib.gis.geos import GEOSGeometry
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db.models import F, Q
 from django.template.loader import render_to_string
+import structlog
 from huey import crontab
 from huey.contrib.djhuey import db_periodic_task, lock_task, on_startup, post_execute
 
-from ..shared.helpers import attach_email_images, get_used_email_images
+from ..shared import log_context
+from ..shared.helpers import attach_email_images, describe_smtp_error, get_used_email_images
+from ..shared.request_logging import describe_field_errors
 from ..users.models import EmailSubscription, RIDEUser, get_task_user
 from .enums import (
     EventDisplayCategory,
@@ -36,13 +39,15 @@ from .models import Event, EventReminderNotification, QueuedEventNotification, _
 from .open511 import process_open511_queue
 from .serializers import DriveBCChainupSerializer, DriveBCEventSerializer, EventSerializer
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 @db_periodic_task(crontab(minute="*/1"))
 @lock_task('sync-open511')
-def sync_open511_queue():
-    process_open511_queue()
+def sync_open511_queue(manual=False):
+    ''' `manual` is set by the admin's "sync now" action; the periodic run passes nothing '''
+
+    return process_open511_queue(manual=manual)
 
 
 @db_periodic_task(crontab(minute="*"))
@@ -63,11 +68,16 @@ def check_end_time():
     cutoff = datetime.now(timezone.utc) + timedelta(minutes=1)
     user = get_task_user()
 
+    cleared = 0
     for event in Event.current.filter(end_time__lte=cutoff, status='Active'):
         event.status = 'Inactive'
         event.user = user
         event.last_inactivated = event.end_time
         event.save()
+        logger.info('event_cleared_at_end_time', event_id=event.id, version=event.version)
+        cleared += 1
+
+    return cleared
 
 
 # --- DBC22-7326: email notifications ---------------------------------------
@@ -78,9 +88,26 @@ def check_end_time():
 REMINDER_INTERVAL = timedelta(minutes=15)
 QUEUE_RETRY_LIMIT = timedelta(days=1)  # queued versions not sent by then are dropped
 
+# A version that can't be sent is retried every minute until then.  Its
+# failures are errors for its first RETRY_ESCALATE minutes in the queue and
+# once every RETRY_REPEAT minutes after that; the rest are logged at DEBUG.
+RETRY_ESCALATE = 5
+RETRY_REPEAT = 60
+
 
 class NotificationSendError(Exception):
-    ''' None of a version's emails could be sent, e.g. SMTP is down; safe to retry '''
+    '''
+    None of a version's emails could be sent, e.g. SMTP is down; safe to retry.
+
+    `details` describes the error behind it (describe_smtp_error), for the
+    logs.  An error from sending to a recipient is only passed in, never
+    chained as the cause: its message holds the recipient's address, and a
+    caller logging this error with its traceback would print it.
+    '''
+
+    def __init__(self, message, send_error=None):
+        super().__init__(message)
+        self.details = describe_smtp_error(send_error if send_error is not None else self)
 
 
 # Fields compared to decide whether a version changed what users see
@@ -135,11 +162,7 @@ def get_notification_status(event):
     requests.
     '''
 
-    if event.deleted:
-        return None
-
-    if not event.service_area_id:
-        logger.warning(f'No notifications for {event}: no service area')
+    if event.deleted or not event.service_area_id:
         return None
 
     prior = Event.objects.filter(id=event.id, version=event.version - 1).first() if event.version else None
@@ -271,7 +294,8 @@ def get_notification_event(event):
     serializer = (DriveBCChainupSerializer if is_chainup else DriveBCEventSerializer)(data=data)
 
     if not serializer.is_valid():
-        logger.warning(f'Error building notification data for {event}: {serializer.errors}')
+        logger.warning('notification_data_invalid', event_id=event.id, version=event.version,
+                       **describe_field_errors(serializer.errors))
         return None
 
     fields = dict(serializer.validated_data) if is_chainup else get_ride_event_data(data, serializer.validated_data)
@@ -294,7 +318,7 @@ def get_notification_event(event):
         try:
             fields['location'] = GEOSGeometry(json.dumps(location), srid=4326)
         except Exception:
-            logger.warning(f'Invalid location for {event}; emailing without length or map position')
+            logger.warning('notification_location_invalid', event_id=event.id, version=event.version)
             fields['location'] = None
 
     notification_event = SimpleNamespace(**fields)
@@ -479,10 +503,11 @@ def send_event_emails(event, template_name, context, recipients):
     try:
         connection.open()
     except Exception as error:
-        raise NotificationSendError(f'Could not connect to send {kind} notifications') from error
+        # the cause is kept here: a failure to connect names no recipient
+        raise NotificationSendError(f'Could not connect to send {kind} notifications', error) from error
 
     sent = 0
-    failed = False
+    failed = None
     try:
         for user in recipients:
             try:
@@ -497,19 +522,27 @@ def send_event_emails(event, template_name, context, recipients):
                 attach_email_images(msg, images)
                 msg.send()
                 sent += 1
-            except Exception:
-                failed = True
-                logger.exception(f'Failed to send {kind} notification for {event.id} to user {user.pk}')
+            except Exception as error:
+                # No traceback: SMTP errors and Django's "Invalid address"
+                # hold the recipient's address.  The email was built above, so
+                # failures here are about sending it
+                failed = error
+                logger.error('notification_email_failed', category='external', service='smtp', kind=kind,
+                             event_id=getattr(event, 'id', None), recipient_id=user.pk,
+                             **describe_smtp_error(error))
     finally:
         try:
             connection.close()
         except Exception:
-            logger.exception('Failed to close the notification SMTP connection')
+            logger.exception('smtp_close_failed', category='external', service='smtp')
 
     # Nothing was sent, so it's safe to retry; partial failures are only
     # logged, so nobody gets an email twice
-    if failed and not sent:
-        raise NotificationSendError(f'Could not send {kind} notifications')
+    logger.info('notification_emails_sent', category='external', service='smtp', kind=kind,
+                event_id=getattr(event, 'id', None), sent=sent, recipients=len(recipients))
+
+    if failed is not None and not sent:
+        raise NotificationSendError(f'Could not send {kind} notifications', failed)
 
     return sent
 
@@ -526,16 +559,23 @@ def send_event_notification(event, kind, baseline=None, phrase=None, recipients=
     Pass recipients to send to them instead of subscribers, e.g. for testing.
     '''
 
+    sent, _ = deliver_event_notification(event, kind, baseline, phrase, recipients)
+    return sent
+
+
+def deliver_event_notification(event, kind, baseline=None, phrase=None, recipients=None):
+    ''' As send_event_notification, returning (emails sent, why none were sent) '''
+
     # Skip building the email when nobody in the event's area has notifications on
     if recipients is None and not EmailSubscription.objects.filter(
             notification=True, notification_areas=event.service_area_id).exists():
-        return 0
+        return 0, 'no_recipients'
 
     # Cleared emails show the event as it was published, as DBC does
     shown = baseline if kind in SHOWS_BASELINE and baseline else event
     notification_event = get_notification_event(shown)
     if notification_event is None:
-        return 0
+        return 0, 'invalid_data'
 
     approval_request = kind == NotificationKind.APPROVAL_REQUESTED
     compares = kind in COMPARES_WITH_BASELINE and (not approval_request or phrase == 'updated')
@@ -553,51 +593,136 @@ def send_event_notification(event, kind, baseline=None, phrase=None, recipients=
     set_notification_fields(notification_event, previous, kind, published, link_event)
     if recipients is None:
         recipients = get_notification_subscriptions(event, kind, notification_event)
-    return send_event_emails(notification_event, 'event_updated', {'phrase': phrase}, recipients)
+
+    # with nobody to send to, nothing is built or sent
+    sent = send_event_emails(notification_event, 'event_updated', {'phrase': phrase}, recipients)
+    return sent, get_unsent_reason(sent, recipients)
+
+
+def get_unsent_reason(sent, recipients):
+    ''' Why no email went out for a version that had one to send; None if some did '''
+
+    if sent:
+        return None
+    return 'notifications_disabled' if recipients else 'no_recipients'
+
+
+def get_skip_reason(event):
+    ''' Why get_notification_status sends nothing for a version, as far as is cheap to tell '''
+
+    if event.deleted:
+        return 'deleted'
+    if not event.service_area_id:
+        return 'no_service_area'
+    return 'not_notifiable'  # e.g. nothing users see changed
+
+
+def send_queued_version(event, details):
+    '''
+    Send a queued version's emails; returns (emails sent, why none were sent).
+    The event_id, version and kind are added to `details` as they become
+    known, for the caller's log lines.
+    '''
+
+    if event is None:
+        return 0, 'event_not_found'
+
+    details.update(event_id=event.id, version=event.version)
+    result = get_notification_status(event)
+    if not result:
+        return 0, get_skip_reason(event)
+
+    kind, baseline, phrase = result
+    details['kind'] = kind
+    return deliver_event_notification(event, kind, baseline, phrase)
 
 
 def send_queued_event_notifications():
-    ''' Send emails for each queued event version, oldest first '''
+    '''
+    Send emails for each queued event version, oldest first.  A version that
+    ends with no email sent logs why (notification_skipped), so "why did I get
+    no email?" has an answer.
+    '''
 
     total = 0
     for queued in QueuedEventNotification.objects.order_by('created'):
         # Claim the row before sending so a version is never emailed twice
         claimed, _ = QueuedEventNotification.objects.filter(pk=queued.pk).delete()
-        if not claimed or _is_notification_disabled():
+        if not claimed:
             continue
 
-        # e.g. queued during a long SMTP outage: too late to be useful
-        if queued.created < datetime.now(timezone.utc) - QUEUE_RETRY_LIMIT:
-            logger.error(f'Dropped notifications for event version {queued.event_uuid}, queued at {queued.created}')
-            continue
+        # lines for the version carry the ids of the request that saved it
+        with log_context.restored(queued.log_context, event_uuid=str(queued.event_uuid)):
+            if _is_notification_disabled():
+                logger.info('notification_skipped', reason='notifications_disabled')
+                continue
 
-        try:
-            event = Event.objects.select_related('user', 'service_area', 'segment', 'chainup') \
-                                 .filter(uuid=queued.event_uuid).first()
-            result = event and get_notification_status(event)
-            if result:
-                kind, baseline, phrase = result
-                total += send_event_notification(event, kind, baseline, phrase)
+            # e.g. queued during a long SMTP outage: too late to be useful
+            if queued.created < datetime.now(timezone.utc) - QUEUE_RETRY_LIMIT:
+                logger.error('notifications_dropped', queued_at=queued.created.isoformat())
+                continue
 
-        except NotificationSendError:
-            # Nothing was sent, e.g. SMTP is down: try again next run
-            logger.exception(f'Failed to send notifications for event version {queued.event_uuid}')
-            requeue_event_notification(queued)
+            details = {}
+            try:
+                event = Event.objects.select_related('user', 'service_area', 'segment', 'chainup') \
+                                     .filter(uuid=queued.event_uuid).first()
+                sent, reason = send_queued_version(event, details)
+                total += sent
+                if not sent:
+                    logger.log(get_skip_level(reason), 'notification_skipped', reason=reason, **details)
 
-        except Exception:
-            # e.g. bad data: retrying won't help
-            logger.exception(f'Failed to send notifications for event version {queued.event_uuid}')
+            except NotificationSendError as error:
+                # Nothing was sent, e.g. SMTP is down: try again next run.  No
+                # traceback: this repeats for every queued version each minute
+                # until SMTP is back, and the error's details say what is wrong
+                waiting_min = get_minutes_waiting(queued)
+                # last_updated is the attempt before: requeueing makes a new
+                # row and puts back only its created time
+                last_min = get_minutes_waiting(queued, queued.last_updated)
+                logger.log(get_retry_level(waiting_min, last_min), 'notifications_failed_will_retry',
+                           category='external', service='smtp', waiting_min=waiting_min,
+                           **details, **error.details)
+                requeue_event_notification(queued)
 
-    if total:
-        logger.warning(f'Sent {total} event notification emails')
+            except Exception:
+                # e.g. bad data: retrying won't help
+                logger.exception('notifications_failed', **details)
 
     return total
 
 
-def requeue_event_notification(queued):
-    ''' Put back a claimed queue row, keeping its age for QUEUE_RETRY_LIMIT '''
+def get_skip_level(reason):
+    ''' The level a version with no email sent is logged at '''
 
-    requeued, _ = QueuedEventNotification.objects.get_or_create(event_uuid=queued.event_uuid)
+    # an event outside every service area can't notify anyone
+    return logging.WARNING if reason == 'no_service_area' else logging.INFO
+
+
+def get_minutes_waiting(queued, until=None):
+    ''' Whole minutes from when a version was queued to `until`, or now; a requeued row keeps its created time '''
+
+    until = until or datetime.now(timezone.utc)
+    return max(int((until - queued.created).total_seconds() // 60), 0)
+
+
+def get_retry_level(waiting_min, last_min):
+    '''
+    The level a version's failed send is logged at, from the minutes it has
+    waited now and had waited at the attempt before: an error for the first
+    few minutes, then for the first attempt in each hour of waiting.  Not the
+    attempt on the exact minute, which a slow run steps over.
+    '''
+
+    if waiting_min < RETRY_ESCALATE or waiting_min // RETRY_REPEAT > last_min // RETRY_REPEAT:
+        return logging.ERROR
+    return logging.DEBUG
+
+
+def requeue_event_notification(queued):
+    ''' Put back a claimed queue row, keeping its age for QUEUE_RETRY_LIMIT and the retry lines '''
+
+    requeued, _ = QueuedEventNotification.objects.get_or_create(event_uuid=queued.event_uuid,
+                                                                defaults={'log_context': queued.log_context})
     QueuedEventNotification.objects.filter(pk=requeued.pk).update(created=queued.created)
 
 
@@ -634,10 +759,7 @@ def send_event_reminder_notifications(now=None):
         try:
             total += send_event_reminder(event, now, current_time, reminders)
         except Exception:
-            logger.exception(f'Failed to send reminder notifications for {event}')
-
-    if total:
-        logger.warning(f'Sent {total} event reminder emails')
+            logger.exception('reminder_notifications_failed', event_id=event.id, version=event.version)
 
     return total
 
@@ -689,31 +811,32 @@ def purge_event_reminder_notifications(now):
 
     stale = list(EventReminderNotification.objects.filter(last_sent__lt=now - timedelta(days=7)))
     if not stale:
-        return
+        return {'purged': 0}
 
     current = set(Event.current.filter(
         status='Active', id__in={reminder.event_id for reminder in stale},
     ).values_list('id', 'next_update'))
 
-    EventReminderNotification.objects.filter(pk__in=[
+    purged, _ = EventReminderNotification.objects.filter(pk__in=[
         reminder.pk for reminder in stale
         if (reminder.event_id, reminder.next_update) not in current
     ]).delete()
+    return {'purged': purged}
 
 
 @db_periodic_task(crontab(minute="*"))
 @lock_task('notifications-lock')
 def send_queued_event_notifications_task():
-    send_queued_event_notifications()
+    return {'emails_sent': send_queued_event_notifications()}
 
 
 @db_periodic_task(crontab(minute="*"))
 @lock_task('event-reminders-lock')
 def send_event_reminder_notifications_task():
-    send_event_reminder_notifications()
+    return {'emails_sent': send_event_reminder_notifications()}
 
 
 @db_periodic_task(crontab(hour="3", minute="15"))
 @lock_task('event-reminders-purge-lock')
 def purge_event_reminder_notifications_task():
-    purge_event_reminder_notifications(datetime.now(timezone.utc))
+    return purge_event_reminder_notifications(datetime.now(timezone.utc))

@@ -1,17 +1,19 @@
-import logging
 from datetime import timedelta
+
+import structlog
 
 from django.contrib import admin, messages
 from django.db import transaction
 from django.utils import timezone
 
+from ..shared.audit import audit, audit_bulk
 from .enums import NotificationKind, EventType
 from .models import (Condition, Event, EventReminderNotification, Open511SyncQueue, QueuedEventNotification,
                      TrafficImpact, _is_notification_disabled)
 from .serializers import EventSerializer
 from ..users.models import get_task_user
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class YesNoFilter(admin.SimpleListFilter):
@@ -127,6 +129,7 @@ def create_dummy_inactive_event(modeladmin, request, queryset):
             last_updated=now,
         )
     ])
+    audit('created', Event, [event_id], version=0)
     prefix, number = event_id.rsplit('-', 1)
     modeladmin.message_user(
         request,
@@ -147,6 +150,7 @@ def rebuild_rc_polygons(modeladmin, request, queryset):
 
     # bulk_update bypasses save
     Event.objects.bulk_update(events, ['polygon'], batch_size=500)
+    audit_bulk('updated', Event, len(events))
     modeladmin.message_user(
         request,
         f'Rebuilt polygons for {len(events)} live road conditions.',
@@ -163,6 +167,7 @@ def simplify_event_coords(modeladmin, request, queryset):
 
     # bulk_update bypasses save
     Event.objects.bulk_update(events, ['geometry', 'start', 'end', 'polygon'], batch_size=500)
+    audit_bulk('updated', Event, len(events))
     modeladmin.message_user(
         request,
         f'Simplified coordinates for {len(events)} relevant events.',
@@ -220,7 +225,7 @@ def _send_test_notifications(modeladmin, request, queryset, kind=None):
         try:
             sent += _send_test_notification(event, kind, request.user) or 0
         except Exception:
-            logger.exception(f'Failed to email a test notification for {event}')
+            logger.exception('test_notification_failed', event_id=event.id, version=event.version)
             failed.append(f'{event.id} v{event.version}')
 
     _report_test_notifications(modeladmin, request, sent, failed)
@@ -307,6 +312,7 @@ class EventReminderNotificationAdmin(admin.ModelAdmin):
 def purge_open511_queue(modeladmin, request, queryset):
     # Ignore selection; Django still requires at least one row checked.
     count, _ = Open511SyncQueue.objects.all().delete()
+    audit_bulk('deleted', Open511SyncQueue, count)
     modeladmin.message_user(
         request,
         f'Purged {count} queued Open511 syncs.',
@@ -321,7 +327,7 @@ def sync_open511_queue_now(modeladmin, request, queryset):
 
     # Ignore selection; same lock as the periodic task so rows aren't sent twice
     try:
-        sync_open511_queue.call_local()
+        sync_open511_queue.call_local(manual=True)
 
     except TaskLockedException:
         modeladmin.message_user(request, 'Open511 sync already running, try again shortly.', level=messages.WARNING)

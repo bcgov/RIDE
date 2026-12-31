@@ -14,7 +14,7 @@ tasks:
     env:
       variables:
         DEBUG: 'True' # Set to False for UAT and Prod
-        ROOT_LOG_LEVEL: WARNING
+        LOG_LEVEL: INFO
   vault:
     secretName: uat-webapp  # This is the name of the secret in vault that contains the environment variables for the app
     authPath: auth/k8s-golddr # Must match cluster. Use one of: k8s-silver, k8s-gold, k8s-golddr, k8s-emerald

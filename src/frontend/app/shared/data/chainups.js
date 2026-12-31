@@ -1,9 +1,10 @@
 import { API_HOST } from '../../env.js';
+import { apiFetch } from "../correlation.js";
 import { deleteRequest, get, getCookie, patch, post } from "../helpers.js";
 import { getInitialEvent } from "../../events/forms";
 
 const postChainUpEvents = (path, body) =>
-  fetch(`${API_HOST}/api/chainup-events/${path}`, {
+  apiFetch(`${API_HOST}/api/chainup-events/${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
