@@ -109,7 +109,8 @@ function isOnRoad(point, name) {
     (point?.useAlias && name === point?.alias?.toLowerCase());
 }
 
-function matchRoad(event, road) {
+// road: { value, label }, a route's id and name
+export function matchRoad(event, road) {
   const points = [event?.location?.start, event?.location?.end];
   const roadLabel = road?.label || '';
 

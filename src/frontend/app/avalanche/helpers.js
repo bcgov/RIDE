@@ -1,6 +1,7 @@
 import * as turf from '@turf/turf';
 
 import { LOCATION_BLANK, getInitialEvent } from '../events/forms';
+import { matchRoad } from '../events/listHelpers';
 import { FORM_CATEGORY_PHRASE } from '../events/references';
 
 /* DBC22-7472: avalanche areas and events on the Avalanche page */
@@ -107,6 +108,27 @@ export function toFormEvent(row) {
   return event;
 }
 
+// What someone can change in the form, in a form that can be compared. Without what changes by
+// itself, such as the time zone of the start, and notes that are already saved
+function getEdits({ location, details, impacts, delays, restrictions, timing, additional, external, notes }) {
+  const { highway, alias, area, start, end } = location.avalanche || {};
+  const toTime = (date) => date ? new Date(date).getTime() : null;
+
+  return JSON.stringify([
+    area || highway || null, start || null, end || null, alias || location.start?.alias || null,
+    details, impacts, restrictions,
+    // leaving these fields writes them back as text
+    String(delays?.amount ?? ''), delays?.unit, additional || '', external?.url || '',
+    toTime(timing.nextUpdate), toTime(timing.startTime), toTime(timing.endTime), timing.schedules || [],
+    (notes || []).filter((note) => !note.id && note.text?.trim()).map((note) => note.text),
+  ]);
+}
+
+// Whether the event in the form differs from the one that was opened in it
+export function hasEdits(event, opened) {
+  return getEdits(event) !== getEdits(opened);
+}
+
 /* Table rows */
 
 // Statuses and texts for StatusPill: Ad-hoc for events added on the map, then whether a
@@ -150,10 +172,13 @@ export function rowPlace(event) {
   return [placeName(event.location?.start), placeName(event.location?.end)].filter(Boolean).join(' to ');
 }
 
-// The row's route: its area's, or for an ad-hoc event the route named as its highway
-export function rowRoute(event, routes) {
-  if (event.avalanche) { return event.avalanche.area.route; }
-  return routes.find((route) => route.name === event.highway)?.id ?? null;
+// The row's routes: its area's, or for an ad-hoc event those the Events page finds it by. A pin on
+// Highway 37 doesn't say which part it is on, so it is on both Highway 37N and Highway 37S
+export function rowRoutes(event, routes) {
+  if (event.avalanche) { return [event.avalanche.area.route]; }
+  return routes
+    .filter(({ id, name }) => name === event.highway || matchRoad(event, { value: id, label: name }))
+    .map(({ id }) => id);
 }
 
 // Road order, then area, then start point; ad-hoc rows after a road's areas
@@ -169,7 +194,7 @@ export function sortRows(rows, routes, areas) {
     return {
       event,
       key: [
-        routeOrder.get(rowRoute(event, routes)) ?? Infinity,
+        Math.min(...rowRoutes(event, routes).map((id) => routeOrder.get(id) ?? Infinity)),
         event.avalanche ? 0 : 1,
         event.avalanche?.area.name || '',
         start < 0 ? Infinity : start,

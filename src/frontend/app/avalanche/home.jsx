@@ -30,7 +30,7 @@ import { selectAllRoutes } from '../slices/routes';
 import { selectAllServiceAreas } from '../slices/serviceAreas';
 import AvalancheFilters, { ALL_AREAS, ALL_ROADS } from './AvalancheFilters';
 import AvalancheRow from './AvalancheRow';
-import { getInitialAvalancheEvent, lengthKm, rowRoute, sortRows, toFormEvent } from './helpers';
+import { getInitialAvalancheEvent, hasEdits, lengthKm, rowRoutes, sortRows, toFormEvent } from './helpers';
 
 // External imports
 import { faPlus, faTrashCan } from '@fortawesome/pro-regular-svg-icons';
@@ -103,7 +103,7 @@ function getFilterView({ authContext, allServiceAreas, allAreas, events, routes,
   // Which roads each service area has areas or events on, as each filter narrows the other
   const links = [
     ...areas.map((avalancheArea) => ({ serviceArea: avalancheArea.area, route: avalancheArea.route })),
-    ...events.map((row) => ({ serviceArea: row.service_area, route: rowRoute(row, routes) })),
+    ...events.flatMap((row) => rowRoutes(row, routes).map((route) => ({ serviceArea: row.service_area, route }))),
   ];
   const shownServiceAreas = road === ALL_ROADS ? serviceAreas : serviceAreas.filter((serviceArea) => (
     links.some((link) => link.serviceArea === serviceArea.id && link.route === road.id)
@@ -120,7 +120,7 @@ function getFilterView({ authContext, allServiceAreas, allAreas, events, routes,
   const filtered = area !== ALL_AREAS || road !== ALL_ROADS;
   const rows = sortRows(events.filter((row) => (
     (area === ALL_AREAS || row.service_area === area.id) &&
-    (road === ALL_ROADS || rowRoute(row, routes) === road.id)
+    (road === ALL_ROADS || rowRoutes(row, routes).includes(road.id))
   )), routes, allAreas);
 
   return { shownServiceAreas, shownRoutes, isAreaGone, isRoadGone, filtered, rows };
@@ -183,6 +183,7 @@ export default function Home() {
   const [ road, setRoad ] = useState(() => JSON.parse(localStorage.getItem('avalancheRoad')) || ALL_ROADS);
   const [ busyIds, setBusyIds ] = useState([]);  // with a request running
   const [ clearing, setClearing ] = useState(null);  // the row to confirm clearing
+  const [ leaving, setLeaving ] = useState(false);  // asks whether to discard the form's edits
 
   // The event in the form, and a key that gives each one opened a new form, so that no field
   // or error carries over
@@ -206,6 +207,8 @@ export default function Home() {
   const openerRef = useRef(null);  // the row or button that opened the panels, for the focus
   const openRef = useRef({});  // what is open now, for requests answered after it has changed
   const onDialogClosedRef = useRef(null);
+  const openedRef = useRef(null);  // the event as it was opened in the form, to tell what was edited
+  const leaveRef = useRef(null);  // what to do once the form's edits are discarded
   const focusedIdRef = useRef(null);  // the row that had the focus last
   const shownRef = useRef({ events: [], rows: [] });  // before the latest change
 
@@ -331,6 +334,7 @@ export default function Home() {
     setFormKey((key) => key + 1);
     setFormOpen(true);
     setPreviewId(null);
+    openedRef.current = value;
     openerRef.current = opener || null;
   }, []);
 
@@ -355,6 +359,20 @@ export default function Home() {
     closePreview();
     if (formOpen) {
       panelsRef.current.querySelector('.panel-pair-form .ride-panel-actions button')?.focus({ preventScroll: true });
+    }
+  };
+
+  // The list stays in use beside the form, so what closes or replaces the form from there asks
+  // first when it has edits. A saved event's note is only in its text box until it is saved
+  const leaveForm = (leave) => {
+    const hasNote = () => [...panelsRef.current.querySelectorAll('textarea[name="note"]')]
+      .some((box) => box.value !== box.defaultValue);
+
+    if (formOpen && (hasEdits(event, openedRef.current) || hasNote())) {
+      leaveRef.current = leave;
+      setLeaving(true);
+    } else {
+      leave();
     }
   };
 
@@ -435,6 +453,8 @@ export default function Home() {
           type: 'set',
           value: [{ version, last_updated }, { section: 'timing', nextUpdate: timing.nextUpdate }],
         });
+        const opened = openedRef.current;
+        openedRef.current = { ...opened, timing: { ...opened.timing, nextUpdate: timing.nextUpdate } };
       }
       setAlertContext({ type: 'success', message: 'Event reconfirmed' });
 
@@ -524,7 +544,7 @@ export default function Home() {
       count={rows.length}
       covered={covered}
       newButtonRef={newButtonRef}
-      onNew={(type, opener) => openForm(getInitialAvalancheEvent(type), opener)} /> :
+      onNew={(type, opener) => leaveForm(() => openForm(getInitialAvalancheEvent(type), opener))} /> :
     <span />;
 
   const filters = (
@@ -560,7 +580,7 @@ export default function Home() {
                 current={!!row.id && row.id === selectedId}
                 busy={busyIds.includes(row.id)}
                 covered={covered}
-                onOpen={openRow}
+                onOpen={(...args) => leaveForm(() => openRow(...args))}
                 onReconfirm={reconfirm}
                 onClear={setClearing} />
             ))}
@@ -610,6 +630,26 @@ export default function Home() {
         }}
       >
         Are you sure you want to clear this event?
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={leaving}
+        title="Discard changes?"
+        confirmLabel="Discard changes"
+        confirmIcon={faTrashCan}
+        cancelLabel="Keep editing"
+        danger
+        onConfirm={() => setLeaving(false)}
+        onCancel={() => {
+          leaveRef.current = null;
+          setLeaving(false);
+        }}
+        onClosed={() => {
+          leaveRef.current?.();
+          leaveRef.current = null;
+        }}
+      >
+        The changes in the open form haven’t been saved.
       </ConfirmDialog>
     </div>
   );
