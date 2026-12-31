@@ -12,8 +12,8 @@
             <img src="cid:{{ event|event_image_id }}" width="24" height="24" style="width:24px; height:24px; vertical-align:middle" alt="" />
           </td>
           <td style="vertical-align:middle">
-            <div style="font-weight:700">{{ event|event_label|capfirst }}</div>
-            {% if event.situation_name %}<div style="padding-top:4px">{{ event.situation_name }}</div>{% endif %}
+            <div style="font-weight:700; color:{{ theme.color }}">{{ event|event_label|capfirst }}</div>
+            {% with situation=event|situation_label %}{% if situation %}<div style="padding-top:4px; color:{{ theme.color }}">{{ situation }}</div>{% endif %}{% endwith %}
           </td>
         </tr>
       </table>
@@ -55,6 +55,8 @@
         {% endwith %}
 
         {% include 'email/event_items.html' with label='Traffic impact' items=event|item_changes:'impacts' field='impacts' %}
+
+        {% include 'email/event_items.html' with label='Conditions' items=event|item_changes:'conditions' field='conditions' %}
 
         {% include 'email/event_items.html' with label='In effect' items=event|item_changes:'in_effect' field='in_effect' %}
 

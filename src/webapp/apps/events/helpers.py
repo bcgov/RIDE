@@ -1,5 +1,6 @@
 import datetime
 import logging
+import re
 from zoneinfo import ZoneInfo
 from django.contrib.gis.geos import LineString, Point
 
@@ -192,6 +193,7 @@ def get_ride_event_data(data, ride_fields):
         'end': end_time,
         'impacts': data.get('impacts') or [],
         'restrictions': data.get('restrictions') or [],
+        'conditions': data.get('conditions', []),
         'schedules': timing.get('schedules') or [],
         'delay_amount': delays.get('amount') or 0,
         'delay_unit': delays.get('unit') or 'minutes',
@@ -294,8 +296,46 @@ def get_traffic_impact_items(event):
     return delay + [label for label in labels if label]  # skip impacts without a label
 
 
+# A restriction as a sentence, by its id in the frontend's references.js
+RESTRICTION_SENTENCES = {
+    1: 'Limited to {} axles',
+    2: 'Height limited to {} m',
+    3: 'Length limited to {} m',
+    4: 'Speed limit reduced to {} km/h',
+    7: 'Axle weight limited to {} kg',
+    8: 'Vehicle weight limited to {} kg',
+    9: 'Width limited to {} m',
+}
+
+
+def get_restriction_text(restriction):
+    ''' The sentence when only a number was typed, otherwise the label and text as they are '''
+
+    text = str(restriction.get('text') or '').strip()
+    sentence = RESTRICTION_SENTENCES.get(restriction.get('id'))
+    if not sentence or not re.fullmatch(r'(\d+|\d{1,3}(,\d{3})+)(\.\d+)?', text, re.ASCII):
+        return f"{restriction.get('label', '')} {text}".strip()
+
+    whole, point, decimals = text.replace(',', '').partition('.')
+    return sentence.format(f'{int(whole):,}{point}{decimals}')
+
+
 def get_restriction_items(event):
-    return [f"{item.get('label', '')} {item.get('text') or ''}".strip() for item in event.restrictions or []]
+    return [get_restriction_text(restriction) for restriction in event.restrictions or []]
+
+
+def get_condition_items(event):
+    ''' Labels of a road condition's conditions, which are stored with their label or, by some clients, as ids '''
+    from apps.events.models import Condition
+
+    conditions = [
+        condition if isinstance(condition, dict) else {'id': condition}
+        for condition in event.conditions or []
+    ]
+    unlabelled = [condition.get('id') for condition in conditions if not condition.get('label')]
+    names = dict(Condition.objects.filter(id__in=unlabelled).values_list('id', 'label')) if unlabelled else {}
+    labels = [condition.get('label') or names.get(condition.get('id')) for condition in conditions]
+    return [label for label in labels if label]
 
 
 # "For N km" on extents

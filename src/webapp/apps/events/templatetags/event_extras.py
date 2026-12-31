@@ -2,6 +2,7 @@
 # (DBC22-6954 @ dd9770a3).
 
 import re
+from collections import Counter
 
 from django import template
 
@@ -9,8 +10,10 @@ from apps.events.enums import (
     EVENT_DIRECTION_DISPLAY,
     EventDisplayCategory,
     EventSeverity,
+    EventType,
 )
 from apps.events.helpers import (
+    get_condition_items,
     get_in_effect_items,
     get_location_length,
     get_restriction_items,
@@ -26,6 +29,15 @@ def event_image_id(event):
 
     file_name = get_image_type_file_name(event)
     return file_name.split('.')[0]
+
+
+@register.filter
+def situation_label(event):
+    ''' The situation, or the first condition of a road condition, as in RIDE's preview '''
+    if event.event_type == EventType.ROAD_CONDITION:
+        return next(iter(get_condition_items(event)), '')
+
+    return event.situation_name
 
 
 @register.filter
@@ -61,9 +73,17 @@ def has_changed(event, field):
 
 ITEM_GETTERS = {
     'impacts': get_traffic_impact_items,
+    'conditions': get_condition_items,
     'in_effect': get_in_effect_items,
     'restrictions': get_restriction_items,
 }
+
+
+def mark_changes(current, previous):
+    ''' What is there now, 'added' unless it was before, then what is gone as 'removed' '''
+
+    return [(text, '' if text in previous else 'added') for text in current] + \
+        [(text, 'removed') for text in previous if text not in current]
 
 
 @register.filter
@@ -73,8 +93,7 @@ def item_changes(event, field):
     if field not in cache:
         current = ITEM_GETTERS[field](event)
         previous = ITEM_GETTERS[field](event.previous) if getattr(event, 'previous', None) else current
-        cache[field] = [(text, '' if text in previous else 'added') for text in current] + \
-            [(text, 'removed') for text in previous if text not in current]
+        cache[field] = mark_changes(current, previous)
     return cache[field]
 
 
@@ -91,11 +110,10 @@ def event_title(event):
 
 @register.filter
 def location_blocks(description, landmark=''):
-    blocks = []
-    for block in (description or '').split('<br><br>'):
-        lines = [re.sub(r'^(Starts|Ends):', '', line).strip() for line in block.split('<br>')]
-        if any(lines):
-            blocks.append([line for line in lines if line])
+    ''' A block for each reference location, the first one with the landmark under it '''
+
+    lines = [re.sub(r'^(Starts|Ends):', '', line).strip() for line in (description or '').split('<br>')]
+    blocks = [[line] for line in lines if line]
 
     if landmark and not any(landmark in lines for lines in blocks):
         if blocks:
@@ -104,6 +122,45 @@ def location_blocks(description, landmark=''):
             blocks.append([landmark])
 
     return blocks
+
+
+def mark_blocks(blocks, others, status):
+    ''' Each block's lines, with the status when the other blocks don't have them (as often) '''
+
+    left = Counter(line for block in others for line in block)
+    marked = [[] for _ in blocks]
+    for block, lines in zip(marked, blocks):
+        for index, line in enumerate(lines):
+            block.append({
+                'text': line,
+                'status': '' if left[line] > 0 else status,
+                'is_reference': index == 0,  # not the landmark under it
+            })
+            left[line] -= 1
+
+    return marked
+
+
+@register.filter
+def location_changes(event):
+    ''' The location's blocks with what is new in them marked, then the lines that are gone '''
+
+    current = location_blocks(event.location_description, event.closest_landmark)
+    previous = getattr(event, 'previous', None)
+    if not previous:
+        return mark_blocks(current, current, '')
+
+    before = location_blocks(previous.location_description, previous.closest_landmark)
+    gone = [[line for line in block if line['status']] for block in mark_blocks(before, current, 'removed')]
+    return mark_blocks(current, before, 'added') + [block for block in gone if block]
+
+
+def has_location_changes(event):
+    extent = location_extent(event)
+    if extent:
+        return any(status for side in extent['sides'] for _, status in side['lines'])
+
+    return any(line['status'] for block in location_changes(event) for line in block)
 
 
 def get_location_ends(description):
@@ -128,15 +185,13 @@ def location_extent(event):
         'length': get_location_length(event),
         'sides': [{
             'label': key,
-            'lines': ends[key],
-            'previous': previous.get(key) if previous.get(key) != ends[key] else None,
-            'changed': previous.get(key) != ends[key],
+            'lines': mark_changes(ends[key], previous.get(key, [])),
         } for key in ('Starts', 'Ends')],
     }
 
 
-@register.filter
-def item_icon(text, field):
+@register.simple_tag
+def item_icon(event, field, text):
     if field == 'restrictions':
         return 'restriction-triangle'
 
@@ -146,4 +201,11 @@ def item_icon(text, field):
     if text.startswith('Estimated ') and text.endswith(' delay'):
         return 'impact-clock'
 
-    return 'impact-do-not-enter' if 'clos' in text.lower() else 'impact-exclamation-circle'
+    # Closures, then delays, then the general icon
+    impacts = [*(event.impacts or []), *(getattr(getattr(event, 'previous', None), 'impacts', None) or [])]
+    is_closed = any(impact.get('closed') and impact.get('label') == text for impact in impacts)
+    if is_closed or re.search('clos|block|reduced', text, re.IGNORECASE):
+        return 'impact-do-not-enter'
+
+    is_delay = re.search('delay|behind schedule|wait', text, re.IGNORECASE)
+    return 'impact-clock' if is_delay else 'impact-exclamation-circle'

@@ -280,6 +280,7 @@ def get_notification_event(event):
         fields.setdefault('end', None)
         fields.setdefault('impacts', [])
         fields.setdefault('restrictions', [])
+        fields.setdefault('conditions', [])
         fields.setdefault('schedules', [])
         fields.setdefault('delay_amount', 0)
         fields.setdefault('delay_unit', 'minutes')
@@ -329,12 +330,16 @@ def set_notification_fields(event, previous=None, kind=None, published=True, lin
 
 def has_highlighted_changes(event):
     ''' Whether the email shows any changes, so needs the legend '''
-    from .templatetags.event_extras import ITEM_GETTERS, item_changes
+    from .templatetags.event_extras import ITEM_GETTERS, has_location_changes, item_changes
 
     if not getattr(event, 'previous', None):
         return False
 
-    return bool(event.changed) or any(
+    # The location is marked line by line, so it counts only when a line is
+    if has_location_changes(event) or set(event.changed) - {'location_description', 'closest_landmark'}:
+        return True
+
+    return any(
         status for field in ITEM_GETTERS for _, status in item_changes(event, field)
     )
 
@@ -362,6 +367,13 @@ def get_image_type_file_name(event):
 
     elif event.display_category == EventDisplayCategory.MINOR_DELAYS:
         return minor_delay_icon_map.get(event.event_type, 'incident-minor.png')
+
+    # In red like the band it is in
+    elif event.display_category == EventDisplayCategory.FUTURE_DELAYS and event.closed:
+        return 'future-closure.png'
+
+    elif event.display_category == EventDisplayCategory.FUTURE_DELAYS and event.severity == EventSeverity.MAJOR:
+        return 'future-major.png'
 
     else:
         return icon_name_map.get(event.display_category, 'incident-minor.png')

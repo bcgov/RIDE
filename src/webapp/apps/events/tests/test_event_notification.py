@@ -569,13 +569,33 @@ class TestNotificationEmails(NotificationTestCase):
 
     def test_road_condition(self):
         self.make_event(event_type='ROAD_CONDITION', direction='Both directions', situation=0,
-                        conditions=[{'id': 901, 'label': 'Snow packed'}])
+                        conditions=[{'id': 901, 'label': 'Snow packed'}, {'id': 902, 'label': 'Dense fog'}])
         email, html = self.send()
 
         self.assertIn('Road condition', html)
         self.assertNotIn('Hazard', html + email.body)  # road conditions have no situation
-        self.assertNotIn('>Conditions<', html)  # no conditions section, as DBC
+        self.assertEqual(html.count('Snow packed'), 2)  # in the band and in the card
+        self.assertIn('>Conditions<', html)
+        self.assertEqual(html.count('Dense fog'), 1)
         self.assertIn('<img src="cid:road"', html)
+        self.assertIn('Road condition - Snow packed', email.body)
+
+    def test_changed_conditions_are_marked(self):
+        event = self.make_event(event_type='ROAD_CONDITION', conditions=[{'id': 901, 'label': 'Snow packed'}])
+        tasks.send_queued_event_notifications()
+        self.save_version(event, self.submitter, conditions=[{'id': 902, 'label': 'Dense fog'}])
+        _, html = self.send()
+
+        self.assertIn('line-through">Snow packed', html)
+        self.assertRegex(html, r'background-color:#F5FAF6[^>]*>Dense fog')
+        self.assertIn('green highlight', html)  # legend
+
+    def test_band_text_has_its_own_colour(self):
+        ''' A nested table doesn't inherit it when the mail app drops the doctype '''
+        self.make_event(severity='Major')
+        _, html = self.send()
+        self.assertTrue(html.strip().startswith('<!DOCTYPE html>'))
+        self.assertEqual(len(re.findall(r'<div style="[^"]*color:#B73433">', html)), 2)
 
 
 class TestAdminTestEmails(NotificationTestCase):

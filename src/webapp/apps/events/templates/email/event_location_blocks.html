@@ -1,8 +1,8 @@
 {# DBC22-7322: ported from DBC22-6954 @ dd9770a3; lines autoescaped (DBC marks them safe) #}
 {% for lines in blocks %}
-  <div style="{% if not forloop.first %}margin-top:8px; {% endif %}{% if tone == 'added' %}color:#3B7142; background-color:#F5FAF6; padding:0 4px; border-radius:4px{% elif tone == 'removed' %}color:#B73433; text-decoration:line-through; padding:0 4px{% endif %}">
+  <div{% if not forloop.first %} style="margin-top:8px"{% endif %}>
     {% for line in lines %}
-      <div style="{% if forloop.first %}font-weight:700{% elif not tone %}color:#605E5C{% endif %}">{{ line }}</div>
+      <div style="{% if line.is_reference %}font-weight:700; {% endif %}{% if line.status == 'added' %}color:#3B7142; background-color:#F5FAF6; padding:0 4px; border-radius:4px{% elif line.status == 'removed' %}color:#B73433; text-decoration:line-through; padding:0 4px{% elif not line.is_reference %}color:#605E5C{% endif %}">{{ line.text }}</div>
     {% endfor %}
   </div>
 {% endfor %}

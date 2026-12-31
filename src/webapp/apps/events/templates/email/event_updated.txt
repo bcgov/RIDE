@@ -1,6 +1,6 @@
 {% load event_extras tz %}{% autoescape off %}{% include 'email/event_intro.html' with plain=True %}
 
-{{ event|event_label|capfirst }}{% if event.situation_name %} - {{ event.situation_name }}{% endif %}
+{{ event|event_label|capfirst }}{% with situation=event|situation_label %}{% if situation %} - {{ situation }}{% endif %}{% endwith %}
 {% with heading=event|event_title %}{{ heading.title }}{% endwith %}
 {{ event.ride.description }}
 
