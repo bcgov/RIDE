@@ -66,17 +66,14 @@
   .lines {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 6px; // tells the lines apart when one wraps
     margin: 0;
     padding: 0;
     list-style: none;
     line-height: inherit;
 
     li {
-      overflow: hidden;
       font-size: inherit;
-      white-space: nowrap;
-      text-overflow: ellipsis;
     }
   }
 }

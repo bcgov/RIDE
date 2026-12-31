@@ -102,7 +102,7 @@ export function placeCallout(map, overlay, coordinate) {
 //   overlay: the OpenLayers overlay
 //   title
 //   rows: [{ label, value, chip }]; chip shows the value as a grey chip
-//   lines: texts, each cut to one line
+//   lines: texts, each in full
 //   loading: a spinner in place of it all
 export default function MapCallout({ overlay, title, rows = [], lines = [], loading }) {
   return createPortal(
