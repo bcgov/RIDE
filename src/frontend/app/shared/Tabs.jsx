@@ -31,7 +31,7 @@ export default function Tabs(props) {
   const baseId = useId();
   const handlesRef = useRef();
 
-  const tabs = (Array.isArray(children) ? children : [children]).filter((child) => child);
+  const tabs = (Array.isArray(children) ? children : [children]).filter(Boolean);
   const names = tabs.map((child) => child.props.name);
 
   // The opening tab is fixed on the first render that has a default one, so a later

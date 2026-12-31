@@ -396,6 +396,17 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
     onMenuOpen();
   };
 
+  // A key pressed before the user has moved to a suggestion
+  const startNavigating = (e) => {
+    // Enter chooses nothing until then
+    if (e.key === 'Enter') { e.preventDefault(); }
+    if (!searchRef.current.props.menuIsOpen || !NAVIGATION_KEYS.has(e.key)) { return; }
+
+    setIsNavigating(true);
+    // react-select already has the first suggestion focused, so stay on it
+    if (e.key === 'ArrowDown') { e.preventDefault(); }
+  };
+
   const getSearchMessage = ({ inputValue }) => {
     if (inputValue.trim().length < 3) { return null; }
     return failedSearch === inputValue.trim() ? 'Places could not be looked up. Try again.' : 'No matches';
@@ -429,14 +440,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
             const { menuIsOpen, options } = searchRef.current.props;
             const isArrow = ['ArrowDown', 'ArrowUp'].includes(e.key);
             if (hasSuggestions(searchRef.current.props)) {
-              if (isNavigating) { return; }
-              // Enter chooses nothing until the user has moved to a suggestion
-              if (e.key === 'Enter') { e.preventDefault(); }
-              if (menuIsOpen && NAVIGATION_KEYS.has(e.key)) {
-                setIsNavigating(true);
-                // react-select already has the first suggestion focused, so stay on it
-                if (e.key === 'ArrowDown') { e.preventDefault(); }
-              }
+              if (!isNavigating) { startNavigating(e); }
             } else if (menuIsOpen && options.length && (e.key === 'Enter' || NAVIGATION_KEYS.has(e.key))) {
               e.preventDefault();  // these are for the text before
             } else if (isArrow ? !menuIsOpen || hasFailed : e.key === 'Enter' && menuIsOpen && hasFailed) {
