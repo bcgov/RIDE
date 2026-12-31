@@ -2,13 +2,16 @@
 import { useContext, useEffect } from 'react';
 
 // Redux
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import {
-  selectAllServiceAreaBoundaries, selectServiceAreaBoundariesStatus,
+  refreshServiceAreaBoundaries, selectAllServiceAreaBoundaries, selectServiceAreaBoundariesStatus,
+  serviceAreaBoundariesKept,
 } from '../../../slices/serviceAreaBoundaries';
 import {
-  selectAllDistrictBoundaries, selectDistrictBoundariesStatus,
+  districtBoundariesKept,
+  refreshDistrictBoundaries, selectAllDistrictBoundaries, selectDistrictBoundariesStatus,
 } from '../../../slices/districtBoundaries';
+import { selectEventsSettled } from '../../../slices/events';
 
 // Openlayers
 import { Polygon } from 'ol/geom';
@@ -19,7 +22,7 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 
 // Internal imports
-import { MapContext } from '../../../contexts';
+import { AuthContext, MapContext } from '../../../contexts';
 
 function layerStyle(feature, visibleLayers) {
   return feature.get('visible') ? feature.get('style') : null ;
@@ -154,17 +157,46 @@ function addBoundary(map, boundary, type, style) {
 export default function BoundariesLayer() {
 
   const { map } = useContext(MapContext);
+  const { authContext } = useContext(AuthContext);
 
   const districtStatus = useSelector(selectDistrictBoundariesStatus);
   const districtBoundaries = useSelector(selectAllDistrictBoundaries);
   const serviceAreaStatus = useSelector(selectServiceAreaBoundariesStatus);
   const serviceAreaBoundaries = useSelector(selectAllServiceAreaBoundaries);
   const visibleLayers = useSelector(state => state.visibleLayers);
+  const eventsSettled = useSelector(selectEventsSettled);
+  const storeDispatch = useDispatch();
 
   useEffect(() => {
     if (!map) { return; }
     addBoundariesLayer(map);
   }, [map]);
+
+  // DBC22-8102: boundaries are megabytes and slow to serve, so the server is
+  // asked for them once an events request has answered and they never hold
+  // it up.  A copy the browser kept needs no request, so it's read at once.
+  // Events are only served to verified users, as boundaries are.
+  const isVerified = !!authContext?.is_verified;
+  useEffect(() => {
+    if (eventsSettled) {
+      storeDispatch(refreshServiceAreaBoundaries());
+      storeDispatch(refreshDistrictBoundaries());
+      return;
+    }
+
+    if (!isVerified) { return; }
+
+    let left = false;
+    const whenKept = (isKept, refresh) => {
+      isKept().then((kept) => {
+        if (kept && !left) { storeDispatch(refresh()); }
+      }).catch(() => {});  // no copy to read; the server is asked later
+    };
+    whenKept(serviceAreaBoundariesKept, refreshServiceAreaBoundaries);
+    whenKept(districtBoundariesKept, refreshDistrictBoundaries);
+
+    return () => { left = true; };
+  }, [eventsSettled, isVerified, storeDispatch]);
 
   const setVisibility = () => {
     const layer = map?.get('boundaries');

@@ -1,10 +1,19 @@
+import threading
+
+from django.contrib.gis.db.models.functions import AsWKB
+from django.db import transaction
 from django.db.models import Prefetch
+from django.db.models.functions import MD5
+from django.http import HttpResponse
 
 from rest_framework import permissions, status
 from rest_framework.decorators import action
+from rest_framework.generics import get_object_or_404
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
+from ..shared.models import limited_wait
 from ..shared.serializers import ReadOnly
 from ..users.permissions import IsVerifiedUser, is_verified_user
 from .models import Organization, ServiceArea
@@ -49,7 +58,17 @@ class OrganizationAPIView(ModelViewSet):
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
+    def lock(self):
+        '''
+        DBC22-8102: one change at a time, until the transaction ends; before
+        the organization is loaded.  Adding a user to it waits as well.
+        '''
+        with limited_wait():
+            get_object_or_404(Organization.objects.select_for_update(), pk=self.kwargs['pk'])
+
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
+        self.lock()
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
 
@@ -70,7 +89,9 @@ class OrganizationAPIView(ModelViewSet):
 
         return Response(serializer.data)
 
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
+        self.lock()
         instance = self.get_object()
 
         if instance.users.count() > 0:
@@ -93,6 +114,39 @@ def without_unsent_boundaries(view, queryset):
     return queryset.defer('geometry')
 
 
+# DBC22-8102: the last boundaries JSON built for each list, kept by this process
+kept_boundaries = {}
+kept_boundaries_lock = threading.Lock()
+
+
+def boundaries_response(view, request):
+    '''
+    DBC22-8102: building megabytes of boundaries JSON takes most of a second,
+    and boundaries rarely change, so the built JSON is kept.  Every request
+    reads a fingerprint of the rows, which takes milliseconds, and rebuilds
+    when it differs.  Nothing has to clear the kept copy, so it stays right
+    when another pod, the admin or a management command changes an area.
+    '''
+
+    queryset = view.get_queryset()
+    if request.accepted_renderer.format != 'json':  # the browsable API
+        return Response(ServiceAreaBoundariesSerializer(queryset, many=True).data)
+
+    # every field the serializer sends, with the boundary as a digest
+    fingerprint = tuple(queryset.annotate(digest=MD5(AsWKB('geometry'))).values_list(
+        'id', 'name', 'sortingOrder', 'parent_id', 'digest',
+    ))
+
+    # one build at a time: building is CPU bound, so threads gain nothing
+    with kept_boundaries_lock:
+        kept = kept_boundaries.get(view.basename)
+        if kept is None or kept[0] != fingerprint:
+            data = ServiceAreaBoundariesSerializer(queryset, many=True).data
+            kept = kept_boundaries[view.basename] = (fingerprint, JSONRenderer().render(data))
+
+    return HttpResponse(kept[1], content_type='application/json')
+
+
 # DBC22-8073: read only; areas decide who may edit events, managed in the Django admin
 class ServiceAreaAPIView(ReadOnlyModelViewSet):
     serializer_class = ServiceAreaSerializer
@@ -108,9 +162,7 @@ class ServiceAreaAPIView(ReadOnlyModelViewSet):
 
     @action(detail=False)
     def boundaries(self, request):
-        queryset = self.get_queryset()
-        serializer = ServiceAreaBoundariesSerializer(queryset, many=True)
-        return Response(serializer.data)
+        return boundaries_response(self, request)
 
 
 # DBC22-8073: read only, as service areas
@@ -128,6 +180,4 @@ class DistrictAPIView(ReadOnlyModelViewSet):
 
     @action(detail=False)
     def boundaries(self, request):
-        queryset = self.get_queryset()
-        serializer = ServiceAreaBoundariesSerializer(queryset, many=True)
-        return Response(serializer.data)
+        return boundaries_response(self, request)

@@ -37,8 +37,32 @@ export const refreshThunk = createAsyncThunk(
   }
 );
 
+// DBC22-8102: the versions of one event, asked for on its own so a linked
+// event can open before the whole list arrives
+const fetchLinkedThunk = createAsyncThunk(
+  'events/fetchLinked',
+  async (id) => {
+    const response = await client.get(`${API_HOST}/api/events/internal?id=${encodeURIComponent(id)}`);
+    return response.data.map(parseEventTimes);
+  },
+  {
+    // asked once; the whole list will do if it's already in
+    condition(arg, thunkApi) {
+      const state = thunkApi.getState().events;
+      return !state.loaded && state.linkedStatus === 'idle';
+    }
+  }
+);
+
 const selectStatus = (state) => state.events.status;
 const selectLoaded = (state) => state.events.loaded;
+// DBC22-8102: an events request has answered: the first refresh, whether or
+// not it worked, or a linked event's own request, whose form reads boundaries
+const selectSettled = (state) => (
+  state.events.loaded || state.events.error !== null || state.events.linkedStatus === 'fetched'
+);
+// DBC22-8102: the linked event's versions are in, from its own request or the first refresh
+const selectLinkedReady = (state) => state.events.loaded || state.events.linkedStatus === 'fetched';
 const selectPending = (state) => {
   return Object.values(state.events.entities).filter(
     (e) => e.latest && !e.latest_approved
@@ -57,6 +81,7 @@ export const slice = createSlice({
     byId: {},
     status: 'idle',
     loaded: false,  // DBC22-7322: set after the first refresh
+    linkedStatus: 'idle',  // DBC22-8102: 'fetched' once a linked event's own request answers
     error: null
   }),
 
@@ -79,6 +104,21 @@ export const slice = createSlice({
       .addCase(refreshThunk.rejected, (state, action) => {
         state.status = 'idle';  // keep polling, so a failed refresh doesn't stop updates
         state.error = action.error.message ?? 'Unknown Error';
+      })
+      .addCase(fetchLinkedThunk.pending, (state) => {
+        state.linkedStatus = 'pending';
+      })
+      .addCase(fetchLinkedThunk.rejected, (state) => {
+        state.linkedStatus = 'failed';  // the first refresh opens it instead
+      })
+      .addCase(fetchLinkedThunk.fulfilled, (state, action) => {
+        state.linkedStatus = 'fetched';
+        if (state.loaded) { return; }  // the whole list is in, and newer
+
+        action.payload.forEach((event) => {
+          state.byId[event.id.split('-')[1]] = event.id + 'v' + event.version;
+        });
+        eventsAdapter.upsertMany(state, action.payload);
       });
   }
 });
@@ -90,9 +130,12 @@ export const {
 } = eventsAdapter.getSelectors((state) => state.events)
 export {
   memoizedPending,
+  fetchLinkedThunk as fetchLinkedEvent,
   refreshThunk as refreshEvents,
   selectStatus as selectEventsStatus,
   selectLoaded as selectEventsLoaded,
+  selectSettled as selectEventsSettled,
+  selectLinkedReady as selectLinkedEventReady,
   selectPending,
 };
 

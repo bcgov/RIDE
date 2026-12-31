@@ -20,6 +20,11 @@ echo 'creating superuser done; starting service'
 
 export DJANGO_SETTINGS_MODULE=config.settings
 export HOME=/tmp
+
+# DBC22-8102: threads let one slow response (boundaries are megabytes) be
+# served alongside the others instead of ahead of them.  One process, as
+# /metrics reports only the process that answers it.
 gunicorn -b 0.0.0.0:8000 config.wsgi \
+    --threads "${GUNICORN_THREADS:-4}" \
     --log-file=- \
     --error-logfile=-

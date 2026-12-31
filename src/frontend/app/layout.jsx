@@ -20,12 +20,10 @@ import Logo from './shared/icons/Logo.jsx';
 import {
   refreshConditions,
   refreshDistricts,
-  refreshDistrictBoundaries,
   refreshOrganizations,
   refreshRoutes,
   refreshSegments,
   refreshServiceAreas,
-  refreshServiceAreaBoundaries,
   refreshTrafficImpacts,
 } from './slices';
 
@@ -84,8 +82,8 @@ export default function Layout() {
     storeDispatch(refreshServiceAreas());
     storeDispatch(refreshSegments());
     storeDispatch(refreshTrafficImpacts());
-    storeDispatch(refreshServiceAreaBoundaries());
-    storeDispatch(refreshDistrictBoundaries());
+    // DBC22-8102: boundaries are megabytes, so the pages that use them ask
+    // for them (BoundariesLayer, map setup)
   }, [isVerified, storeDispatch]);
 
   // Effects
