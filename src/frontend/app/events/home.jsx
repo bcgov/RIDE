@@ -237,7 +237,7 @@ export default function Home() {
           </Tabs>
 
           { showOverlay &&
-            <div className="form-overlay" ref={overlayRef} tabIndex={-1} role="region" aria-label="Event form">
+            <section className="form-overlay" ref={overlayRef} tabIndex={-1} aria-label="Event form">
               <EventForm
                 map={mapRef.current}
                 preview={() => setPreview(!preview)}
@@ -249,7 +249,7 @@ export default function Home() {
                 serviceAreaBoundaries={serviceAreaBoundaries}
                 goToFunc={centerMap}
                 setAlertContext={setAlertContext} />
-            </div>
+            </section>
           }
         </div>
       }
