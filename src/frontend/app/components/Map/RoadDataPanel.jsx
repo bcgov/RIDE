@@ -1,9 +1,11 @@
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { useEffect, useRef } from 'react';
+
 import { faXmark } from '@fortawesome/pro-regular-svg-icons';
 import * as turf from '@turf/turf';
 
-import { getRoadName } from './helpers.js';
+import { getMotion, getRoadName, ll2g } from './helpers.js';
 import { transform_road_abbreviations } from '../shared/helper.js';
+import IconButton from '../shared/IconButton';
 import { openmapsRecordUrl, RFI_LAYER } from './roadData.js';
 
 import './RoadDataPanel.scss';
@@ -162,17 +164,33 @@ const ignoredNote = (skipped, more = false) => (
   `${skipped.length} ${more ? 'more ' : ''}ignored: ${[...new Set(skipped.map((s) => s.reason))].join('; ')}.`
 );
 
+// less of the map than this beside the panel, and the point goes under it, in the middle
+const MIN_FREE_WIDTH = 120; // pixels
+
 /* Debug panel for "Get data": shows the area a point is in, which DRA
  * segment RIDE picks there and why it gets its name, the other segments it
  * considered, the nearest ITN and Ministry road inventory lines for
  * comparison, and the landmarks and crossroads the event form describes
- * locations from.
+ * locations from.  It opens with the point in the middle of the map beside it.
  */
-export default function RoadDataPanel({ data, onClose }) {
+export default function RoadDataPanel({ data, map, onClose }) {
+  const panelRef = useRef();
+  const coords = data?.coords;
+
+  useEffect(() => {
+    if (!coords) { return; }
+
+    const view = map.getView();
+    const [x, y] = ll2g(coords);
+    const freeWidth = panelRef.current.offsetLeft;
+    const shift = freeWidth < MIN_FREE_WIDTH ? 0 : (map.getSize()[0] - freeWidth) / 2;
+    view.animate({ center: [x + shift * view.getResolution(), y], duration: getMotion(300) });
+  }, [map, coords]);
+
   if (!data) { return null; }
 
   const {
-    coords, side = 'right', area, municipality, timezone,
+    area, municipality, timezone,
     dra, draError, itn, itnError, itnTruncated, rfi, rfiError, rfiTruncated, references, referencesError,
   } = data;
   const picked = dra?.candidates?.[0];
@@ -186,244 +204,244 @@ export default function RoadDataPanel({ data, onClose }) {
   const inventory = compareRoutes(picked, rfi, rfiRoutes, 'the inventory', '1 km');
 
   return (
-    <div className={`road-data-panel ${side}`}>
-      <div className="road-data-header">
-        <h2>Road data</h2>
+    <section ref={panelRef} className="road-data-panel" aria-labelledby="road-data-title">
+      <div className="road-data-head">
+        <h2 id="road-data-title">Road data</h2>
         <span className="road-data-coords">{coords[1].toFixed(5)}, {coords[0].toFixed(5)}</span>
-        <button type="button" className="road-data-close" onClick={onClose} aria-label="Close road data">
-          <FontAwesomeIcon icon={faXmark} />
-        </button>
+        <IconButton icon={faXmark} label="Close road data" tooltip="Close" onClick={onClose} />
       </div>
 
-      <section>
-        <h3>Area</h3>
-        <table className="road-data-facts">
-          <tbody>
-            <tr>
-              <th>Service area</th>
-              <td>{area?.boundariesLoaded ? areaNames(area.serviceAreas, true) : 'boundaries not loaded'}</td>
-            </tr>
-            <tr>
-              <th>District</th>
-              <td>{area?.boundariesLoaded ? areaNames(area.districts) : 'boundaries not loaded'}</td>
-            </tr>
-            <tr><th>Can start an event here</th><td>{area?.canStart}</td></tr>
-            <tr><th>Municipality</th><td>{municipality ?? 'loading…'}</td></tr>
-            <tr><th>Time zone</th><td>{timezone ?? 'loading…'}</td></tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <h3>RIDE name</h3>
-        {!dra && !draError && <p>Loading DRA…</p>}
-        {draError && <p className="road-data-error">DRA lookup failed: {draError}</p>}
-        {dra && !picked && (
-          <p>
-            No usable DRA road near this point.
-            {dra.skipped?.length > 0 && ` ${ignoredNote(dra.skipped)}`}
-          </p>
-        )}
-        {picked && (
-          <p>
-            <span className="road-data-name">{getRoadName(picked.properties) || '(no name)'}</span>
-            {' '}from DRA segment{' '}
-            <a href={draRecordUrl(picked.properties.DIGITAL_ROAD_ATLAS_LINE_ID)} target="_blank" rel="noreferrer">
-              {picked.properties.DIGITAL_ROAD_ATLAS_LINE_ID}
-            </a>
-            {' '}({picked.properties.ROAD_NAME_FULL || 'unnamed'}): {explainRoadName(picked.properties)}.
-          </p>
-        )}
-      </section>
-
-      {dra?.candidates?.length > 0 && (
+      <div className="road-data-body">
         <section>
-          <h3>DRA segments considered</h3>
-          <div className="road-data-scroll">
-            <table>
-              <thead>
-                <tr><th>ID</th><th>Name</th><th>Route</th><th>Class</th><th>Aliases</th><th>Distance</th></tr>
-              </thead>
-              <tbody>
-                {dra.candidates.map(({ properties: p, dist }, ii) => (
-                  <tr key={p.DIGITAL_ROAD_ATLAS_LINE_ID} className={ii === 0 ? 'picked' : ''}>
-                    <td>
-                      <a href={draRecordUrl(p.DIGITAL_ROAD_ATLAS_LINE_ID)} target="_blank" rel="noreferrer">
-                        {p.DIGITAL_ROAD_ATLAS_LINE_ID}
-                      </a>
-                    </td>
-                    <td>{p.ROAD_NAME_FULL}</td>
-                    <td>{p.HIGHWAY_ROUTE_NUMBER}</td>
-                    <td>{p.ROAD_CLASS}</td>
-                    <td>{aliasesOf(p)}</td>
-                    <td>{metres(dist)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {dra.skipped?.length > 0 && (
-            <p className="road-data-note">{ignoredNote(dra.skipped, true)}</p>
+          <h3>Area</h3>
+          <table className="road-data-facts">
+            <tbody>
+              <tr>
+                <th>Service area</th>
+                <td>{area?.boundariesLoaded ? areaNames(area.serviceAreas, true) : 'boundaries not loaded'}</td>
+              </tr>
+              <tr>
+                <th>District</th>
+                <td>{area?.boundariesLoaded ? areaNames(area.districts) : 'boundaries not loaded'}</td>
+              </tr>
+              <tr><th>Can start an event here</th><td>{area?.canStart}</td></tr>
+              <tr><th>Municipality</th><td>{municipality ?? 'loading…'}</td></tr>
+              <tr><th>Time zone</th><td>{timezone ?? 'loading…'}</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h3>RIDE name</h3>
+          {!dra && !draError && <p>Loading DRA…</p>}
+          {draError && <p className="road-data-error">DRA lookup failed: {draError}</p>}
+          {dra && !picked && (
+            <p>
+              No usable DRA road near this point.
+              {dra.skipped?.length > 0 && ` ${ignoredNote(dra.skipped)}`}
+            </p>
+          )}
+          {picked && (
+            <p>
+              <span className="road-data-name">{getRoadName(picked.properties) || '(no name)'}</span>
+              {' '}from DRA segment{' '}
+              <a href={draRecordUrl(picked.properties.DIGITAL_ROAD_ATLAS_LINE_ID)} target="_blank" rel="noreferrer">
+                {picked.properties.DIGITAL_ROAD_ATLAS_LINE_ID}
+              </a>
+              {' '}({picked.properties.ROAD_NAME_FULL || 'unnamed'}): {explainRoadName(picked.properties)}.
+            </p>
           )}
         </section>
-      )}
 
-      <section>
-        <h3>ITN lines nearby</h3>
-        {!itn && !itnError && <p>Loading ITN…</p>}
-        {itnError && <p className="road-data-error">ITN lookup failed: {itnError}</p>}
-        {truncatedNote(itnTruncated, 'ITN')}
-        {itnCheck && <p className={itnCheck.warning ? 'road-data-warning' : 'road-data-note'}>{itnCheck.text}</p>}
-        {itn?.length === 0 && <p>No ITN lines near this point.</p>}
-        {itn?.length > 0 && (
-          <div className="road-data-scroll">
-            <table>
-              <thead>
-                <tr><th>ID</th><th>Name</th><th>Route</th><th>Type</th><th>Distance</th></tr>
-              </thead>
-              <tbody>
-                {itn.slice(0, 8).map(({ properties: p, dist }) => (
-                  <tr key={p.TRANSPORT_LINE_ID}>
-                    <td>{p.TRANSPORT_LINE_ID}</td>
-                    <td>{p.STRUCTURED_NAME_1}</td>
-                    <td>{[p.HIGHWAY_ROUTE_1, p.HIGHWAY_ROUTE_2, p.HIGHWAY_ROUTE_3].filter(Boolean).join(', ')}</td>
-                    <td>{p.TRANSPORT_LINE_TYPE}</td>
-                    <td>{metres(dist)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {dra?.candidates?.length > 0 && (
+          <section>
+            <h3>DRA segments considered</h3>
+            <div className="road-data-scroll">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>Name</th><th>Route</th><th>Class</th><th>Aliases</th><th>Distance</th></tr>
+                </thead>
+                <tbody>
+                  {dra.candidates.map(({ properties: p, dist }, ii) => (
+                    <tr key={p.DIGITAL_ROAD_ATLAS_LINE_ID} className={ii === 0 ? 'picked' : ''}>
+                      <td>
+                        <a href={draRecordUrl(p.DIGITAL_ROAD_ATLAS_LINE_ID)} target="_blank" rel="noreferrer">
+                          {p.DIGITAL_ROAD_ATLAS_LINE_ID}
+                        </a>
+                      </td>
+                      <td>{p.ROAD_NAME_FULL}</td>
+                      <td>{p.HIGHWAY_ROUTE_NUMBER}</td>
+                      <td>{p.ROAD_CLASS}</td>
+                      <td>{aliasesOf(p)}</td>
+                      <td>{metres(dist)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {dra.skipped?.length > 0 && (
+              <p className="road-data-note">{ignoredNote(dra.skipped, true)}</p>
+            )}
+          </section>
         )}
-      </section>
 
-      <section>
-        <h3>Ministry road inventory</h3>
-        {!rfi && !rfiError && <p>Loading road inventory…</p>}
-        {rfiError && <p className="road-data-error">Road inventory lookup failed: {rfiError}</p>}
-        {truncatedNote(rfiTruncated, 'The inventory')}
-        {inventory && (
-          <p className={inventory.warning ? 'road-data-warning' : 'road-data-note'}>{inventory.text}</p>
-        )}
-        {rfi?.length === 0 && <p>No inventory lines within 1 km.</p>}
-        {rfi?.length > 0 && (
-          <div className="road-data-scroll">
-            <table>
-              <thead>
-                <tr><th>Name</th><th>Description</th><th>Highway</th><th>Direction</th><th>Distance</th></tr>
-              </thead>
-              <tbody>
-                {rfi.slice(0, 8).map(({ properties: p, dist }) => (
-                  <tr key={p.ROAD_FEATURE_INVNTRY_ID}>
-                    <td>
-                      <a
-                        href={openmapsRecordUrl(RFI_LAYER, `ROAD_FEATURE_INVNTRY_ID=${p.ROAD_FEATURE_INVNTRY_ID}`)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {p.RFI_HIGHWAY_NAME}
-                      </a>
-                    </td>
-                    <td>{p.RFI_HIGHWAY_DESCRIPTION}</td>
-                    <td>{p.HIGHWAY_NUMBER}</td>
-                    <td>{p.RFI_HIGHWAY_DIRECTION}</td>
-                    <td>{metres(dist)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+        <section>
+          <h3>ITN lines nearby</h3>
+          {!itn && !itnError && <p>Loading ITN…</p>}
+          {itnError && <p className="road-data-error">ITN lookup failed: {itnError}</p>}
+          {truncatedNote(itnTruncated, 'ITN')}
+          {itnCheck && <p className={itnCheck.warning ? 'road-data-warning' : 'road-data-note'}>{itnCheck.text}</p>}
+          {itn?.length === 0 && <p>No ITN lines near this point.</p>}
+          {itn?.length > 0 && (
+            <div className="road-data-scroll">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>Name</th><th>Route</th><th>Type</th><th>Distance</th></tr>
+                </thead>
+                <tbody>
+                  {itn.slice(0, 8).map(({ properties: p, dist }) => (
+                    <tr key={p.TRANSPORT_LINE_ID}>
+                      <td>{p.TRANSPORT_LINE_ID}</td>
+                      <td>{p.STRUCTURED_NAME_1}</td>
+                      <td>{[p.HIGHWAY_ROUTE_1, p.HIGHWAY_ROUTE_2, p.HIGHWAY_ROUTE_3].filter(Boolean).join(', ')}</td>
+                      <td>{p.TRANSPORT_LINE_TYPE}</td>
+                      <td>{metres(dist)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
-      <section>
-        <h3>Location references</h3>
-        {!references && !referencesError && <p>Loading landmarks and crossroads…</p>}
-        {referencesError && <p className="road-data-error">Lookup failed: {referencesError}</p>}
-        {references && !dra && !draError && <p>Waiting for DRA…</p>}
-        {references && (draError || (dra && !picked)) && (
-          <p className="road-data-note">
-            No DRA road was picked here, so the event form offers no location references.
-          </p>
-        )}
-        {references && picked && (
-          <>
-            {!routes && (
-              <p className="road-data-note">
-                {rideName || 'This road'} has no route number, so the event form offers geocoder intersections
-                on it instead of landmarks.
-              </p>
-            )}
-            {!routes && sourceError('intersections')}
-            {!routes && !errors.intersections && intersections.length === 0 && <p>No geocoder intersections within 1 km.</p>}
-            {!routes && intersections.length > 0 && (
-              <div className="road-data-scroll">
-                <table>
-                  <thead>
-                    <tr><th>Intersection</th><th>Distance</th><th>Offered</th></tr>
-                  </thead>
-                  <tbody>
-                    {intersections.map(({ name, dist }) => (
-                      <tr key={`${name}-${Math.round(dist)}`}>
-                        <td>{name}</td>
-                        <td>{metres(dist)}</td>
-                        <td>{intersectionUse(name, rideName)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {routes && sourceError('landmarks')}
-            {routes && !errors.landmarks && landmarks.length === 0 && <p>No landmarks within 10 km.</p>}
-            {routes && landmarks.length > 0 && (
-              <div className="road-data-scroll">
-                <table>
-                  <thead>
-                    <tr><th>Landmark</th><th>Type</th><th>Highway</th><th>Distance</th><th>Offered</th></tr>
-                  </thead>
-                  <tbody>
-                    {landmarks.map((landmark) => (
-                      <tr key={landmark.id}>
-                        <td>{landmark.description}</td>
-                        <td>{landmark.landmark_type}</td>
-                        <td>{(landmark.segment?.highways || []).map((highway) => highway.full_name).join(', ')}</td>
-                        <td>{metres(landmark.distance)}</td>
-                        <td>{landmarkUse(landmark, routes)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {sourceError('crossroads')}
-            {!errors.crossroads && crossroads.length === 0 && <p>No crossroads within 5 km.</p>}
-            {crossroads.length > 0 && (
-              <div className="road-data-scroll">
-                <table>
-                  <thead>
-                    <tr><th>Crossroad</th><th>Route</th><th>Distance</th><th>Offered</th></tr>
-                  </thead>
-                  <tbody>
-                    {crossroads.map((crossroad) => (
-                      <tr key={crossroad.id}>
-                        <td>{crossroad.label}</td>
-                        <td>{crossroad.route}</td>
-                        <td>{metres(crossroad.distance)}</td>
-                        <td>{crossroadUse(crossroad, rideName)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+        <section>
+          <h3>Ministry road inventory</h3>
+          {!rfi && !rfiError && <p>Loading road inventory…</p>}
+          {rfiError && <p className="road-data-error">Road inventory lookup failed: {rfiError}</p>}
+          {truncatedNote(rfiTruncated, 'The inventory')}
+          {inventory && (
+            <p className={inventory.warning ? 'road-data-warning' : 'road-data-note'}>{inventory.text}</p>
+          )}
+          {rfi?.length === 0 && <p>No inventory lines within 1 km.</p>}
+          {rfi?.length > 0 && (
+            <div className="road-data-scroll">
+              <table>
+                <thead>
+                  <tr><th>Name</th><th>Description</th><th>Highway</th><th>Direction</th><th>Distance</th></tr>
+                </thead>
+                <tbody>
+                  {rfi.slice(0, 8).map(({ properties: p, dist }) => (
+                    <tr key={p.ROAD_FEATURE_INVNTRY_ID}>
+                      <td>
+                        <a
+                          href={openmapsRecordUrl(RFI_LAYER, `ROAD_FEATURE_INVNTRY_ID=${p.ROAD_FEATURE_INVNTRY_ID}`)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {p.RFI_HIGHWAY_NAME}
+                        </a>
+                      </td>
+                      <td>{p.RFI_HIGHWAY_DESCRIPTION}</td>
+                      <td>{p.HIGHWAY_NUMBER}</td>
+                      <td>{p.RFI_HIGHWAY_DIRECTION}</td>
+                      <td>{metres(dist)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h3>Location references</h3>
+          {!references && !referencesError && <p>Loading landmarks and crossroads…</p>}
+          {referencesError && <p className="road-data-error">Lookup failed: {referencesError}</p>}
+          {references && !dra && !draError && <p>Waiting for DRA…</p>}
+          {references && (draError || (dra && !picked)) && (
             <p className="road-data-note">
-              Distances are straight-line. The event form also drops a reference whose driving distance is more
-              than twice that, as it's probably on a parallel road.
+              No DRA road was picked here, so the event form offers no location references.
             </p>
-          </>
-        )}
-      </section>
-    </div>
+          )}
+          {references && picked && (
+            <>
+              {!routes && (
+                <p className="road-data-note">
+                  {rideName || 'This road'} has no route number, so the event form offers geocoder intersections
+                  on it instead of landmarks.
+                </p>
+              )}
+              {!routes && sourceError('intersections')}
+              {!routes && !errors.intersections && intersections.length === 0 && <p>No geocoder intersections within 1 km.</p>}
+              {!routes && intersections.length > 0 && (
+                <div className="road-data-scroll">
+                  <table>
+                    <thead>
+                      <tr><th>Intersection</th><th>Distance</th><th>Offered</th></tr>
+                    </thead>
+                    <tbody>
+                      {intersections.map(({ name, dist }) => (
+                        <tr key={`${name}-${Math.round(dist)}`}>
+                          <td>{name}</td>
+                          <td>{metres(dist)}</td>
+                          <td>{intersectionUse(name, rideName)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {routes && sourceError('landmarks')}
+              {routes && !errors.landmarks && landmarks.length === 0 && <p>No landmarks within 10 km.</p>}
+              {routes && landmarks.length > 0 && (
+                <div className="road-data-scroll">
+                  <table>
+                    <thead>
+                      <tr><th>Landmark</th><th>Type</th><th>Highway</th><th>Distance</th><th>Offered</th></tr>
+                    </thead>
+                    <tbody>
+                      {landmarks.map((landmark) => (
+                        <tr key={landmark.id}>
+                          <td>{landmark.description}</td>
+                          <td>{landmark.landmark_type}</td>
+                          <td>{(landmark.segment?.highways || []).map((highway) => highway.full_name).join(', ')}</td>
+                          <td>{metres(landmark.distance)}</td>
+                          <td>{landmarkUse(landmark, routes)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {sourceError('crossroads')}
+              {!errors.crossroads && crossroads.length === 0 && <p>No crossroads within 5 km.</p>}
+              {crossroads.length > 0 && (
+                <div className="road-data-scroll">
+                  <table>
+                    <thead>
+                      <tr><th>Crossroad</th><th>Route</th><th>Distance</th><th>Offered</th></tr>
+                    </thead>
+                    <tbody>
+                      {crossroads.map((crossroad) => (
+                        <tr key={crossroad.id}>
+                          <td>{crossroad.label}</td>
+                          <td>{crossroad.route}</td>
+                          <td>{metres(crossroad.distance)}</td>
+                          <td>{crossroadUse(crossroad, rideName)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p className="road-data-note">
+                Distances are straight-line. The event form also drops a reference whose driving distance is more
+                than twice that, as it's probably on a parallel road.
+              </p>
+            </>
+          )}
+        </section>
+      </div>
+    </section>
   );
 }

@@ -229,10 +229,8 @@ export default function EventsLayer({ event, dispatch }) {
    * Ministry road inventory for comparison, the area the point is in, and the
    * landmarks and crossroads RIDE describes locations from
    */
-  const showRoadData = (coordinate, pixel, targetMap) => {
+  const showRoadData = (coordinate, targetMap) => {
     const coords = g2ll(coordinate);
-    // open the panel on the side away from the clicked point
-    const side = pixel[0] > targetMap.getSize()[0] / 2 ? 'left' : 'right';
     const request = {};
     roadDataRequestRef.current = request;
     const update = (values) => {
@@ -240,7 +238,6 @@ export default function EventsLayer({ event, dispatch }) {
     };
     setRoadData({
       coords,
-      side,
       area: getArea(coordinate, targetMap, authRef.current, canSetStartAtCoordinate),
     });
 
@@ -327,7 +324,7 @@ export default function EventsLayer({ event, dispatch }) {
       debugging: true,
       action: () => {
         setContextMenu([]);
-        showRoadData(coordinate, pixel, e.map);
+        showRoadData(coordinate, e.map);
       }
     };
 
@@ -653,7 +650,7 @@ export default function EventsLayer({ event, dispatch }) {
   return (
     <>
       <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} narrow={event.showForm} />
-      <RoadDataPanel data={roadData} onClose={closeRoadData} />
+      <RoadDataPanel data={roadData} map={map} onClose={closeRoadData} />
       <ConfirmDialog
         open={clearOpen}
         title={`Clear ${clearing?.id}?`}

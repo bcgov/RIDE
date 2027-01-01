@@ -1,68 +1,107 @@
 @use "../../styles/variables.scss" as *;
 
+// In the place of Map options, which is away meanwhile. Over the search field, and ends above
+// the zoom control: 18px top, 56px control, 12px inset, 8px gap
 .road-data-panel {
   position: absolute;
-  top: 4rem;
-  z-index: 1000;
-  width: 36rem;
-  max-width: calc(100% - 2rem);
-  max-height: calc(100% - 6rem);
-  overflow: auto;
-  padding: 0.5rem 0.75rem;
-  background: white;
-  border: 1px solid $Type-Link;
-  border-radius: 4px;
-  box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);
-  font-size: 0.8rem;
+  top: var(--layers-top, 18px);
+  right: 20px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 576px;
+  max-width: calc(100% - 40px);
+  max-height: calc(100% - 94px);
+  overflow: hidden;
+  @include flyout-surface;
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Primary;
 
-  &.right { right: 1rem; }
-  &.left { left: 1rem; }
+  // The map is too narrow here for the search field and this in one row
+  @container map (max-width: 939px) {
+    top: 64px;
+    max-height: calc(100% - 140px);
+  }
 
-  .road-data-header {
+  // Stays above the data, which scrolls
+  .road-data-head {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 0.5rem;
+    gap: 8px;
+    height: 48px;
+    padding: 0 8px 0 16px;
+    border-bottom: 1px solid $Divider;
 
     h2 {
       @include heading-reset;
+      font-size: 14px;
       font-weight: 700;
+      line-height: 21px;
     }
 
-    .road-data-coords { color: $Grey80; }
-
-    .road-data-close {
+    .ride-icon-btn {
       margin-left: auto;
-      border: none;
-      background: none;
-      cursor: pointer;
+      color: $Type-Primary;
     }
   }
 
-  section { margin-top: 0.5rem; }
+  .road-data-coords {
+    color: $Grey80;
+  }
+
+  .road-data-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+    padding: 12px 16px 16px;
+    overflow-y: auto;
+  }
 
   h3 {
-    margin: 0 0 0.25rem;
-    font-size: 0.75rem;
-    line-height: 24px;
-    letter-spacing: normal;
-    text-transform: uppercase;
-    color: $Type-Link;
+    @include heading-reset;
+    margin-bottom: 4px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 21px;
   }
 
-  p { margin: 0; }
+  p {
+    max-width: none;
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+  }
 
-  .road-data-name { font-weight: bold; }
-  .road-data-error { color: $Type-Danger; }
-  .road-data-note { margin-top: 0.25rem; color: $Grey80; }
-  .road-data-warning { margin: 0.25rem 0; padding: 0.15rem 0.35rem; background: $Gold20; border-left: 3px solid $Type-Danger; }
+  .road-data-name {
+    font-weight: 700;
+  }
 
-  table.road-data-facts th { width: 11rem; font-weight: normal; color: $Grey80; }
+  .road-data-error {
+    color: $Type-Danger;
+  }
+
+  .road-data-note {
+    margin-top: 4px;
+    color: $Grey80;
+  }
+
+  .road-data-warning {
+    margin: 4px 0;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: $Gold20;
+  }
 
   // wide tables scroll sideways rather than squeeze every cell onto several lines
   .road-data-scroll {
     overflow-x: auto;
 
-    th, td { white-space: nowrap; }
+    th, td {
+      white-space: nowrap;
+    }
   }
 
   table {
@@ -70,12 +109,28 @@
     border-collapse: collapse;
 
     th, td {
-      padding: 0.1rem 0.35rem;
+      padding: 4px 8px;
       text-align: left;
       border-bottom: 1px solid $Divider;
     }
 
-    th { font-weight: bold; }
-    tr.picked td { background: $Gold20; }
+    th {
+      font-weight: 700;
+    }
+
+    tr.picked td {
+      background: $Gold20;
+    }
   }
+
+  table.road-data-facts th {
+    width: 190px;
+    font-weight: 400;
+    color: $Grey80;
+  }
+}
+
+// It would stick out from under the panel
+.map-container:has(.road-data-panel) :is(.layers-control, .layers-open) {
+  visibility: hidden;
 }
