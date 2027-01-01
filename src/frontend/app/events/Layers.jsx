@@ -79,6 +79,8 @@ export const defaultLayers = Object.values(LAYERS)
     return acc;
   }, {});
 
+const areDefault = (layers) => Object.entries(defaultLayers).every(([key, value]) => !!layers[key] === value);
+
 // One row of the panel: the whole row is the switch
 function LayerSwitch({ icon, className, label, checked, onChange }) {
   return (
@@ -182,6 +184,7 @@ export default function Layers({ coveredEvent }) {
   // Refs
   const openRef = useRef();
   const closeRef = useRef();
+  const titleRef = useRef();
   const toggled = useRef(false);
 
   // States
@@ -214,7 +217,15 @@ export default function Layers({ coveredEvent }) {
     changeTab(tab);
   };
 
+  // Reset goes once it is pressed, so the title takes the focus. From there, Tab goes on to Close
+  const reset = () => {
+    titleRef.current.focus();
+    dispatch(set(defaultLayers));
+  };
+
   /* Rendering */
+  const onLayersTab = tab !== 'legend' && !(tab === 'debugging' && debuggingIsOn);
+
   // Main Component
   if (!isOpen) {
     return (
@@ -235,17 +246,19 @@ export default function Layers({ coveredEvent }) {
     <section className="layers-control" aria-labelledby="map-options-title">
       <div className="layers-head">
         <span className="layers-head-icon"><FontAwesomeIcon icon={faLayerGroup} aria-hidden="true" /></span>
-        <h2 id="map-options-title">Map options</h2>
+        <h2 id="map-options-title" ref={titleRef} tabIndex={-1}>Map options</h2>
 
-        <Button
-          className="layers-reset"
-          variant="tertiary"
-          bold
-          icon={faArrowsRotate}
-          aria-label="Reset layers"
-          onClick={() => dispatch(set(defaultLayers))}>
-          Reset
-        </Button>
+        {onLayersTab && !areDefault(visibleLayers) &&
+          <Button
+            className="layers-reset"
+            variant="tertiary"
+            bold
+            icon={faArrowsRotate}
+            aria-label="Reset layers"
+            onClick={reset}>
+            Reset
+          </Button>
+        }
 
         <IconButton
           icon={faXmark}
