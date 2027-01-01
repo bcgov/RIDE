@@ -318,6 +318,8 @@ def build_event_description(event, ivr=False):
     # Estimated delay amount/unit
     if event.delay_amount:
         unit = event.delay_unit or "minutes"
+        if event.delay_amount == 1:
+            unit = unit.removesuffix("s")
         parts.append(sentence(f"Expect {event.delay_amount} {unit} delay"))
 
     # Impacts

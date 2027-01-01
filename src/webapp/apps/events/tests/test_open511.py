@@ -167,3 +167,13 @@ class TestOpen511(TestCase):
 
         message = build_event_description(chain_up, ivr=True)
         assert message.startswith('Commercial chain up in effect on Highway 1, Eastbound, Landstrom. ')
+
+    def test_delay(self):
+        for amount, unit, text in [
+            (1, 'hours', 'Expect 1 hour delay.'),
+            (2, 'hours', 'Expect 2 hours delay.'),
+            (1, 'minutes', 'Expect 1 minute delay.'),
+            (20, 'minutes', 'Expect 20 minutes delay.'),
+            (1, 'days', 'Expect 1 day delay.'),
+        ]:
+            assert build_event_description(EventPreview(delay_amount=amount, delay_unit=unit)) == text
