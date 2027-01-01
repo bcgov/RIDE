@@ -31,10 +31,11 @@
       height: auto;
       padding: 0;
       overflow: visible;
-    }
 
-    &-items-row {
-      margin: 0;
+      // In the list, to hold over the shared margin, which the built site loads after this
+      .ride-checkboxes-items-row {
+        margin: 0;
+      }
     }
 
     &-error {

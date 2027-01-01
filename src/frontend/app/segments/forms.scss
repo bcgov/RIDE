@@ -150,27 +150,30 @@
     min-width: 0;
     margin-right: 8px;
 
-    // The name reads as text; its edge shows as it's hovered or focused
-    .form-select__control:not(:hover, .form-select__control--is-focused) {
-      border-color: transparent;
-    }
+    // One class more than the shared styles, which the built site loads after these
+    .form-select {
+      // The name reads as text; its edge shows as it's hovered or focused
+      .form-select__control:not(:hover, .form-select__control--is-focused) {
+        border-color: transparent;
+      }
 
-    .form-select__control {
-      min-height: 24px;
-    }
+      .form-select__control {
+        min-height: 24px;
+      }
 
-    .form-select__value-container {
-      padding-left: 4px;
-    }
+      .form-select__value-container {
+        padding-left: 4px;
+      }
 
-    .form-select__single-value {
-      padding-top: 1px;  // level with the number, also when the name wraps
-      line-height: 21px;
-      white-space: normal;
-    }
+      .form-select__single-value {
+        padding-top: 1px;  // level with the number, also when the name wraps
+        line-height: 21px;
+        white-space: normal;
+      }
 
-    .form-select__option {
-      font-weight: 400;
+      .form-select__option {
+        font-weight: 400;
+      }
     }
   }
 
@@ -191,7 +194,10 @@
 }
 
 .rcs-next-update {
-  padding-bottom: 18px;
+  // Both classes, as the built site loads the shared styles after these
+  &.ride-form-card {
+    padding-bottom: 18px;
+  }
 
   .ride-form-card-head .ride-form-card-title {
     @include type-body(700);
