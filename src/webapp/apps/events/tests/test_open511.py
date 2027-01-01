@@ -1,11 +1,13 @@
 from unittest import TestCase
 from datetime import datetime
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from timezonefinder import TimezoneFinder
 timezone_finder = TimezoneFinder(in_memory=True)
 
-from apps.events.open511 import get_schedule_description
+from apps.events.open511 import build_event_description, get_schedule_description
+from apps.events.views import EventPreview
 
 vancouver = { 'lat': 49.246292, 'lng': -123.116226 }  # Pacific time
 cranbrook = { 'lat': 49.509724, 'lng': -115.766670 }  # aligned with Alberta, with DST
@@ -158,3 +160,10 @@ class TestOpen511(TestCase):
 
             actual = get_schedule_description(schedule['schedule'], fort_st_john_date)
             self.assertEqual(actual, schedule['fort_st_john'])
+
+    def test_chain_up(self):
+        chain_up = EventPreview(event_type='CHAIN_UP', chainup=SimpleNamespace(name='Highway 1, Eastbound, Landstrom'))
+        assert build_event_description(chain_up) == 'Commercial chain up in effect.'
+
+        message = build_event_description(chain_up, ivr=True)
+        assert message.startswith('Commercial chain up in effect on Highway 1, Eastbound, Landstrom. ')

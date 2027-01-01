@@ -31,7 +31,8 @@ UTC = datetime.timezone.utc
 
 def event(**kwargs):
     fields = {'start': None, 'end': None, 'schedules': [], 'timezone': 'America/Vancouver',
-              'delay_amount': 0, 'delay_unit': 'minutes', 'impacts': [], 'restrictions': [], 'conditions': []}
+              'delay_amount': 0, 'delay_unit': 'minutes', 'impacts': [], 'restrictions': [], 'conditions': [],
+              'event_type': 'INCIDENT'}
     return SimpleNamespace(**{**fields, **kwargs})
 
 
@@ -77,6 +78,10 @@ class EventExtrasTest(SimpleTestCase):
 
         assert event_title(event(route_at='Highway 97', direction='NONE', highway_segment_names='')) == \
             {'title': 'Highway 97', 'subtitle': ''}
+
+        name = 'Highway 1, Eastbound, Landstrom 1km west of Hope'
+        assert event_title(event(route_at='Highway 1', direction='E', highway_segment_names=name,
+                                 event_type='CHAIN_UP')) == {'title': name, 'subtitle': ''}
 
     def test_item_changes(self):
         current = event(impacts=[{'label': 'Both lanes closed'}, {'label': 'Blasting'}])

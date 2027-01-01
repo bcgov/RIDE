@@ -9,6 +9,7 @@ from apps.events.enums import (
     EVENT_DIRECTION_DISPLAY,
     EventDisplayCategory,
     EventSeverity,
+    EventType,
 )
 from apps.events.helpers import (
     get_in_effect_items,
@@ -87,7 +88,9 @@ def item_changes(event, field):
 def event_title(event):
     route, _, alias = (event.route_at or '').partition(', ')
     name = event.highway_segment_names or route
-    direction = EVENT_DIRECTION_DISPLAY.get(event.direction) if event.direction != 'NONE' else None
+    # a chain-up's name has its direction in it
+    has_direction = event.direction != 'NONE' and event.event_type != EventType.CHAIN_UP
+    direction = EVENT_DIRECTION_DISPLAY.get(event.direction) if has_direction else None
     return {
         'title': f'{direction} on {name}' if direction else name,
         'subtitle': '' if event.highway_segment_names else alias,
