@@ -26,6 +26,7 @@ import StatusPill from '../components/shared/StatusPill';
 import Switch from '../components/shared/Switch';
 import Tooltip from '../components/shared/Tooltip';
 import { ONE_MINUTE_MS, ONE_SECOND_MS } from '../shared';
+import { getShownAlias } from '../shared/helpers';
 import { previewStatus } from './previewStatus';
 import { getRestrictionText } from './restrictions';
 import useComputedText from './useComputedText';
@@ -316,14 +317,17 @@ function PreviewBar({ event, displayed, status, segments, besideForm, hasHistory
 
 // The road, with its direction, then the start and end aliases when used
 function RoadHeading({ road, direction, start, end }) {
+  const startAlias = getShownAlias(start);
+  const endAlias = getShownAlias(end);
+
   return (
     <div className="event-preview-title">
       <h2 className="event-preview-road">{roadHeading(road, direction)}</h2>
 
-      {start.alias && start.useAlias &&
+      {startAlias &&
         <div className="event-preview-alias">
-          {start.alias}
-          {end.alias && end.useAlias && end.alias !== start.alias && <>&nbsp;to {end.alias}</>}
+          {startAlias}
+          {endAlias && endAlias !== startAlias && <>&nbsp;to {endAlias}</>}
         </div>
       }
     </div>

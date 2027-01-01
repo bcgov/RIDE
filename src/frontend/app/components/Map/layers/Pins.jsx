@@ -13,9 +13,11 @@ import VectorSource from 'ol/source/Vector';
 import { AlertContext, AuthContext, MapContext } from '../../../contexts';
 import { API_HOST } from '../../../env';
 import { getRoute, getRouteWithoutClosures, getRouteWithoutClosuresOrFSRs } from '../../../shared';
-import { get } from '../../../shared/helpers';
+import { get, repeatsRoad } from '../../../shared/helpers';
 import { getNearby } from '../../../events/forms/Location/helpers';
-import { Drag, g2ll, getDRA, getMotion, getRoadName, getSnapped, ll2g, selectFeature } from '../helpers';
+import {
+  Drag, g2ll, getDRA, getMotion, getRoadName, getRoadNames, getSnapped, ll2g, selectFeature,
+} from '../helpers';
 import { PinFeature } from '../feature';
 import { transform_road_abbreviations } from "../../shared/helper";
 import ContextMenu from '../../../events/ContextMenu';
@@ -173,18 +175,10 @@ export async function applyPinLocationUpdate(e, point, dispatch, snapped, search
 
   updateRoute(e.map);
 
-  let aliases = [
-    properties?.ROAD_NAME_FULL,
-    properties?.ROAD_NAME_ALIAS1,
-    properties?.ROAD_NAME_ALIAS2,
-    properties?.ROAD_NAME_ALIAS3,
-    properties?.ROAD_NAME_ALIAS4,
-  ].filter(Boolean);
-
   // Prioritize Highway name with number
-  const name = getRoadName(properties) || 'error';
+  const name = transform_road_abbreviations(getRoadName(properties)) || 'error';
 
-  aliases = aliases.filter((alias) => alias !== name);
+  const aliases = [...new Set(getRoadNames(properties))].filter((alias) => !repeatsRoad(alias, name));
 
   Object.assign(location, {
     ... properties,

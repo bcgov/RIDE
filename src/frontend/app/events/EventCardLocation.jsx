@@ -2,6 +2,7 @@
 import { useSelector } from 'react-redux';
 
 // Internal imports
+import { getShownAlias } from '../shared/helpers';
 import { selectServiceAreaById } from '../slices/serviceAreas';
 import { getNearby } from './listHelpers';
 
@@ -39,7 +40,7 @@ export function EventCardLocation({ event, id }) {
 
   /* Helpers */
   const { start, end } = event.location;
-  const alias = start?.useAlias && start.alias;
+  const alias = getShownAlias(start);
   const name = start?.name || event.chainup?.name || '';
   const road = alias ? `${name} (${alias})` : name;
 

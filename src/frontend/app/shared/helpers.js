@@ -256,3 +256,16 @@ export function getPendingNextUpdate(event) {
   }
   return now < eventNextUpdate ? getNextUpdate(eventNextUpdate) : nextUpdate;
 }
+
+// "Hwy 3" and "Highway 3 W" are Highway 3 too
+const getHighway = (name) => name?.replace(/^(?:Highway|Hwy) (\w+)(?: [NSEW])?$/, 'Highway $1');
+
+// Whether an alias is only the name of its road again
+export function repeatsRoad(alias, name) {
+  return getHighway(alias) === getHighway(name);
+}
+
+// The alias of a start or end to show after its road, if there is one
+export function getShownAlias(point) {
+  return point?.useAlias && point.alias && !repeatsRoad(point.alias, point.name) ? point.alias : null;
+}

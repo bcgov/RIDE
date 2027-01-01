@@ -27,6 +27,7 @@ import { faMinus, faPlus } from '@fortawesome/pro-solid-svg-icons';
 import overrides from './overrides.js';
 import { BASE_MAP_URL, MAP_STYLE_URL } from '../../env.js';
 import { post } from '../../shared/helpers'
+import { transform_road_abbreviations } from '../shared/helper.js';
 
 import { lineStyle, lineStyle2 } from './styles.js';
 
@@ -420,6 +421,17 @@ export function getRoadName(properties) {
   return (routeNumber && properties?.ROAD_CLASS !== 'ramp')
     ? `Highway ${routeNumber}`
     : properties?.ROAD_NAME_FULL;
+}
+
+// Every name a DRA road segment has, written out: "Highway 5", "Coquihalla Highway"
+export function getRoadNames(properties) {
+  return [
+    properties?.ROAD_NAME_FULL,
+    properties?.ROAD_NAME_ALIAS1,
+    properties?.ROAD_NAME_ALIAS2,
+    properties?.ROAD_NAME_ALIAS3,
+    properties?.ROAD_NAME_ALIAS4,
+  ].filter(Boolean).map(transform_road_abbreviations);
 }
 
 // current zoom level required for features with this road class to be used
