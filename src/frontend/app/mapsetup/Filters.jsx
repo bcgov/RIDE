@@ -75,6 +75,16 @@ export default function Filters({ ref, sections, onToggled }) {
     },
   }), [open, query]);
 
+  /* Helpers */
+  const text = query.trim();
+  const shown = sections
+    .map((section) => ({
+      ...section,
+      options: section.options.filter(({ label }) => label.toLowerCase().includes(text.toLowerCase())),
+    }))
+    .filter((section) => section.options.length > 0);
+  const rowCounts = shown.map(({ options }) => options.length).join();
+
   /* Hooks */
   // Effects
   useEffect(() => {
@@ -92,15 +102,13 @@ export default function Filters({ ref, sections, onToggled }) {
   // Rows come and go with the search, the sections and the other filters
   useLayoutEffect(() => setFades(scrollRef.current));
 
-  /* Rendering */
-  const text = query.trim();
-  const shown = sections
-    .map((section) => ({
-      ...section,
-      options: section.options.filter(({ label }) => label.toLowerCase().includes(text.toLowerCase())),
-    }))
-    .filter((section) => section.options.length > 0);
+  // The row just chosen stays in view when a list over it gets shorter or longer
+  useLayoutEffect(() => {
+    const row = document.activeElement;
+    if (scrollRef.current.contains(row)) { row.scrollIntoView({ block: 'nearest' }); }
+  }, [rowCounts]);
 
+  /* Rendering */
   // Main Component
   return (
     <>
@@ -175,9 +183,10 @@ export default function Filters({ ref, sections, onToggled }) {
               );
             })}
 
-            { text && !shown.length &&
-              <p className='map-filters-empty'>No filters match “{text}”</p>
-            }
+            {/* Always on the page, as screen readers only read out what changes in it */}
+            <output className='map-filters-empty'>
+              {text && !shown.length ? `No filters match “${text}”` : ''}
+            </output>
           </div>
         </section>
       </Transition>

@@ -46,6 +46,23 @@
   color: $Type-Primary;
   transform-origin: top right;
 
+  // Too low for a list that scrolls by itself, so all of it scrolls
+  @media (max-height: 479px) {
+    display: block;
+    overflow-y: auto;
+    scroll-padding-block: 14px;
+  }
+
+  // Lower still, as at 400% zoom, it goes down to the map's edge, over the zoom control, which
+  // is then away for the keyboard too
+  @media (max-height: 319px) {
+    max-height: calc(100% - 60px);
+
+    .mapsetup-home:has(&:not([data-closed])) .ol-zoom {
+      visibility: hidden;
+    }
+  }
+
   &[data-closed] {
     pointer-events: none;
     @include flyout-closed;
@@ -147,6 +164,11 @@
     mask-image: linear-gradient(
       to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%
     );
+
+    @media (max-height: 479px) {
+      overflow: visible;
+      mask-image: none;
+    }
   }
 
   &-section {
@@ -229,10 +251,15 @@
   }
 
   &-empty {
-    margin: 0;
     padding: 4px 8px;
     font-size: 14px;
     line-height: 20px;
     color: $Grey80;
+
+    // Takes back the gap over it
+    &:empty {
+      margin-top: -8px;
+      padding: 0;
+    }
   }
 }
