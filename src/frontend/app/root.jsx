@@ -23,6 +23,8 @@ export function Layout({ children }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* Browsers keep .ico files for a year, so a new icon needs a new number */}
+        <link rel="icon" href="/favicon.ico?v=2" />
         <Meta />
         <Links />
       </head>

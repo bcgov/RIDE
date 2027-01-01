@@ -30,8 +30,8 @@ import Dms from './Dms';
 import Preview from './Preview';
 import Queue from './Queue';
 import Events from './Events';
+import TabTitle from './TabTitle';
 import useComputedText from './useComputedText';
-import { getActiveEvents, withTiming } from './listHelpers';
 
 import { memoizedPending, selectAllEvents, selectEventsLoaded } from '../slices/events';
 import { rememberReturnPath } from '../shared/helpers';
@@ -49,6 +49,7 @@ export function meta() {
 }
 
 const NO_EVENTS = [];
+const NO_IDS = [];
 
 // Narrower than this, Map options reach over the middle of the map
 const CROWDED_WIDTH = 760;
@@ -100,14 +101,9 @@ export default function Home() {
     shallowEqual,
   );
   const eventsLoaded = useSelector(selectEventsLoaded);
-  const pendingCount = useSelector((state) => memoizedPending(state)
-    .filter((event) => (authContext.service_areas || []).includes(event.service_area)).length);
-
-  const overdueCount = useSelector((state) => {
-    const now = new Date();
-    return getActiveEvents(selectAllEvents(state), authContext.service_areas)
-      .filter((event) => withTiming(event, now).delta < 0).length;
-  });
+  const pendingIds = useSelector((state) => memoizedPending(state)
+    .filter((event) => (authContext.service_areas || []).includes(event.service_area))
+    .map((event) => event.id), shallowEqual);
 
   // What is open: beside the lists, the form, on either of its tabs, and a preview; at the
   // right edge, a preview or a sign picked on the map
@@ -169,22 +165,7 @@ export default function Home() {
     return () => cancelAnimationFrame(frame);
   }, [formOpen]);
 
-  // The browser tab's title counts what needs the user: approvals, else overdue events
   const canReview = authContext.is_approver || authContext.is_superuser;
-  useEffect(() => {
-    let title = PAGE_TITLE;
-    if (canReview && pendingCount) {
-      title = `${pendingCount} approval${pendingCount === 1 ? '' : 's'} required - ${PAGE_TITLE}`;
-    } else if (overdueCount) {
-      title = `${overdueCount} overdue - ${PAGE_TITLE}`;
-    }
-    document.title = title;
-
-    return () => {
-      // Leaving, the next page may have set its own title already
-      if (document.title === title) { document.title = PAGE_TITLE; }
-    };
-  }, [canReview, pendingCount, overdueCount]);
 
   useEffect(() => {
     if (!authContext) { return; }
@@ -327,6 +308,8 @@ export default function Home() {
   // Main Component
   return authContext.loginStateKnown && authContext.username && (
     <div className="events-home">
+      <TabTitle page={PAGE_TITLE} approvals={canReview ? pendingIds : NO_IDS} />
+
       {/* The panel shows the heading to users who have one */}
       { !hasOrganization && <h1 className="sr-only">Events</h1> }
 
@@ -338,7 +321,7 @@ export default function Home() {
               <Events dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} onOpened={focusPreview} onClose={closeOpened} />
             </Tabs.Tab>
 
-            <Tabs.Tab name='queue' label='Awaiting approval' count={pendingCount}>
+            <Tabs.Tab name='queue' label='Awaiting approval' count={pendingIds.length}>
               <Queue dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} onOpened={focusPreview} onClose={closeOpened} />
             </Tabs.Tab>
           </Tabs>
