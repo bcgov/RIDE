@@ -11,6 +11,11 @@
     justify-content: flex-end;
     gap: 8px;
     padding-top: 4px;
+
+    // In a window narrower than the list, as at 400% zoom, the last ones go on a second line
+    @media (max-width: 391px) {
+      flex-wrap: wrap;
+    }
   }
 }
 

@@ -41,6 +41,24 @@
   overflow-y: auto;
 }
 
+// Without room for two columns, the preview is under the form and both scroll as one
+@media (max-width: 599px) {
+  .rcs-form-columns.ride-panel-body {
+    flex-direction: column;
+    overflow-y: auto;
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .rcs-form-main,
+  .rcs-form-preview {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 // With several segments the preview starts with a dark bar too, right under the panel's
 .rcs-form-preview:has(.event-preview-segments) {
   margin-top: -2px;
