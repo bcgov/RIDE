@@ -45,6 +45,13 @@
     .ride-dropdown, .ride-dropdown-control {
       width: 204.5px;
     }
+
+    // A panel over the page covers them all in a window this narrow, so Tab passes them
+    @media (max-width: 455px) {
+      :root:has(.ride-slide--right:not(.ride-slide--beside, [data-closed])) & {
+        visibility: hidden;
+      }
+    }
   }
 }
 
@@ -70,7 +77,7 @@
     color: $Type-Secondary;
   }
 
-  // Cut to the box's corners here, not by the box: the menus in the bar reach past it
+  // Cut to the box's corners here, not by the box: the focus rings in the bar reach past it
   &-scroll {
     container-type: inline-size;  // the columns narrow with it
     min-height: 0;

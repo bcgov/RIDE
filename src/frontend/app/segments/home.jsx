@@ -468,6 +468,7 @@ export default function Home() {
 
     <RIDEDropdown
       aria-label='Road'
+      tabIndex={checkedSegs.length > 0 ? -1 : undefined}  // it lies under the conditions panel
       items={['All roads', ...displayedRoutes]}
       handler={(route) => setSelectedRoute(route)}
       value={selectedRoute} />
