@@ -7,15 +7,12 @@ import { NavLink, Outlet, useLocation } from 'react-router';
 // Redux
 import { useDispatch } from 'react-redux';
 
-import { faBug } from '@fortawesome/pro-regular-svg-icons';
-
 // Internal imports
 import { AlertContext, AuthContext, DebuggingContext } from './contexts';
 import { API_HOST, ENVIRONMENT, SHOW_DEBUG_CONTROL } from './env.js';
 import AdminNavigation from "./components/shared/AdminNavigation";
 import Alert, { getAlertDuration } from "./components/shared/Alert";
 import EnvBadge from "./components/shared/EnvBadge";
-import HeaderButton from "./components/shared/HeaderButton";
 import MainNavigation from "./components/shared/MainNavigation";
 // import ReportBugButton from "./components/shared/ReportBugButton";
 import UserNavigation from "./components/shared/UserNavigation";
@@ -183,8 +180,10 @@ export default function Layout() {
   // The sign-in page has its own logo and no header
   const isSignInPage = pathname === '/' && authContext.loginStateKnown && !authContext.username;
 
-  // Debug mode only changes the map on Events
-  const isEventsPage = pathname.startsWith('/events');
+  // Debug mode only changes the map on Events. It is for superusers, as is the Admin menu, but
+  // anyone who has it on can turn it off
+  const showDebug = pathname.startsWith('/events')
+    && (debuggingIsOn || (SHOW_DEBUG_CONTROL && !!authContext.is_superuser));
 
   /* Rendering */
   // Main component
@@ -201,24 +200,18 @@ export default function Layout() {
         }
 
         <div className="header-actions">
-          {/* Off Events it is hidden but keeps its space, so the links do not move */}
-          {(SHOW_DEBUG_CONTROL || debuggingIsOn) &&
-            <HeaderButton
-              icon={faBug}
-              aria-pressed={debuggingIsOn}
-              style={{ visibility: isEventsPage ? 'visible' : 'hidden' }}
-              onClick={() => { localStorage.setItem('debugging', !debuggingIsOn); setDebuggingIsOn(!debuggingIsOn)}}
-            >
-              Debug
-            </HeaderButton>
-          }
-
           {/* Report bug: commented out until what it opens has a wireframe */}
           {/* {authContext.username && <ReportBugButton />} */}
 
           <AdminNavigation
             showUsers={showUsersLink}
             showMapSettings={showChainUpsLink && authContext.enable_map_setup}
+            showDebug={showDebug}
+            debuggingIsOn={debuggingIsOn}
+            setDebuggingIsOn={(isOn) => {
+              localStorage.setItem('debugging', isOn);
+              setDebuggingIsOn(isOn);
+            }}
           />
 
           <UserNavigation authContext={authContext} />

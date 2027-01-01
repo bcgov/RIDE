@@ -5,8 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 // Styling
 import './HeaderButton.scss';
 
-// The outlined buttons of the header. For one that switches something on and
-// off, pass aria-pressed: it is filled while on
+// The outlined buttons of the header
 export default function HeaderButton(props) {
   /* Setup */
   // props

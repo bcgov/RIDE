@@ -27,7 +27,7 @@
     color: $Type-Secondary;
   }
 
-  &:active, &[aria-pressed="true"] {
+  &:active {
     background: $Grey40;
     color: $Type-Primary;
   }
@@ -56,11 +56,6 @@
 
     &:active {
       background: rgba($White, 0.25);
-    }
-
-    &[aria-pressed="true"] {
-      background: $White;
-      color: $Type-Primary;
     }
 
     &[data-focus] {
