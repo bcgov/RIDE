@@ -457,7 +457,7 @@ image is built once and configured per environment.
 | `EVENT_POLLING_REFRESH` | How often the event list polls |
 | `CLEARING_TIMEOUT` | Milliseconds before a cleared event drops off the list. Default 900000 (15 minutes) |
 | `ENVIRONMENT` | Header badge for `dev`, `test` and `uat`. On localhost it says `local` |
-| `DEPLOYMENT_TAG`, `RELEASE`, `BRANCH` | Shown in the UI and set by the deployment |
+| `DEPLOYMENT_TAG`, `RELEASE`, `BRANCH` | Shown in the UI and set by the deployment. On a PR preview the tag is the PR number (`PR-123`) |
 
 ## Backend notes
 
