@@ -257,6 +257,16 @@ export function getPendingNextUpdate(event) {
   return now < eventNextUpdate ? getNextUpdate(eventNextUpdate) : nextUpdate;
 }
 
+// "Highway 97 S" and "Hwy 97" say no more than the road's name does. The server leaves the same
+// ones out for DriveBC
+const HIGHWAY_NUMBER = /^(highway|hwy)\s*\d/i;
+
+// The other names of a location's road, such as "Cariboo Highway"
+export function getAliases(location) {
+  const aliases = [location?.alias, ...(location?.aliases || [])];
+  return [...new Set(aliases)].filter((alias) => alias && alias !== location.name && !HIGHWAY_NUMBER.test(alias));
+}
+
 // "Hwy 3" and "Highway 3 W" are Highway 3 too
 const getHighway = (name) => name?.replace(/^(?:Highway|Hwy) (\w+)(?: [NSEW])?$/, 'Highway $1');
 

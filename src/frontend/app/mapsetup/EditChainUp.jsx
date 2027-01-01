@@ -8,10 +8,11 @@ import { faCircleCheck, faXmark } from '@fortawesome/pro-regular-svg-icons';
 
 // Internal imports
 import { AlertContext } from '../contexts';
-import { g2ll, getDRA, getRoadName, ll2g } from '../components/Map/helpers.js';
+import { g2ll, getDRA, getRoadName, getRoadNames, ll2g } from '../components/Map/helpers.js';
+import { transform_road_abbreviations } from '../components/shared/helper';
 import { getNearby } from '../events/forms/Location/helpers';
 import { createChainUp, getChainUpRoute, updateChainUp } from '../shared/data/chainups';
-import { NotFoundError } from '../shared/helpers';
+import { NotFoundError, getAliases } from '../shared/helpers';
 import Button from '../components/shared/Button';
 import RIDEDropdown from '../components/shared/dropdown';
 import FormCard from '../components/shared/FormCard';
@@ -112,10 +113,10 @@ export function useChainUpPin(map, callout, feature) {
 
     const lnglat = g2ll(coords);
     const roadName = getRoadName(properties);
-    const alias = [properties?.ROAD_NAME_FULL, properties?.ROAD_NAME_ALIAS1].find((n) => n && n !== roadName);
+    const road = { name: transform_road_abbreviations(roadName), aliases: getRoadNames(properties) };
     update((prev) => ({
       ...getPlace(coords, prev),
-      road: properties ? { name: roadName, alias } : null,
+      road: properties ? { name: road.name, alias: getAliases(road)[0] } : null,
       pending: new Set(creating ? ['route'] : []),
     }));
 
