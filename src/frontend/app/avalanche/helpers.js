@@ -3,6 +3,7 @@ import * as turf from '@turf/turf';
 import { LOCATION_BLANK, getInitialEvent } from '../events/forms';
 import { matchRoad } from '../events/listHelpers';
 import { FORM_CATEGORY_PHRASE } from '../events/references';
+import { getAliases } from '../shared/helpers';
 
 /* DBC22-7472: avalanche areas and events on the Avalanche page */
 
@@ -27,13 +28,10 @@ export function highwayOptions(areas, serviceAreaIds) {
   return [...names].sort(compareNames);
 }
 
-// The aliases of an avalanche area's roads, as the server's area_aliases
+// The aliases of an avalanche area's roads, without their numbers. The server takes those of its
+// area_aliases, which has the numbers too
 export function areaAliases(area) {
-  const aliases = new Set();
-  (area?.points || []).forEach(({ location }) => {
-    (location?.aliases || []).forEach((alias) => { if (alias) { aliases.add(alias); } });
-    if (location?.alias) { aliases.add(location.alias); }
-  });
+  const aliases = new Set((area?.points || []).flatMap(({ location }) => getAliases(location)));
   return [...aliases].sort(compareNames);
 }
 
