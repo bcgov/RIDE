@@ -51,6 +51,16 @@
       }
     }
 
+    // Reserves the bold width, so the tabs stay put as the open one turns bold
+    .tab-label::after {
+      content: attr(data-label);
+      display: block;
+      height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      font-weight: 700;
+    }
+
     .tab-count {
       min-width: 14px;
       height: 14px;

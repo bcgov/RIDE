@@ -3,7 +3,7 @@ import { createContext, useId, useRef, useState } from 'react';
 import './Tabs.scss';
 
 // One tab. Props:
-//   name: its key; label: the text on its handle
+//   name: its key; label: the text on its handle, or other content that stays as wide when open
 //   default: open first, even if it shows up late; otherwise the first tab is
 //   count: number in a red badge after the label; none when 0 or not given
 function Tab({ children }) {
@@ -90,7 +90,10 @@ export default function Tabs(props) {
                     open(name);
                   }}
                 >
-                  {tabLabel}
+                  {typeof tabLabel === 'string'
+                    ? <span className='tab-label' data-label={tabLabel}>{tabLabel}</span>
+                    : tabLabel
+                  }
                   {!!count && <span className='tab-count'>{count}</span>}
                 </button>
               );
