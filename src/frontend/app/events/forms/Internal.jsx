@@ -1,5 +1,5 @@
 // React
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 
 // External imports
@@ -21,17 +21,16 @@ import { getCookie } from '../shared.jsx';
 // Props:
 //   label: accessible name of the text box
 //   defaultValue: starting text
+//   textRef: ref to the text box
 //   saving: disables Save while a request is out
 //   onSave(text), onCancel, onBlur(e)
-function NoteComposer({ label, defaultValue, saving, onSave, onCancel, onBlur }) {
-  const textareaRef = useRef();
-
+function NoteComposer({ label, defaultValue, textRef: textareaRef, saving, onSave, onCancel, onBlur }) {
   // Cursor after any text when the box opens
   useEffect(() => {
     const el = textareaRef.current;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
-  }, []);
+  }, [textareaRef]);
 
   const save = () => {
     const text = textareaRef.current.value;
@@ -106,7 +105,9 @@ function Note({ note, canEdit, editButtonRef, onEdit, children }) {
   );
 }
 
-export default function InternalNotes({ event, dispatch }) {
+// ref: saveOpen() saves a note of a saved event that is still in its text box. Resolves to
+//   false when it couldn't be saved, and to true when it was or there is none
+export default function InternalNotes({ event, dispatch, ref }) {
   /* Setup */
   // Context
   const { authContext } = useContext(AuthContext);
@@ -121,6 +122,8 @@ export default function InternalNotes({ event, dispatch }) {
   const [saving, setSaving] = useState(false);
 
   // Refs
+  const textRef = useRef();  // the open text box
+  const requestRef = useRef(null);  // the save that is on its way
   const buttonsRef = useRef({});
   const returnFocusRef = useRef(null);
   const pendingBeforeRef = useRef(null);
@@ -163,50 +166,67 @@ export default function InternalNotes({ event, dispatch }) {
     setEditing((current) => (box === undefined || current === box ? null : current));
   };
 
-  async function addNote(text) {
-    if (saving) { return; }
+  async function postNote(text) {
+    const response = await fetch(`${API_HOST}/api/notes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCookie('csrftoken')
+      },
+      credentials: "include",
+      body: JSON.stringify({
+        event: event.id,
+        text: text,
+      }),
+    });
+    if (!response.ok) { throw new Error(`Note not saved (${response.status})`); }
+    return response.json();
+  }
 
-    try {
-      setSaving(true);
-      const response = await fetch(`${API_HOST}/api/notes`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRFToken': getCookie('csrftoken')
-        },
-        credentials: "include",
-        body: JSON.stringify({
-          event: event.id,
-          text: text,
-        }),
+  // Saves a new note, or the new text of one. One save at a time: while one is on its way, it
+  // is that one. Resolves to whether it was saved; with an error says so
+  const save = (text, note, error = 'Could not save the note') => {
+    if (requestRef.current) { return requestRef.current; }
+
+    setSaving(true);
+    requestRef.current = (note ? patch(`${API_HOST}/api/notes/${note.id}`, { text }) : postNote(text))
+      .then((value) => {
+        dispatch({ type: note ? 'update note' : 'add note', eventId: event.id, value });
+        storeDispatch(noteSaved({ eventId: event.id, note: value }));
+        return true;
+      })
+      .catch(() => {
+        setAlertContext({ message: error });
+        return false;
+      })
+      .finally(() => {
+        requestRef.current = null;
+        setSaving(false);
       });
-      if (!response.ok) { throw new Error(`Note not saved (${response.status})`); }
-      const addedNote = await response.json();
-      dispatch({ type: 'add note', eventId: event.id, value: addedNote });
-      storeDispatch(noteSaved({ eventId: event.id, note: addedNote }));
-      close('add', 'new');
-    } catch {
-      setAlertContext({ message: 'Could not save the note' });
-    } finally {
-      setSaving(false);
-    }
-  }
+    return requestRef.current;
+  };
 
-  async function updateNote(note, text) {
-    if (saving) { return; }
+  const addNote = async (text) => {
+    if (await save(text)) { close('add', 'new'); }
+  };
 
-    try {
-      setSaving(true);
-      const response = await patch(`${API_HOST}/api/notes/${note.id}`, { text });
-      dispatch({ type: 'update note', eventId: event.id, value: response });
-      storeDispatch(noteSaved({ eventId: event.id, note: response }));
-      close(note.id, note.id);
-    } catch {
-      setAlertContext({ message: 'Could not save the note' });
-    } finally {
-      setSaving(false);
-    }
-  }
+  const updateNote = async (note, text) => {
+    if (await save(text, note)) { close(note.id, note.id); }
+  };
+
+  useImperativeHandle(ref, () => ({
+    saveOpen: async () => {
+      if (isNewEvent || editing === null) { return true; }
+
+      const note = event.notes.find(({ id }) => id === editing);
+      const { value } = textRef.current;
+      if (!value.trim() || value === note?.text) { return true; }
+
+      const saved = await save(value, note, 'Could not save the note. Cancel it to go on without it.');
+      if (saved) { setEditing(null); }  // the focus stays with the button that asked for it
+      return saved;
+    },
+  }));
 
   const savePending = (text) => {
     pendingOpenRef.current = false;
@@ -233,6 +253,7 @@ export default function InternalNotes({ event, dispatch }) {
         <div key={key} className="event-note">
           <NoteComposer
             label="Internal note"
+            textRef={textRef}
             defaultValue={pending?.text || ''}
             onSave={savePending}
             onCancel={cancelPending}
@@ -247,6 +268,7 @@ export default function InternalNotes({ event, dispatch }) {
         <div key={key} className="event-note">
           <NoteComposer
             label="New internal note"
+            textRef={textRef}
             saving={saving}
             onSave={addNote}
             onCancel={() => close('add')}
@@ -259,6 +281,7 @@ export default function InternalNotes({ event, dispatch }) {
       <Note key={key} note={note}>
         <NoteComposer
           label="Edit internal note"
+          textRef={textRef}
           defaultValue={note.text}
           saving={saving}
           onSave={(text) => updateNote(note, text)}

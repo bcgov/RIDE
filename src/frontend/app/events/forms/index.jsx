@@ -329,6 +329,7 @@ export class EventForm extends Component {
       badTimes: {},
     };
     this.formRef = createRef();
+    this.notesRef = createRef();
     this.lastDateProblem = '';
     this.isEndShown = false;  // End time is on, though it may still be empty
   }
@@ -583,7 +584,7 @@ export class EventForm extends Component {
 
     // submitting existing notes with form gets an error because notes are
     // saved independently of the form, except on event creation where an
-    // initial note may be included.
+    // initial note may be included. One still in its text box is saved below.
     // A note box left empty is not a note.
     form.notes = form.id ? [] : form.notes.filter((note) => note.text.trim());
 
@@ -636,10 +637,16 @@ export class EventForm extends Component {
       // Not known yet after a change, such as one made by leaving a field for this button
       const getText = computed === null ? getComputedText(event) : Promise.resolve(computed);
       // Can't fail: the text is empty when it can't be had, and save shows its own errors
-      void getText.then((text) => {
+      void getText.then(async (text) => {
         const problem = getIvrProblem(text);
-        if (!problem) { return save(); }
-        setAlertContext?.({ message: problem });
+        if (problem) {
+          setAlertContext?.({ message: problem });
+          return;
+        }
+
+        // A note that can't be saved says so, and stays in its box with the form open
+        const isNoteSaved = await (this.notesRef.current?.saveOpen() ?? true);
+        if (isNoteSaved) { await save(); }
       }).finally(() => {
         button.disabled = false;
         // Turning the button off took its focus, which goes back unless a field has it by now
@@ -915,7 +922,7 @@ export class EventForm extends Component {
                     }
 
                     { INTERNAL_FORMS.includes(event.type) &&
-                      <InternalNotes event={event} dispatch={eventDispatch} />
+                      <InternalNotes ref={this.notesRef} event={event} dispatch={eventDispatch} />
                     }
                   </FormGroup>
                 </>}
