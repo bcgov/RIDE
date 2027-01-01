@@ -224,11 +224,13 @@
   margin: 0 4px;
 }
 
+// Lines sit closer together than in the design when it wraps. The padding keeps one line at the drawn 36px.
 .event-preview-road {
   @include heading-reset;
+  padding: 3px 0;
   font-size: 24px;
   font-weight: 700;
-  line-height: 36px;
+  line-height: 30px;
   overflow-wrap: anywhere;
 
   &--error {
