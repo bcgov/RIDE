@@ -496,7 +496,7 @@ function IvrCard({ ivr }) {
 
   return (
     <div>
-      <PreviewCard title="IVR">
+      <PreviewCard title="IVR" deep>
         {ivr ?? <Skeleton width="100%" height={16} count={4} />}
       </PreviewCard>
 
