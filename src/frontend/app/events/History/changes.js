@@ -109,8 +109,8 @@ function delayChanges({ diff, delays }) {
   if (diff.delay_amount === undefined && diff.delay_unit === undefined) { return []; }
 
   const describe = (amount, unit) => {
-    if (!(amount > 0)) { return null; }
-    return `${amount} ${Number(amount) === 1 ? unit.replace(/s$/, '') : unit}`;
+    const unitText = Number(amount) === 1 ? unit?.replace(/s$/, '') : unit;
+    return amount > 0 ? `${amount} ${unitText}` : null;
   };
   return change('estimated delay', [{
     current: describe(delays.amount, delays.unit),

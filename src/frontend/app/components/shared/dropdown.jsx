@@ -23,7 +23,7 @@ const isTextCut = (select) => {
   const context = document.createElement('canvas').getContext('2d');
   context.font = font;
   const width = context.measureText(select.selectedOptions[0]?.text || '').width;
-  return width > select.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+  return width > select.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
 };
 
 // Dropdown of plain values or of objects with a name (and sortingOrder). Give it a fixed
@@ -62,9 +62,14 @@ export default function RIDEDropdown(props) {
 
   /* Helpers */
   const text = getDisplayText(value);
-  const options = (!busy && items) || [];
-  const index = options.findIndex((item) => getDisplayText(item) === text);
-  const isListed = index >= 0;
+
+  // The items by their text. Of two with the same text, which no one could tell apart, the first
+  const options = new Map();
+  ((!busy && items) || []).forEach((item) => {
+    const itemText = getDisplayText(item);
+    if (!options.has(itemText)) { options.set(itemText, item); }
+  });
+  const isListed = options.has(text);
 
   /* Hooks */
   // Effects
@@ -79,7 +84,7 @@ export default function RIDEDropdown(props) {
 
   /* Handlers */
   const choose = (e) => {
-    const item = options[e.target.value];
+    const item = options.get(e.target.value);
     if (item !== undefined) { handler?.(item); }
   };
 
@@ -99,8 +104,8 @@ export default function RIDEDropdown(props) {
           <select
             ref={selectRef}
             className={`ride-dropdown-select ${text ? '' : 'placeholder'}`}
-            value={index}
-            disabled={disabled || (!busy && !options.length)}
+            value={text}
+            disabled={disabled || (!busy && !options.size)}
             tabIndex={tabIndex}
             aria-label={label || labelledBy ? undefined : ariaLabel}
             aria-labelledby={labelledBy || (label ? labelId : undefined)}
@@ -114,11 +119,11 @@ export default function RIDEDropdown(props) {
 
             {/* What is shown while it isn't one of the options */}
             {!isListed &&
-              <option value={-1} disabled hidden>{text || placeholder}</option>
+              <option value={text} disabled hidden>{text || placeholder}</option>
             }
 
-            {options.map((item, i) => (
-              <option key={i} value={i}>{getDisplayText(item)}</option>
+            {[...options.keys()].map((itemText) => (
+              <option key={itemText} value={itemText}>{itemText}</option>
             ))}
           </select>
         </Tooltip>
