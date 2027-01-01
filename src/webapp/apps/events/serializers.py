@@ -15,7 +15,7 @@ from config.settings import EVENT_PREFIX
 from .enums import EventSeverity, EventType, Situation
 from .helpers import get_linestring_from_collection, parse_direction_from_text, parse_ride_iso_datetime
 from .models import Event, Note, TrafficImpact, Condition
-from .open511 import DAY_LABELS, ORDERED_DAYS
+from .open511 import DAY_LABELS, ORDERED_DAYS, build_event_description
 from .permissions import get_user_service_areas
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
@@ -504,6 +504,10 @@ class PublicEventSerializer(EventSerializer):
 
 class EventHistorySerializer(EventSerializer, HistorySerializer):
     was_published = None  # not worth querying
+
+    def get_ivr(self, obj):
+        # the stored one is from before the save, with the time of the version before
+        return build_event_description(obj, ivr=True)
 
 
 class EventDiffSerializer(EventSerializer, HistorySerializer):
