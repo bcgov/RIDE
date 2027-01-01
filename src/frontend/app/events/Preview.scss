@@ -69,10 +69,10 @@
     width: 100%;
   }
 
-  .ride-dropdown-button {
-    padding: 0 9px 0 11px;
+  .ride-dropdown-select {
+    padding: 0 37px 0 11px;
 
-    &:not(:hover, [data-open], [data-focus]) {
+    &:not(:hover, :focus-visible) {
       border-color: $Black;
       background: $Grey10;
     }

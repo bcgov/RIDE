@@ -1,139 +1,141 @@
 // React
-import { useEffect, useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 // External imports
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCircleExclamation } from '@fortawesome/pro-regular-svg-icons';
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 
 // Internal imports
-import TruncatedText from './TruncatedText';
+import Spinner from './spinner';
+import Tooltip from './Tooltip';
 
 // Styling
 import './dropdown.scss';
 
-const showMenu = (menu) => menu?.scrollIntoView({ block: 'nearest' });
+const getDisplayText = (item) => {
+  if (!item) { return ''; }
+  return [item.sortingOrder, item.name].filter(Boolean).join(' - ') || item.toString();
+};
+
+// Whether the chosen text is cut off, which a select doesn't tell
+const isTextCut = (select) => {
+  const { font, paddingLeft, paddingRight } = getComputedStyle(select);
+  const context = document.createElement('canvas').getContext('2d');
+  context.font = font;
+  const width = context.measureText(select.selectedOptions[0]?.text || '').width;
+  return width > select.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+};
 
 // Dropdown of plain values or of objects with a name (and sortingOrder). Give it a fixed
-// width where something is beside it, so that nothing moves with the option chosen.
+// width where something is beside it, so that nothing moves with the option chosen. A native
+// select: it opens at what is chosen, and says so to screen readers. The browser draws its list.
 // Props:
 //   label: text at the left; leave it out when the label is elsewhere, and name the
-//     button with aria-label or aria-labelledby
+//     control with aria-label or aria-labelledby
 //   items, value: the options and the selected one
 //   handler: called with the option chosen
 //   placeholder: text while nothing is selected
-//   error: error text under the button; also turns the button red
+//   error: error text under the control; also turns it red
 //   disabled
+//   busy: its options are being looked up. It shows a spinner, and keeps the focus
 //   size: 'small' (32px, default), 'medium' (36px) or 'large' (40px)
-//   scrollToMenu: scrolls the menu into view as it opens, for a dropdown in a scrolling panel
 //   extraClasses: classes on the wrapper
 //   aria-describedby, tabIndex
-// https://headlessui.com/react/menu
 export default function RIDEDropdown(props) {
   /* Setup */
   // Props
   const {
-    label, extraClasses, items, handler, value, placeholder, error, disabled, size = 'small', scrollToMenu,
+    label, extraClasses, items, handler, value, placeholder, error, disabled, busy, size = 'small',
     'aria-label': ariaLabel, 'aria-labelledby': labelledBy, 'aria-describedby': describedBy,
     tabIndex,
   } = props;
 
   const baseId = useId();
   const labelId = `${baseId}-label`;
-  const valueId = `${baseId}-value`;
   const errorId = `${baseId}-error`;
 
-  /* Hooks */
-  // States
-  const [ selected, setSelected ] = useState(value || null);
+  // Refs
+  const selectRef = useRef();
 
-  // Effects
-  useEffect(() => {
-    setSelected(value);
-  }, [value]);
+  // States
+  const [ isCut, setIsCut ] = useState(false);
 
   /* Helpers */
-  const getDisplayText = (target) => {
-    if (!target) return '';
+  const text = getDisplayText(value);
+  const options = (!busy && items) || [];
+  const index = options.findIndex((item) => getDisplayText(item) === text);
+  const isListed = index >= 0;
 
-    let res = '';
-    if (target.sortingOrder) {
-      res += target.sortingOrder;
-    }
+  /* Hooks */
+  // Effects
+  // WebKit says nothing of a choice in the same place of the list as the one before it. When the
+  // options move while the select has the focus, a new focus makes it forget that place
+  useLayoutEffect(() => {
+    const select = selectRef.current;
+    if (document.activeElement !== select) { return; }
+    select.blur();
+    select.focus({ preventScroll: true });
+  }, [isListed, busy]);
 
-    if (target.name) {
-      if (res.length) {
-        res += " - ";
-      }
+  /* Handlers */
+  const choose = (e) => {
+    const item = options[e.target.value];
+    if (item !== undefined) { handler?.(item); }
+  };
 
-      res += target.name
-    }
-
-    return res ? res : target.toString();
-  }
+  const measure = (e) => setIsCut(isTextCut(e.currentTarget));
 
   /* Rendering */
-  const text = getDisplayText(selected);
-
-  // The button is named by its label and its value
-  const nameId = labelledBy || (label && labelId) || (ariaLabel && labelId);
-
   // Main Component
   return (
-    <Menu as="div" className={`ride-dropdown ride-dropdown--${size} ${extraClasses || ''}`}>
+    <div className={`ride-dropdown ride-dropdown--${size} ${extraClasses || ''}`}>
       {label &&
         <p id={labelId} className={'ride-dropdown-label'}>{label}</p>
       }
 
-      {!label && ariaLabel &&
-        <span id={labelId} hidden>{ariaLabel}</span>
-      }
-
       <div className={'ride-dropdown-control'}>
-        <MenuButton
-          disabled={disabled || !items?.length}
-          tabIndex={tabIndex}
-          className="ride-dropdown-button"
-          data-invalid={error ? '' : undefined}
-          aria-labelledby={nameId ? `${nameId} ${valueId}` : undefined}
-          aria-describedby={[describedBy, error && errorId].filter(Boolean).join(' ') || undefined}>
-          <span id={valueId} className={`selected-text ${text ? '' : 'placeholder'}`}>
-            <TruncatedText>{text || placeholder}</TruncatedText>
-          </span>
+        {/* The whole text when it is cut off */}
+        <Tooltip text={isCut ? text : ''}>
+          <select
+            ref={selectRef}
+            className={`ride-dropdown-select ${text ? '' : 'placeholder'}`}
+            value={index}
+            disabled={disabled || (!busy && !options.length)}
+            tabIndex={tabIndex}
+            aria-label={label || labelledBy ? undefined : ariaLabel}
+            aria-labelledby={labelledBy || (label ? labelId : undefined)}
+            aria-describedby={[describedBy, error && errorId].filter(Boolean).join(' ') || undefined}
+            aria-invalid={error ? true : undefined}
+            data-invalid={error ? '' : undefined}
+            aria-busy={busy || undefined}
+            onPointerEnter={measure}
+            onFocus={measure}
+            onChange={choose}>
 
-          {error &&
-            <FontAwesomeIcon icon={faCircleExclamation} aria-hidden="true" className="ride-dropdown-error-icon" />
-          }
+            {/* What is shown while it isn't one of the options */}
+            {!isListed &&
+              <option value={-1} disabled hidden>{text || placeholder}</option>
+            }
 
-          <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className="ride-dropdown-icon" />
-        </MenuButton>
+            {options.map((item, i) => (
+              <option key={i} value={i}>{getDisplayText(item)}</option>
+            ))}
+          </select>
+        </Tooltip>
 
-        {items &&
-          <MenuItems ref={scrollToMenu ? showMenu : undefined} transition className={`ride-dropdown-menu`}>
-            <div className="ride-dropdown-items-wrapper">
-              {items.map((item, index) => (
-                <MenuItem key={index}>
-                  <button
-                    type="button"
-                    className={`ride-dropdown-item ${getDisplayText(item) === text ? 'selected' : ''}`}
-                    onClick={() => {
-                      setSelected(item);
-                      if (handler) {
-                        handler(item);
-                      }
-                    }}>
-                    {getDisplayText(item)}
-                  </button>
-                </MenuItem>
-              ))}
-            </div>
-          </MenuItems>
+        {error &&
+          <FontAwesomeIcon icon={faCircleExclamation} aria-hidden="true" className="ride-dropdown-error-icon" />
+        }
+
+        {busy
+          ? <span className="ride-dropdown-icon"><Spinner size="sm" label="" /></span>
+          : <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className="ride-dropdown-icon" />
         }
 
         {error &&
           <p id={errorId} className={'ride-dropdown-error'}>{error}</p>
         }
       </div>
-    </Menu>
+    </div>
   )
 }

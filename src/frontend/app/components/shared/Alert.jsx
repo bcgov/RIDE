@@ -134,7 +134,7 @@ export default function Alert({ showHint }) {
     const onKeyDown = (e) => {
       const isUndo = e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
       // A field undoes its own text, and an open dialog covers the page's alert
-      const isTaken = e.defaultPrevented || e.repeat || e.target.closest('input, textarea, select') ||
+      const isTaken = e.defaultPrevented || e.repeat || e.target.closest('input, textarea') ||
         (showHint && document.querySelector('dialog[open]'));
       if (!isUndo || isTaken) { return; }
 

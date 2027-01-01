@@ -1,6 +1,6 @@
 @use "../../styles/variables.scss" as *;
 
-// Fills the window and scrolls a tall panel, so the menus in it are never clipped
+// Fills the window and scrolls a tall panel
 .ride-dialog {
   position: fixed;
   inset: 0;

@@ -67,27 +67,36 @@ export default function Tooltip(props) {
   useEffect(() => {
     const wrapper = anchorRef.current;
 
+    let pressed = false; // the focus comes from a press, which a select also shows as visible
     const show = () => setAnchor(wrapper.firstElementChild);
     const hide = () => setAnchor(null);
+    const onPress = () => {
+      pressed = true;
+      hide();
+    };
     const onFocus = (e) => {
       // Keyboard focus only, not the focus a click leaves behind
-      if (e.target.matches(':focus-visible')) { show(); }
+      if (!pressed && e.target.matches(':focus-visible')) { show(); }
+    };
+    const onBlur = () => {
+      pressed = false;
+      hide();
     };
 
     wrapper.addEventListener('pointerenter', show);
     wrapper.addEventListener('pointerleave', hide);
-    wrapper.addEventListener('pointerdown', hide);
+    wrapper.addEventListener('pointerdown', onPress);
     wrapper.addEventListener('keydown', hide);
     wrapper.addEventListener('focusin', onFocus);
-    wrapper.addEventListener('focusout', hide);
+    wrapper.addEventListener('focusout', onBlur);
 
     return () => {
       wrapper.removeEventListener('pointerenter', show);
       wrapper.removeEventListener('pointerleave', hide);
-      wrapper.removeEventListener('pointerdown', hide);
+      wrapper.removeEventListener('pointerdown', onPress);
       wrapper.removeEventListener('keydown', hide);
       wrapper.removeEventListener('focusin', onFocus);
-      wrapper.removeEventListener('focusout', hide);
+      wrapper.removeEventListener('focusout', onBlur);
     };
   }, []);
 

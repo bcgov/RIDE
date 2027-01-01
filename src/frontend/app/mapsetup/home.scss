@@ -70,26 +70,8 @@
       margin-top: -4px;
     }
 
-    .ride-dropdown {
-      .ride-dropdown-control { flex: 1; }
-      .ride-dropdown-menu { left: 0; right: 0; width: auto; transform: none; } // full size for scrollToMenu
-    }
-
-    .loading-select {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      height: 32px;
-      padding: 0 7px;
-      background: $White;
-      border: 1px solid $Divider;
-      border-radius: 4px;
-      font-size: 14px;
-      line-height: 20px;
-      color: $Type-Disabled;
-
-      .spinner-container { width: auto; height: auto; }
-      .spinner-icon { width: 20px; height: 20px; }
+    .ride-dropdown-control {
+      flex: 1;
     }
   }
 }

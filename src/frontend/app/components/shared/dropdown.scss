@@ -10,32 +10,33 @@
   }
 
   &.fixed-width {
-    .ride-dropdown-button {
+    .ride-dropdown-select {
       width: 200px;
     }
   }
 
-  // Holds the button, its menu and the error under it
+  // Holds the select, its icons over it and the error under it
   &-control {
+    // The middle of the select, which the icons are on
+    --ride-dropdown-middle: 16px;
+
     position: relative;
     min-width: 0;
   }
 
-  &-button {
+  &-select {
     @include form-control;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    column-gap: 8px;
-    text-align: left;
+    display: block;
+    appearance: none;
+    padding-right: 35px;  // room for the arrow
+    text-overflow: ellipsis;
     cursor: pointer;
 
     &:hover {
       @include form-control-hover;
     }
 
-    // Open, or focused by keyboard
-    &[data-open], &[data-focus] {
+    &:focus-visible {
       @include form-control-focus;
     }
 
@@ -43,30 +44,37 @@
       @include form-control-disabled;
     }
 
-    &[data-invalid] {
+    &[aria-invalid="true"] {
+      padding-right: 63px;
       border-color: $Error;
     }
 
-    .selected-text {
-      min-width: 0;
-
-      &.placeholder {
-        color: $Type-Disabled;
-      }
+    &.placeholder:not(:hover), &[aria-busy="true"] {
+      color: $Type-Disabled;
     }
 
-    &:hover:not(:disabled) .selected-text.placeholder {
+    // The list keeps its own colours
+    option:not(:disabled) {
+      background: $White;
       color: $Type-Primary;
     }
   }
 
-  &--medium &-button {
+  &--medium &-control {
+    --ride-dropdown-middle: 18px;
+  }
+
+  &--medium &-select {
     height: 36px;
   }
 
-  &--large &-button {
+  &--large &-control {
+    --ride-dropdown-middle: 20px;
+  }
+
+  &--large &-select {
     height: 40px;
-    padding: 0 11px;
+    padding: 0 39px 0 11px;
     font-size: 16px;
     line-height: 24px;
   }
@@ -74,15 +82,33 @@
   &-icon,
   &-error-icon {
     @include form-control-icon;
+    position: absolute;
+    top: var(--ride-dropdown-middle);
+    right: 8px;
+    transform: translateY(-50%);
+    pointer-events: none;
   }
 
   &-icon {
     color: $Type-Secondary;
+
+    .spinner-icon {
+      width: 20px;
+      height: 20px;
+    }
   }
 
   &-error-icon {
-    margin-left: auto;
+    right: 36px;
     color: $Type-Danger;
+  }
+
+  &--large &-icon {
+    right: 12px;
+  }
+
+  &--large &-error-icon {
+    right: 40px;
   }
 
   // a <p>, so reset the global paragraph styles
@@ -95,71 +121,5 @@
   &-label {
     font-size: .875rem;
     margin-right: 1.25rem;
-  }
-
-  &-menu {
-    position: absolute;
-    right: 0;
-    top: 100%;
-    z-index: 10;
-    margin-top: 8px;
-    min-width: 100%;
-    width: 14rem;
-    transform-origin: top right;
-    border-radius: 4px;
-    background-color: $White;
-    box-shadow: $Shadow-depth-8;
-    outline: 1px solid rgba(0, 0, 0, 0.05);
-    transition-property: all;
-    max-height: 300px;
-    overflow-y: auto;
-
-    &[data-closed] {
-      transform: scale(0.95);
-      opacity: 0;
-    }
-
-    &[data-enter] {
-      transition-duration: 100ms;
-      transition-timing-function: ease-out;
-    }
-
-    &[data-leave] {
-      transition-duration: 75ms;
-      transition-timing-function: ease-in;
-    }
-
-    @include reduced-motion {
-      transition: none;
-    }
-
-    &.no-items {
-      visibility: hidden;
-    }
-  }
-
-  &-items-wrapper {
-    padding: 4px 0;
-  }
-
-  &-item {
-    display: block;
-    width: 100%;
-    padding: 6px 8px;
-    font-size: 14px;
-    line-height: 20px;
-    text-align: left;
-    color: $Type-Primary;
-    cursor: pointer;
-
-    &.selected {
-      background-color: $Blue10;
-      color: $BC-Blue;
-    }
-
-    &[data-focus] {
-      background-color: $Grey20;
-      outline: none;
-    }
   }
 }

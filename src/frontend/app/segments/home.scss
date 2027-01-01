@@ -101,7 +101,7 @@
 
   .segments-list {
     height: 100%;
-    isolation: isolate;  // the panels open over its sticky header and menus
+    isolation: isolate;  // the panels open over its sticky header
 
     // Takes the focus when what held it goes; not a control
     &:focus {

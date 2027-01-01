@@ -18,7 +18,6 @@ import RIDEDropdown from '../components/shared/dropdown';
 import FormCard from '../components/shared/FormCard';
 import PanelShell from '../components/shared/PanelShell';
 import RIDETextInput from '../components/shared/textinput';
-import Spinner from '../components/shared/spinner';
 import { placeCallout } from './MapCallout';
 import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries';
 import { selectDistrictById } from '../slices/districts';
@@ -317,7 +316,7 @@ export default function EditChainUp({ feature, pin, serviceAreas, onClose, onCha
 
         <div className='field'>
           <span className='label'>Direction</span>
-          <RIDEDropdown aria-label='Direction' scrollToMenu items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
+          <RIDEDropdown aria-label='Direction' items={DIRECTION_ITEMS} handler={setDirection} value={direction} />
         </div>
 
         <RIDETextInput
@@ -340,17 +339,14 @@ export default function EditChainUp({ feature, pin, serviceAreas, onClose, onCha
       <FormCard title='Location' heading='h3'>
         <div className='field'>
           <span className='label'>Snap to</span>
-          { isPending
-            ? <div className='loading-select'>{snap}<Spinner size='sm' label='' /></div>
-            : <RIDEDropdown
-                aria-label='Snap to'
-                scrollToMenu
-                items={snapItems}
-                // without the distance
-                handler={({ name, candidate }) => pin.moveTo(ll2g(candidate.coords), name.replace(/^(At |.+? of )/, ''))}
-                value={snap}
-                error={shown.location} />
-          }
+          <RIDEDropdown
+            aria-label='Snap to'
+            items={snapItems}
+            busy={isPending}
+            // without the distance
+            handler={({ name, candidate }) => pin.moveTo(ll2g(candidate.coords), name.replace(/^(At |.+? of )/, ''))}
+            value={snap}
+            error={shown.location} />
         </div>
       </FormCard>
     </PanelShell>

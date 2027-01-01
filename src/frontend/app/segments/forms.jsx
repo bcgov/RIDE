@@ -120,7 +120,7 @@ export class RcsForm extends EventForm {
 
   closeOnEscape = (e) => {
     // In a field, or while a row is dragged by keyboard, Escape is for that
-    if (e.key !== 'Escape' || e.target.closest('input, textarea, .event-row-grip[aria-pressed="true"]')) { return; }
+    if (e.key !== 'Escape' || e.target.closest('input, select, textarea, .event-row-grip[aria-pressed="true"]')) { return; }
     this.close();
   }
 

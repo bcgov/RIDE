@@ -48,6 +48,17 @@
     display: flex;
     flex-wrap: wrap;
     gap: 12px 20px;
+    min-width: 0;
+
+    .ride-dropdown {
+      max-width: 100%;
+
+      // Under its label where the two don't fit, as at 400% zoom
+      @media (max-width: 400px) {
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+    }
 
     .ride-dropdown-label {
       margin-right: 12px;
@@ -55,25 +66,27 @@
     }
 
     // The same whatever is chosen, so that the buttons after them stay where they are
-    .ride-dropdown-button {
+    .ride-dropdown-select {
       width: 161px;
+      max-width: 100%;
       height: 37px;
-      padding: 0 11px;
+      padding: 0 39px 0 11px;
       line-height: 21px;
     }
 
     // As the filters of the other lists
-    .users-org-filter .ride-dropdown-button {
+    .users-org-filter .ride-dropdown-select {
       width: 204.5px;
     }
 
-    .ride-dropdown-button:not(:disabled) .selected-text {
+    .ride-dropdown-select:not(:disabled) {
       color: $Grey80;
     }
 
     // This arrow is drawn just above the middle
     .ride-dropdown-icon {
-      margin-bottom: 2px;
+      top: 17.5px;
+      right: 12px;
     }
   }
 
