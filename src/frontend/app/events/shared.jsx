@@ -189,11 +189,12 @@ export function useKeepFocus(rootRef, fallback) {
  *   rowFooter: (item, index) => content under a filled row
  *   renderRow: lays a row out itself (see DraggableRow); Child may then be left out
  *   nextField: selector of the row's field to go to once its item is chosen
+ *   errorId: id of the error of the list as a whole, for its empty row
  *   className: on the list
  */
 export function DraggableRows({
   label, limit=5, itemsSource, Child, childErrors=[], dispatch,
-  section, items=[], noX, noBlank, rowName='row', gripIcon=gripDots, rowFooter, renderRow, nextField, className }) {
+  section, items=[], noX, noBlank, rowName='row', gripIcon=gripDots, rowFooter, renderRow, nextField, errorId, className }) {
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -325,6 +326,7 @@ export function DraggableRows({
                   change={change}
                   update={update}
                   current={current}
+                  errorId={errorId}
                 />
               }
             </DraggableRow>

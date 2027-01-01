@@ -106,8 +106,7 @@ textarea.ride-field-input {
   }
 }
 
-// react-select in the form field style: give the Select className and
-// classNamePrefix "form-select". Two classes deep to hold over its own styles.
+// FormSelect, a react-select. Two classes deep to hold over its own styles.
 .form-select {
   .form-select__control {
     @include form-control;
@@ -178,7 +177,9 @@ textarea.ride-field-input {
     z-index: 2;
   }
 
+  // Lower in a low window, so that it fits between the form's head and footer
   .form-select__menu-list {
+    max-height: min(300px, 35vh, 100vh - 192px);
     padding: 4px 0;
   }
 
@@ -189,17 +190,44 @@ textarea.ride-field-input {
     color: $Type-Primary;
     cursor: pointer;
 
-    &--is-focused {
-      background-color: $Grey20;
-    }
-
     &--is-selected {
       background-color: $Blue10;
       color: $BC-Blue;
     }
 
+    // Also the one under the pointer, which needs no ring
+    &--is-focused {
+      background-color: $Grey20;
+
+      &:not(:hover) {
+        outline: 2px solid $Focus;
+        outline-offset: -2px;
+      }
+    }
+
     &:active {
       background-color: $Grey30;
+    }
+  }
+
+  // These have no shadows and no backgrounds
+  @media (forced-colors: active) {
+    .form-select__control--is-focused {
+      outline: 2px solid Highlight !important;  // over react-select's own
+      outline-offset: 2px;
+    }
+
+    .form-select__menu {
+      border: 1px solid CanvasText;
+    }
+
+    .form-select__option--is-selected {
+      font-weight: 700;
+    }
+
+    .form-select__option--is-focused {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
     }
   }
 }

@@ -1,9 +1,7 @@
-import Select from 'react-select';
-
 import { RestrictionsList } from '../references';
 import { DraggableRows } from '../shared';
 import FormCard from '../../components/shared/FormCard';
-import { FORM_SELECT_COMPONENTS } from '../../components/shared/FormField';
+import { FormSelect } from '../../components/shared/FormField';
 
 
 function Restriction({ id, index, item, change, update, current, }) {
@@ -14,16 +12,13 @@ function Restriction({ id, index, item, change, update, current, }) {
   // Type and value side by side
   return (
     <div className={`event-restriction-fields ${id ? '' : 'blank'}`}>
-      <Select
+      <FormSelect
         name={`restriction ${id}`}
         aria-label={`Restriction ${index + 1}`}
-        className="form-select"
-        classNamePrefix="form-select"
-        components={FORM_SELECT_COMPONENTS}
         placeholder="Select one"
-        value={id ? [{ value: id, label: formLabel }] : null}
+        value={id ? { value: id, label: formLabel } : null}
         options={ RestrictionsList.filter((item) => (
-            item.id > 0 && item.id !== id && !current.includes(item.id)
+            item.id > 0 && (item.id === id || !current.includes(item.id))
           )).map((item) => ({ value: item.id, label: item.formLabel || item.label, savedLabel: item.label }))
         }
           onChange={(changed) => { change(id, { id: changed.value, label: changed.savedLabel }) }}

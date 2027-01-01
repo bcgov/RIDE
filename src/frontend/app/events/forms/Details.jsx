@@ -1,13 +1,10 @@
 // React
 import { useId } from 'react';
 
-// External imports
-import Select from 'react-select';
-
 // Internal imports
 import { FORM_CATEGORIES, FORM_CATEGORY_PHRASE, FORM_PHRASES, PHRASES_LOOKUP } from "../references";
 import FormCard from '../../components/shared/FormCard';
-import FormField, { FieldSelect, FORM_SELECT_COMPONENTS } from '../../components/shared/FormField';
+import FormField, { FieldSelect, FormSelect } from '../../components/shared/FormField';
 import RadioTiles from '../../components/shared/RadioTiles';
 
 const SEVERITIES = [
@@ -80,15 +77,11 @@ export default function Details({ errors, event, dispatch, lockedCategory }) {
 
       <FormField label="Situation" htmlFor={situationId} error={errors.situation}>
         {({ describedBy }) => (
-          <Select
+          <FormSelect
             inputId={situationId}
-            className="form-select"
-            classNamePrefix="form-select"
-            components={FORM_SELECT_COMPONENTS}
-            aria-invalid={!!errors.situation}
-            aria-errormessage={errors.situation ? describedBy : undefined}
+            errorId={errors.situation ? describedBy : undefined}
             value={event.details.situation
-              ? [{ value: event.details.situation, label: PHRASES_LOOKUP[event.details.situation] }]
+              ? { value: event.details.situation, label: PHRASES_LOOKUP[event.details.situation] }
               : null}
             placeholder="Select one"
             onChange={(changed, action) => {

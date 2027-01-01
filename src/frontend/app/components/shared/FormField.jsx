@@ -1,9 +1,9 @@
 // React
-import { useId } from 'react';
+import { useId, useRef, useState } from 'react';
 
 // External imports
 import { Field, Label, Description, Input, Select } from '@headlessui/react';
-import { components } from 'react-select';
+import ReactSelect, { components } from 'react-select';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCircleExclamation } from '@fortawesome/pro-regular-svg-icons';
 
@@ -39,10 +39,101 @@ function SelectContainer(props) {
   return <components.SelectContainer {...props} innerProps={{ ...innerProps, onKeyDown }} />;
 }
 
-// Pass as `components` to a react-select with classNamePrefix "form-select"
-export const FORM_SELECT_COMPONENTS = {
-  DropdownIndicator: ChevronIndicator, IndicatorSeparator: null, SelectContainer,
+// react-select gives an error as aria-errormessage, which few screen readers read, so it goes
+// before the description as well. What opens is a list, not a menu
+function SelectInput(props) {
+  const error = props.selectProps['aria-errormessage'];
+  return (
+    <components.Input
+      {...props}
+      aria-haspopup="listbox"
+      aria-describedby={[error, props['aria-describedby']].filter(Boolean).join(' ') || undefined} />
+  );
+}
+
+// Browsers add a scrollable list to the tab order unless it has a tabindex
+function SelectList(props) {
+  return <components.MenuList {...props} innerProps={{ ...props.innerProps, tabIndex: -1 }} />;
+}
+
+// As the list scrolls into view, an option can come under the pointer: the second press of a
+// double click on the field doesn't choose it
+function SelectOption(props) {
+  const { innerProps } = props;
+  const onClick = (e) => { if (e.detail < 2) { innerProps.onClick?.(e); } };
+
+  return <components.Option {...props} innerProps={{ ...innerProps, onClick }} />;
+}
+
+const FORM_SELECT_COMPONENTS = {
+  DropdownIndicator: ChevronIndicator, IndicatorSeparator: null, Input: SelectInput, MenuList: SelectList,
+  Option: SelectOption, SelectContainer,
 };
+
+const hasSameOptions = (a, b) => (
+  a.length === b.length && a.every((option, i) => Object.keys(option).every((key) => option[key] === b[i][key]))
+);
+
+// Searchable dropdown in the form field style: a react-select, whose props it takes. It opens
+// at the value when that is among the options. Enter chooses; Tab only leaves, so that looking
+// through a list changes nothing.
+// Props: value: the chosen { value, label }, or null; onChange: not called for the one that is
+//   chosen already; errorId: the id of its error, if it has one; any other props go on the
+//   react-select
+export function FormSelect(props) {
+  /* Setup */
+  // Props
+  const { value, options: given, onChange, errorId, ...rest } = props;
+
+  // Refs
+  const selectRef = useRef();
+
+  // The one that is chosen as it was saved, which an administrator can have renamed since
+  const current = given.map((option) => (option.value === value?.value ? { ...option, ...value } : option));
+
+  // States
+  // The same objects while nothing in them changes: with new ones, a list that is open goes
+  // back to its first option
+  const [options, setOptions] = useState(current);
+  if (!hasSameOptions(options, current)) { setOptions(current); }
+
+  // The option itself, which react-select looks for
+  const chosen = value && (options.find((option) => option.value === value.value) || value);
+
+  /* Handlers */
+  // Scrolls an open list into view, as react-select doesn't look for the panel it is in
+  const showList = () => {
+    requestAnimationFrame(() => selectRef.current?.menuListRef?.scrollIntoView({ block: 'nearest' }));
+  };
+
+  // Back to the field, which the list can have pushed out of view, if it still has the focus
+  const showField = () => {
+    requestAnimationFrame(() => {
+      const field = selectRef.current?.controlRef;
+      if (field?.contains(document.activeElement)) { field.scrollIntoView({ block: 'nearest' }); }
+    });
+  };
+
+  /* Rendering */
+  // Main Component
+  return (
+    <ReactSelect
+      ref={selectRef}
+      tabSelectsValue={false}
+      menuShouldScrollIntoView={false}
+      onMenuOpen={showList}
+      onMenuClose={showField}
+      {...rest}
+      className="form-select"
+      classNamePrefix="form-select"
+      components={FORM_SELECT_COMPONENTS}
+      aria-invalid={errorId ? true : undefined}
+      aria-errormessage={errorId}
+      value={chosen}
+      options={options}
+      onChange={(option, action) => { if (option?.value !== value?.value) { onChange(option, action); } }} />
+  );
+}
 
 // Text field in the form field style, with an icon when its FormField has an error.
 // A field that can't have an error can use the ride-field-input class alone.

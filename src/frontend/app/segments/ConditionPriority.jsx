@@ -1,30 +1,26 @@
 // React
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 // External imports
 import { useSelector } from 'react-redux';
-import Select from 'react-select';
 import { faGripDots } from '@fortawesome/pro-solid-svg-icons';
 
 // Internal imports
 import FormCard from '../components/shared/FormCard';
-import { FORM_SELECT_COMPONENTS } from '../components/shared/FormField';
+import { FormSelect } from '../components/shared/FormField';
 import { DraggableRows } from '../events/shared';
 import { selectAllConditions } from '../slices/conditions';
 
 // The condition of a row, or the empty dropdown that adds one (id 0)
-function ConditionSelect({ id, index, item, change, current, itemsSource }) {
+function ConditionSelect({ id, index, item, change, current, itemsSource, errorId }) {
   return (
-    <Select
+    <FormSelect
       aria-label={id ? `Condition ${index + 1}` : 'Add a condition'}
-      className="form-select"
-      classNamePrefix="form-select"
-      components={FORM_SELECT_COMPONENTS}
+      errorId={errorId}
       placeholder="Add a condition"
-      menuPlacement="auto"
       value={id ? { value: id, label: item.label } : null}
       options={itemsSource
-        .filter((condition) => !current.includes(condition.id))
+        .filter((condition) => condition.id === id || !current.includes(condition.id))
         .map((condition) => ({ value: condition.id, label: condition.label }))
       }
       onChange={(changed) => change(id, { id: changed.value, label: changed.label })} />
@@ -51,6 +47,7 @@ function renderRow({ index, isBlank, grip, remove, children }) {
 export default function ConditionPriority({ errors, event, dispatch }) {
   /* Hooks */
   const cardRef = useRef();
+  const errorId = useId();
   const conditions = useSelector(selectAllConditions);
 
   const count = event.conditions.length;
@@ -81,10 +78,11 @@ export default function ConditionPriority({ errors, event, dispatch }) {
           items={event.conditions}
           dispatch={dispatch}
           section="conditions"
+          errorId={error ? errorId : undefined}
           renderRow={renderRow} />
 
         {error &&
-          <p className="ride-field-message ride-field-error">
+          <p id={errorId} className="ride-field-message ride-field-error">
             {error}
           </p>
         }
