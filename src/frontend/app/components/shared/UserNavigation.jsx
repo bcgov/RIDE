@@ -19,7 +19,9 @@ export default function UserNavigation(props) {
   const { authContext } = props;
 
   const isAdmin = !!authContext?.is_superuser;
-  const release = `${DEPLOYMENT_TAG || ''}${RELEASE || ''}`;
+  // DEV is tagged with a full commit hash, which is shortened as Git does. PROD has a tag and a release name
+  const tag = DEPLOYMENT_TAG.replace(/^sha-([0-9a-f]{7})[0-9a-f]*$/, '$1');
+  const release = [tag, RELEASE].filter(Boolean).join(' ');
 
   /* Rendering */
   // Main Component
