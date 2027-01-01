@@ -198,7 +198,8 @@ function canEditStart(event, authContext, serviceAreaBoundaries) {
 const ERROR_VALUES = {
   direction: (event) => event.details.direction,
   category: (event) => event.details.category,
-  situation: (event) => event.details.situation,
+  // 0 on a new event, and null once a category is chosen: both are empty
+  situation: (event) => event.details.situation || null,
   nextUpdate: (event) => event.timing.nextUpdate,
   startTime: (event) => event.timing.startTime,
   endTime: (event) => event.timing.endTime,
