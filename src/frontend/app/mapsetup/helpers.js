@@ -1,5 +1,6 @@
 import * as turf from '@turf/turf';
 
+import { getAliases } from '../shared/helpers';
 import { SNAP_SOURCES, roadLabel } from './EditChainUp';
 
 /* DBC22-7831: shared by the Map Setup page and its avalanche areas layer */
@@ -88,7 +89,7 @@ export function isLookingUp(editor) {
 export function getRoadName(location) {
   // nothing until the road is known
   if (!location?.name) { return ''; }
-  return roadLabel(location);
+  return roadLabel({ name: location.name, alias: getAliases(location)[0] });
 }
 
 /* `coords` and `route` are lng/lat */
