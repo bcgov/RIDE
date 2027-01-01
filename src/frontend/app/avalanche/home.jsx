@@ -50,7 +50,7 @@ const NOT_LISTED = { type: 'info', message: 'This event is no longer in the list
 
 const COLUMNS = [
   { key: 'event', label: 'Active avalanche events', minWidth: 240 },
-  { key: 'situation', label: 'Situation and type', width: 344, minWidth: 230 },
+  { key: 'situation', label: 'Situation and type', width: 344, minWidth: 248 },  // fits in bold too
   { key: 'first', label: 'First reported', width: 216, minWidth: 180 },
   { key: 'last', label: 'Last updated', width: 216, minWidth: 180 },
   { key: 'next', label: 'Next update', width: 216, minWidth: 180 },
@@ -66,9 +66,10 @@ function getEmptyText(rows, loaded, loadError, filtered) {
   return filtered ? 'No active avalanche events match these filters.' : 'No active avalanche events';
 }
 
-// The length of a draft, along its area between the chosen points. Undefined for any other event
+// The length of a draft, along its area between the chosen points. Undefined for an event with a
+// line of its own, as its length is the one shown everywhere else
 function getDraftKm(event, areas) {
-  if (!event?.location.avalanche || event.preview) { return undefined; }
+  if (!event?.location.avalanche || event.preview || event.geometry) { return undefined; }
 
   const { area: areaId, start, end } = event.location.avalanche;
   return lengthKm(areas.find((area) => area.id === areaId), start, end) ?? undefined;
