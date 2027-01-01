@@ -198,8 +198,26 @@
   }
 }
 
-// Toasts keep clear of the buttons of the edit panel: centred on what it leaves of the window,
-// or above its footer where that is too narrow for them. They move in the panel's time
+// Toasts keep clear of the buttons of the panels: centred on what a panel leaves of the window,
+// or above its footer where that is too narrow for them. They move in the panel's time. The
+// edit panel comes last, as it lies over the conditions panel
+:root:has(.segments-home .conditions-panel) {
+  --alert-motion: 240ms #{$Anim-enter};
+
+  &:has(.segments-home .conditions-panel[data-slide="closing"]) {
+    --alert-motion: 120ms ease-in;
+  }
+}
+
+:root:has(.segments-home .conditions-panel:not([data-closed])) {
+  --alert-shift: -185px;
+
+  @media (max-width: 767px) {
+    --alert-shift: 0px;
+    --alert-lift: 64px;
+  }
+}
+
 :root:has(.segments-home > .rcs-panel) {
   --alert-motion: 240ms #{$Anim-enter};
 
