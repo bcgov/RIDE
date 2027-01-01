@@ -121,6 +121,9 @@ export default function DateTimePopover(props) {
     };
   }, [anchorRef]);
 
+  // With the field, which moves when a message over it goes
+  useLayoutEffect(() => place(ref.current, anchorRef.current));
+
   useEffect(() => {
     if (focusDay) { dayRef.current.focus(); }
   }, [focusDay]);

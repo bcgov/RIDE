@@ -34,11 +34,21 @@ function InEffect({ errors, event, dispatch }) {
   const endId = useId();
   const ongoingId = useId();
 
+  // States
+  // Whether a field holds a change that isn't in the event yet
+  const [startChanging, setStartChanging] = useState(false);
+  const [endChanging, setEndChanging] = useState(false);
+
   /* Rendering */
+  // They go with the first change to a date: going on blur, they would move the fields
+  // under the mouse and lose the click
+  const startError = !startChanging && errors.startTime;
+  const endError = !startChanging && !endChanging && errors.inEffect;
+
   // Main Component
   return (
     <FormCard title="In effect" className="event-in-effect-card" bodyClassName="event-in-effect-body">
-      <FormField label="Start date" htmlFor={startId} error={errors.startTime}>
+      <FormField label="Start date" htmlFor={startId} error={startError}>
         {({ describedBy }) => (
           <DateTimeField
             id={startId}
@@ -46,12 +56,13 @@ function InEffect({ errors, event, dispatch }) {
             value={timing.startTime}
             timeZone={timeZone}
             describedBy={describedBy}
-            invalid={!!errors.startTime}
+            invalid={!!startError}
+            onChanging={setStartChanging}
             onChange={(value) => dispatch({ type: 'set', value: { startTime: value, section: 'timing' } })} />
         )}
       </FormField>
 
-      <FormField label="End date" htmlFor={endId} error={errors.inEffect}>
+      <FormField label="End date" htmlFor={endId} error={endError}>
         {({ describedBy }) => <>
           <DateTimeField
             id={endId}
@@ -60,7 +71,8 @@ function InEffect({ errors, event, dispatch }) {
             value={timing.endTime}
             timeZone={timeZone}
             describedBy={[ongoingId, describedBy].filter(Boolean).join(' ')}
-            invalid={!!errors.inEffect}
+            invalid={!!endError}
+            onChanging={setEndChanging}
             onChange={(value) => dispatch({
               type: 'set',
               value: { endTime: value, ongoing: !value, section: 'timing' },

@@ -37,6 +37,9 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition, 
   const eventKey = `${event.id} ${event.version}`;
   const [shown, setShown] = useState(() => initialShown(timing));
   const [shownKey, setShownKey] = useState(eventKey);
+  // Whether a field holds a change that isn't in the event yet
+  const [nextChanging, setNextChanging] = useState(false);
+  const [endChanging, setEndChanging] = useState(false);
 
   // Another event or version loaded
   if (shownKey !== eventKey) {
@@ -107,13 +110,19 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition, 
   };
 
   /* Rendering */
+  // The errors go with the first change to a date: going on blur, they would move the fields
+  // under the mouse and lose the click
+  const nextError = !nextChanging && errors.nextUpdate;
+  const endError = !endChanging && errors.endTime;
+
   // Neither is set, which is an error of both fields
-  const timingError = !timing.nextUpdate && !timing.endTime && errors['Manage Timing By'];
+  const isUnset = !timing.nextUpdate && !timing.endTime && !nextChanging && !endChanging;
+  const timingError = isUnset && errors['Manage Timing By'];
   const describe = (describedBy) => [timingError && timingErrorId, describedBy].filter(Boolean).join(' ') || undefined;
 
   // Sub components
   const nextField = (
-    <FormField label="Next update" htmlFor={nextId} error={errors.nextUpdate}>
+    <FormField label="Next update" htmlFor={nextId} error={nextError}>
       {({ describedBy }) => (
         <DateTimeField
           id={nextId}
@@ -121,7 +130,8 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition, 
           value={timing.nextUpdate}
           timeZone={timeZone}
           describedBy={describe(describedBy)}
-          invalid={!!(errors.nextUpdate || timingError)}
+          invalid={!!(nextError || timingError)}
+          onChanging={setNextChanging}
           onChange={setNextUpdate}
           onClear={clearNextUpdate} />
       )}
@@ -173,7 +183,7 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition, 
       {showNext && nextField}
 
       {showEnd &&
-        <FormField label="End time" htmlFor={endId} error={errors.endTime}>
+        <FormField label="End time" htmlFor={endId} error={endError}>
           {({ describedBy }) => (
             <DateTimeField
               id={endId}
@@ -181,8 +191,9 @@ export default function EventTiming({ errors, event, dispatch, isRoadCondition, 
               value={timing.endTime}
               timeZone={timeZone}
               describedBy={describe(describedBy)}
-              invalid={!!(errors.endTime || timingError)}
+              invalid={!!(endError || timingError)}
               inputRef={endRef}
+              onChanging={setEndChanging}
               onChange={setEndTime} />
           )}
         </FormField>

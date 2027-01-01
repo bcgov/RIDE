@@ -1,5 +1,5 @@
 // React
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 // External imports
 import { format } from 'date-fns';
@@ -39,6 +39,8 @@ function toLocalValue(value, timeZone) {
 //   onChange: called on leaving the field, Enter, the calendar's check button or, with
 //     dateOnly, picking a day, with the new TZDate, or null when cleared
 //   onClear: optional; called instead of onChange(null) by the clear button
+//   onChanging: optional; called with whether the field holds a change that isn't passed on
+//     yet. An error about the value can go by it, without waiting for the field to be left
 //   label: accessible name; also names the clear button ("Clear next update")
 //   labelledBy: id of a visible label; used instead of label for the input
 //   describedBy: ids of hints and errors for the input
@@ -50,8 +52,8 @@ export default function DateTimeField(props) {
   /* Setup */
   // Props
   const {
-    id, value, timeZone, dateOnly, endOfDay, onChange, onClear, label, labelledBy, describedBy, invalid,
-    placeholder = dateOnly ? 'Select a date' : 'Select a date and time', inputRef, className,
+    id, value, timeZone, dateOnly, endOfDay, onChange, onClear, onChanging, label, labelledBy, describedBy,
+    invalid, placeholder = dateOnly ? 'Select a date' : 'Select a date and time', inputRef, className,
   } = props;
 
   const baseId = useId();
@@ -81,6 +83,14 @@ export default function DateTimeField(props) {
     setSynced(local);
     setDraft(local);
   }
+
+  const changing = typed !== null || typedTime !== null || draft !== local;
+
+  // Effects
+  useEffect(() => {
+    onChanging?.(changing);
+    return () => onChanging?.(false);
+  }, [changing, onChanging]);
 
   const now = tzUnaware(clock, timeZone);
 
@@ -207,7 +217,7 @@ export default function DateTimeField(props) {
   };
 
   const onInputKeyDown = (e) => {
-    if (e.key === 'Enter' && (typed !== null || typedTime !== null || draft !== local)) {
+    if (e.key === 'Enter' && changing) {
       e.preventDefault();
       commit();
     } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
