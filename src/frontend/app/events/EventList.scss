@@ -1,0 +1,74 @@
+@use "../styles/variables.scss" as *;
+
+// The scrollbar has its own 8px at the right
+@mixin scrolls {
+  overflow-y: auto;
+  @include slim-scrollbar(0px, 3px);
+}
+
+.events-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  &-top {
+    flex: none;
+    padding: 12px 12px 4px;
+  }
+
+  &-body {
+    flex: 1 0 auto;
+    padding: 4px 4px 32px 12px;
+  }
+
+  // The filters, the search and the count stay in view while the cards scroll
+  @media (min-height: 500px) {
+    .events-list-body {
+      flex-shrink: 1;
+      min-height: 0;
+      @include scrolls;
+    }
+  }
+
+  // No room for a whole card under them: they scroll too
+  @media (max-height: 499px) {
+    @include scrolls;
+
+    .events-list-top {
+      padding-right: 4px;
+    }
+  }
+
+  // The number of events and, at the right, the filters that are on
+  &-count {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 16px;
+    margin-top: 8px;
+    color: $Type-Secondary;
+    @include type-label;
+
+    output {
+      flex: none;
+    }
+  }
+
+  &-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  // a <p>, so reset the global paragraph styles
+  &-empty {
+    max-width: none;
+    margin: 24px 12px;
+    text-align: center;
+    color: $Type-Secondary;
+    @include type-small-body;
+  }
+}

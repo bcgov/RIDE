@@ -1,5 +1,5 @@
 // React
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 // Navigation
@@ -7,12 +7,16 @@ import { useNavigate, useSearchParams } from "react-router";
 
 // Internal imports
 import { AlertContext, AuthContext } from "../contexts.js";
+import Button from '../components/shared/Button';
+import ConfirmDialog from '../components/shared/ConfirmDialog';
 import RIDEDropdown from '../components/shared/dropdown';
-import RIDETextInput from '../components/shared/textinput';
-import RIDEModal from "../components/shared/modal";
+import { FieldInput } from '../components/shared/FormField';
+import IconButton from '../components/shared/IconButton';
+import ListPage, { ListTable } from '../components/shared/ListPage';
+import Tooltip from '../components/shared/Tooltip';
 import EditUserForm from "./forms/editUser";
 import OrgForm from "./forms/orgForm";
-import Spinner from "../components/shared/spinner.jsx";
+import { getProviderName, getUserDisplayName, getUserId } from './helpers';
 import { rememberReturnPath } from "../shared/helpers";
 
 import {
@@ -23,12 +27,38 @@ import { updateUser, refreshUsers, selectAllUsers, userStatus, userError } from 
 import { selectAllServiceAreas } from '../slices/serviceAreas';
 
 // External imports
+import { TZDate } from '@date-fns/tz';
+import { format } from 'date-fns';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faEdit, faTrashCan, faBan, faPlus } from '@fortawesome/pro-regular-svg-icons';
-import { faArrowUpLong } from '@fortawesome/pro-solid-svg-icons';
+import {
+  faArrowDown19, faArrowDownAZ, faBan, faCheck, faEdit, faPlus, faTrashCan,
+} from '@fortawesome/pro-regular-svg-icons';
+import { faMagnifyingGlass } from '@fortawesome/pro-solid-svg-icons';
 
 // Styling
 import './home.scss';
+
+const TIME_ZONE = 'America/Vancouver';
+
+// Widths are the least each column needs; on a wider page they all grow in proportion
+const COLUMNS = [
+  { key: 'name', label: 'Name', width: 230 },
+  { key: 'id', label: 'ID', width: 138 },
+  { key: 'email', label: 'Email', width: 184 },
+  { key: 'organization', label: 'Organization', width: 154 },
+  { key: 'role', label: 'Role', width: 111 },
+  { key: 'created', label: 'Created', width: 111 },
+  { key: 'lastLogin', label: 'Last login', width: 101 },
+  { key: 'actions', hiddenLabel: 'Actions', width: 131 },
+];
+
+const DATE_COLUMNS = new Set(['created', 'lastLogin']);
+
+// Every column but the buttons; names sort by first name, then last
+const SORT_OPTIONS = COLUMNS.filter(({ label }) => label).map(({ key, label }) => ({
+  key,
+  name: key === 'name' ? 'First name' : label,
+}));
 
 export function meta() {
   return [
@@ -49,10 +79,18 @@ export default function Home() {
 
   // States
   const [ processedUsers, setProcessedUsers ] = useState([]);
-  const [ sortKey, setSortKey ] = useState('Name');
+  const [ sortKey, setSortKey ] = useState('name');
   const [ selectedOrg, setSelectedOrg ] = useState('All organizations');
   const [ searchText, setSearchText ] = useState('');
   const [ linkedUserId, setLinkedUserId ] = useState(null);  // DBC22-6697: show only the linked user
+  const [ editedUserId, setEditedUserId ] = useState(null);
+  const [ enabledMessage, setEnabledMessage ] = useState(null);  // { text }, once a user is enabled
+  const [ orgForm, setOrgForm ] = useState(null);  // 'add', 'edit' or closed
+  const [ deletingOrg, setDeletingOrg ] = useState(null);  // the organization to confirm deleting
+
+  // The forms on screen, also while they fade out
+  const [ shownUserId, dropUserForm ] = useLast(editedUserId);
+  const [ shownOrgForm, dropOrgForm ] = useLast(orgForm);
 
   // Refs
   // DBC22-6697: access request email links; "Grant permission" (?grant=) also assigns the requested organization,
@@ -61,6 +99,12 @@ export default function Home() {
     userId: searchParams.get('grant') || searchParams.get('user'),
     grant: searchParams.has('grant'),
   });
+  const togglingUserIdRef = useRef(null);  // being enabled or disabled
+  const isMountedRef = useRef(false);
+  const editedUserIdRef = useRef();
+  editedUserIdRef.current = editedUserId;
+
+  const needsOrgId = useId();
 
   // Selectors
   const serviceAreas = useSelector(selectAllServiceAreas);
@@ -80,17 +124,27 @@ export default function Home() {
     if (!authContext.username) {
       // Redirect to landing page if not logged in, returning here after login
       rememberReturnPath();
-      navigate('/');
+      navigate('/', { replace: true });
 
     // Redirect to first page if not superuser
     } else if (!authContext.is_superuser) {
-      navigate('/events/');
+      navigate('/events/', { replace: true });
     }
   }, [authContext]);
 
   useEffect(() => {
-    dispatch(refreshUsers());
+    if (authContext?.is_superuser) { dispatch(refreshUsers()); }
+  }, [authContext]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
   }, []);
+
+  // Once the dialog is open, as that leaves out a message the page already showed
+  useEffect(() => {
+    if (enabledMessage) { setAlertContext({ type: 'success', message: enabledMessage.text }); }
+  }, [enabledMessage, setAlertContext]);
 
   useEffect(() => {
     filterAndSortUsers();
@@ -137,8 +191,7 @@ export default function Home() {
   /* Helpers */
   const formatDate = (dateString) => {
     if (!dateString) return '';
-    const date = new Date(dateString);
-    return date.toISOString().split('T')[0];
+    return format(new TZDate(dateString, TIME_ZONE), 'dd-MMM-yyyy');
   };
 
   const getUserRole = (user) => {
@@ -168,31 +221,31 @@ export default function Home() {
 
       // Determine values based on column key
       switch (key) {
-        case 'Name':
+        case 'name':
           valueA = `${a.first_name}${a.last_name}`.toLowerCase();
           valueB = `${b.first_name}${b.last_name}`.toLowerCase();
           break;
-        case 'ID':
-          valueA = a.social_username?.toLowerCase();
-          valueB = b.social_username?.toLowerCase();
+        case 'id':
+          valueA = getUserId(a).toLowerCase();
+          valueB = getUserId(b).toLowerCase();
           break;
-        case 'Email':
+        case 'email':
           valueA = a.email?.toLowerCase();
           valueB = b.email?.toLowerCase();
           break;
-        case 'Organization':
+        case 'organization':
           valueA = getUserOrganizationName(a).toLowerCase();
           valueB = getUserOrganizationName(b).toLowerCase();
           break;
-        case 'Role':
+        case 'role':
           valueA = getUserRole(a);
           valueB = getUserRole(b);
           break;
-        case 'Created':
+        case 'created':
           valueA = a.date_joined ? new Date(a.date_joined).getTime() : 0;
           valueB = b.date_joined ? new Date(b.date_joined).getTime() : 0;
           break;
-        case 'Last Login':
+        case 'lastLogin':
           valueA = a.last_login ? new Date(a.last_login).getTime() : 0;
           valueB = b.last_login ? new Date(b.last_login).getTime() : 0;
           break;
@@ -232,10 +285,10 @@ export default function Home() {
     if (searchText) {
       const lowerSearchText = searchText.toLowerCase();
       filteredUsers = filteredUsers.filter(user =>
-        user?.social_username.toLowerCase().includes(lowerSearchText) ||
-        user?.username.toLowerCase().includes(lowerSearchText) ||
-        `${user?.first_name} ${user?.last_name}`.toLowerCase().includes(lowerSearchText) ||
-        user?.email.toLowerCase().includes(lowerSearchText)
+        user.social_username?.toLowerCase().includes(lowerSearchText) ||
+        user.username.toLowerCase().includes(lowerSearchText) ||
+        `${user.first_name} ${user.last_name}`.toLowerCase().includes(lowerSearchText) ||
+        user.email.toLowerCase().includes(lowerSearchText)
       );
     }
 
@@ -247,9 +300,6 @@ export default function Home() {
   }
 
   /* Handlers */
-  const getUserDisplayName = (user) =>
-    `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email || user.username;
-
   const grantRequestedOrg = (user) => {
     const name = getUserDisplayName(user);
 
@@ -317,18 +367,27 @@ export default function Home() {
         throw result;
       }
 
-      setAlertContext({
-        type: 'success',
-        message: 'User successfully enabled',
-      })
+      // Disabling cleared the user's organization, so offer to set it again,
+      // unless another user is being edited by now
+      const isEditing = editedUserIdRef.current != null;
+      if (!isEditing) { setEditedUserId(user.id); }
+
+      const needsOrg = !isEditing && isMountedRef.current && !result.payload.organizations?.length;
+      const text = `User successfully enabled${needsOrg ? '. Select an organization.' : ''}`;
+      if (isMountedRef.current) {
+        setEnabledMessage({ text });
+      } else {
+        setAlertContext({ type: 'success', message: text });
+      }
 
     }).catch(error => {
       console.error(error);
+      setAlertContext({ message: `${getUserDisplayName(user)} could not be enabled. Please try again.` });
     });
   }
 
   const disableUserHandler = (user) => {
-    dispatch(
+    return dispatch(
       updateUser({ id: user.id, is_active: false })
     ).then(result => {
       if (result.error) {
@@ -338,24 +397,40 @@ export default function Home() {
       setAlertContext({
         type: 'success',
         message: `User successfully disabled`,
-        undoHandler: () => undoDisableUser(result, user.organizations)
+        undoHandler: () => undoDisableUser(user)
       });
 
     }).catch(error => {
       console.error(error);
+      setAlertContext({ message: `${getUserDisplayName(user)} could not be disabled. Please try again.` });
     });
   }
 
-  const undoDisableUser = (action, organizations) => {
-    dispatch(updateUser({
-      id: action.payload.id,
-      is_active: true,
-      organizations
-    }));
+  const toggleActiveHandler = (user) => {
+    // Not again while the first click is saving, which would report a failure
+    if (togglingUserIdRef.current === user.id) { return; }
+
+    togglingUserIdRef.current = user.id;
+    const toggle = user.is_active ? disableUserHandler : enableUserHandler;
+    toggle(user).finally(() => { togglingUserIdRef.current = null; });
   }
 
-  const removeOrgHandler = () => {
-    dispatch(deleteOrganization(selectedOrg.id)).then((result) => {
+  const undoDisableUser = (user) => {
+    dispatch(updateUser({
+      id: user.id,
+      is_active: true,
+      organizations: user.organizations
+    })).then(result => {
+      if (result.error) {
+        console.error(result);
+        setAlertContext({ message: `${getUserDisplayName(user)} could not be enabled. Please try again.` });
+      }
+    });
+  }
+
+  const removeOrgHandler = (org) => {
+    setDeletingOrg(null);
+    dispatch(deleteOrganization(org.id)).then((result) => {
       if (result.error) {
         throw result;
       }
@@ -363,7 +438,7 @@ export default function Home() {
       setAlertContext({
         type: 'success',
         message: `Organization successfully deleted`,
-        undoHandler: () => undoRemoveOrgHandler(selectedOrg)
+        undoHandler: () => undoRemoveOrgHandler(org)
       });
 
       setSelectedOrg('All organizations');
@@ -375,6 +450,7 @@ export default function Home() {
         });
       } else {
         console.error(error);
+        setAlertContext({ message: `${org.name} could not be deleted. Please try again.` });
       }
     });
   }
@@ -389,167 +465,222 @@ export default function Home() {
     };
 
     dispatch(addOrUpdateOrganization(payload)).then((result) => {
+      if (result.error) {
+        throw result;
+      }
+
       setSelectedOrg(result.payload);
+
+    }).catch(error => {
+      console.error(error);
+      setAlertContext({ message: `${org.name} could not be restored. Add it again from Add organization.` });
     });
   }
 
   /* Rendering */
+  // Only for superusers, who are not known until the session loads
+  if (!authContext?.is_superuser) { return null; }
+
   // Sub Components
-  const columns = [
-    'Name',
-    'ID',
-    'Email',
-    'Organization',
-    'Role',
-    'Created',
-    'Last Login'
-  ]
+  const columns = COLUMNS.map((column) => (column.key === sortKey ? {
+    ...column,
+    label: (
+      <span className="users-sorted">
+        {column.label}
+        <FontAwesomeIcon icon={DATE_COLUMNS.has(column.key) ? faArrowDown19 : faArrowDownAZ} aria-hidden="true" />
+        <span className="ride-list-hidden">sorted ascending</span>
+      </span>
+    ),
+  } : column));
 
-  return (
-    <div className='users-home'>
-      <div className={'toolbar'}>
-        <div className={'left'}>
-          <RIDETextInput label={'Search:'} extraClasses={'extra-margin-right'} value={searchText} handler={searchHandler} maxLength={100} />
+  // Edit and Delete act on the organization chosen in the filter, and stay greyed out until there is one
+  const needsOrg = selectedOrg === 'All organizations';
+  const needsOrgText = 'Select an organization first';
+  const orgActionProps = {
+    variant: 'tertiary',
+    'aria-disabled': needsOrg || undefined,
+    'aria-describedby': needsOrg ? needsOrgId : undefined,
+  };
 
-          <RIDEDropdown
-            label={'Organization'}
-            extraClasses={'extra-margin-right'}
-            items={['All organizations', ...orgs]}
-            handler={orgFilterHandler}
-            value={selectedOrg} />
-
-          <RIDEDropdown
-            label={'Sort'}
-            extraClasses={'extra-margin-right'}
-            items={columns}
-            handler={(column) => setSortKey(column)}
-            value={'Name'} />
-        </div>
-
-        <div className={'right'}>
-          <RIDEModal
-            title={'Add RIDE organization'}
-            confirmBtnText={'Add organization'}
-            openButton={
-              <div className={'toolbar-btn'}><FontAwesomeIcon icon={faPlus} /> <span>Add organization</span></div>
-            }>
-
-            <OrgForm areas={serviceAreas} />
-          </RIDEModal>
-
-          {selectedOrg && selectedOrg !== 'All organizations' &&
-            <RIDEModal
-              title={'Edit RIDE organization'}
-              confirmBtnText={'Update organization'}
-              openButton={
-              <div className={'toolbar-btn'}><FontAwesomeIcon icon={faEdit} /> <span>Edit organization</span></div>
-              }>
-
-              <OrgForm initialOrg={selectedOrg} areas={serviceAreas} />
-            </RIDEModal>
-          }
-
-          {selectedOrg && selectedOrg !== 'All organizations' &&
-            <div
-              className={'toolbar-btn'}
-              tabIndex={0}
-              onClick={() => removeOrgHandler()}
-              onKeyDown={
-                (keyEvent) => {
-                  if (['Enter', 'NumpadEnter'].includes(keyEvent.key)) {
-                    removeOrgHandler();
-                  }
-                }
-              }>
-
-              <FontAwesomeIcon icon={faTrashCan} /> <span>Delete organization</span>
-            </div>
-          }
-        </div>
+  const toolbar = (
+    <>
+      <div className="users-search">
+        <FieldInput
+          aria-label="Search"
+          placeholder="Search"
+          value={searchText}
+          onChange={(e) => searchHandler(e.target.value)}
+          maxLength={100} />
+        <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden="true" />
       </div>
 
-      { status === 'pending' && <Spinner /> }
+      <div className="users-filters">
+        <RIDEDropdown
+          label="Organization"
+          size="medium"
+          extraClasses="users-org-filter"
+          items={['All organizations', ...orgs]}
+          handler={orgFilterHandler}
+          value={selectedOrg} />
 
-      { status === 'fulfilled' &&
-        <div className={'users-table'}>
-          {/* Header row */}
-          <div className='header-row'>
-            {columns.map((row, index) => (
-              <div key={index} className='header'>
-                {row}
-                {sortKey == row &&
-                  <FontAwesomeIcon icon={faArrowUpLong} className={'sort-icon ml-1'} />
-                }
-              </div>
-            ))}
-          </div>
+        <RIDEDropdown
+          label="Sort"
+          size="medium"
+          items={SORT_OPTIONS}
+          handler={({ key }) => setSortKey(key)}
+          value={SORT_OPTIONS.find(({ key }) => key === sortKey)} />
+      </div>
 
-          {/* Data columns */}
-          <div className={'users-rows'}>
-            {!!processedUsers.length && processedUsers.map((user) => (
-              <div key={user.id} className='user-row'>
-                <p>{`${user.first_name} ${user.last_name}`}</p>
-                <p>{user.social_username || user.username}</p>
-                <p>{user.email}</p>
-                <p>{getUserOrganizationName(user)}</p>
-                <p>{getUserRole(user)}</p>
-                <p>{formatDate(user.date_joined)}</p>
-                <p>{formatDate(user.last_login)}</p>
+      <div className="users-org-actions">
+        <Button variant="tertiary" icon={faPlus} onClick={() => setOrgForm('add')}>
+          Add organization
+        </Button>
 
-                <RIDEModal
-                  title={'Edit RIDE User'}
-                  confirmBtnText={'Update user'}
-                  openButton={
-                    <div className={'user-btn'}><FontAwesomeIcon icon={faEdit} /> <span>Edit</span></div>
-                  }>
+        <Tooltip text={needsOrg && needsOrgText}>
+          <Button {...orgActionProps} icon={faEdit} onClick={() => { if (!needsOrg) { setOrgForm('edit'); } }}>
+            Edit organization
+          </Button>
+        </Tooltip>
 
-                  <EditUserForm user={user} orgs={orgs} areas={serviceAreas} />
-                </RIDEModal>
+        <Tooltip text={needsOrg && needsOrgText}>
+          <Button
+            {...orgActionProps}
+            icon={faTrashCan}
+            className="users-delete-org"
+            onClick={() => { if (!needsOrg) { setDeletingOrg(selectedOrg); } }}
+          >
+            Delete organization
+          </Button>
+        </Tooltip>
 
-                { user.is_active &&
-                  <div
-                    className={'user-btn'}
-                    tabIndex={0}
-                    onClick={() => disableUserHandler(user)}
-                    onKeyDown={(keyEvent) => {
-                      if (['Enter', 'NumpadEnter'].includes(keyEvent.key)) {
-                        disableUserHandler(user);
-                      }
-                    }}>
+        <span id={needsOrgId} hidden>{needsOrgText}</span>
+      </div>
+    </>
+  );
 
-                    <FontAwesomeIcon icon={faBan} /> <span>Disable</span>
-                  </div>
-                }
+  const shownUser = shownUserId && users.find(user => user.id === shownUserId);
 
-                <RIDEModal
-                  title={'Edit RIDE User'}
-                  confirmBtnText={'Update user'}
-                  onClick={() => enableUserHandler(user)}
-                  hide={user.is_active}
-                  openButton={
-                    <div className={'user-btn'}>
-                      <FontAwesomeIcon icon={faCheck} /> <span>Enable</span>
-                    </div>
-                  }>
+  // Main Component
+  // A form dismissed while saving calls onClose later, which leaves a form opened since alone
+  return (
+    <ListPage title="Users" className="users-home">
+      <ListTable
+        label="Users"
+        columns={columns}
+        bar={toolbar}
+        divided
+        loading={['idle', 'pending'].includes(status)}
+        empty={status === 'error' ?
+          `There was a problem retrieving the list of users: ${err}. Please refresh the page to try again.` :
+          !processedUsers.length && 'No users found using current search and filters.'
+        }>
+        {processedUsers.map((user) => (
+          <UserRow
+            key={user.id}
+            user={user}
+            organization={getUserOrganizationName(user)}
+            role={getUserRole(user)}
+            created={formatDate(user.date_joined)}
+            lastLogin={formatDate(user.last_login)}
+            onEdit={() => setEditedUserId(user.id)}
+            onToggleActive={() => toggleActiveHandler(user)} />
+        ))}
+      </ListTable>
 
-                  <EditUserForm user={user} orgs={orgs} areas={serviceAreas} />
-                </RIDEModal>
-
-              </div>
-            ))}
-
-            {!processedUsers.length &&
-              <div className='empty-search'>No users found using current search and filters.</div>
-            }
-          </div>
-        </div>
+      {shownOrgForm &&
+        <OrgForm
+          key={shownOrgForm}
+          open={!!orgForm}
+          initialOrg={shownOrgForm === 'edit' ? selectedOrg : undefined}
+          areas={serviceAreas}
+          onClose={() => setOrgForm((prev) => prev === shownOrgForm ? null : prev)}
+          onClosed={dropOrgForm} />
       }
 
-      { status === 'error' && <div className='error'>
-          <p>There was a problem retrieving the list of users: {err}</p>
-          <p>Please refresh the page to try again.</p>
-        </div>
+      {shownUser &&
+        <EditUserForm
+          key={shownUser.id}
+          open={!!editedUserId}
+          user={shownUser}
+          orgs={orgs}
+          areas={serviceAreas}
+          onClose={() => setEditedUserId((prev) => prev === shownUser.id ? null : prev)}
+          onClosed={dropUserForm} />
       }
-    </div>
+
+      <ConfirmDialog
+        open={!!deletingOrg}
+        title="Delete RIDE organization?"
+        confirmLabel="Delete organization"
+        confirmIcon={faTrashCan}
+        danger
+        onConfirm={() => removeOrgHandler(deletingOrg)}
+        onCancel={() => setDeletingOrg(null)}
+      >
+        This will delete {deletingOrg?.name}.
+        <br />
+        Please ensure there are no users assigned to this organization before deleting.
+      </ConfirmDialog>
+    </ListPage>
+  );
+}
+
+// What a form was opened with, kept after it closes until it is dropped
+function useLast(value) {
+  const [ last, setLast ] = useState(value);
+  if (value && value !== last) { setLast(value); }
+
+  const drop = useCallback(() => setLast(null), []);
+  return [ value || last, drop ];
+}
+
+function UserRow(props) {
+  /* Setup */
+  // Props
+  const { user, organization, role, created, lastLogin, onEdit, onToggleActive } = props;
+
+  const name = getUserDisplayName(user);
+  const provider = getProviderName(user);
+  const [ mailbox, domain ] = user.email.split('@');
+
+  /* Rendering */
+  // Main Component
+  return (
+    <tr className={user.is_active ? '' : 'disabled'}>
+      <td>
+        <div className="ride-list-name">{name}</div>
+        {!user.is_active && <div className="users-disabled-note">Disabled</div>}
+      </td>
+
+      <td>
+        <strong>{getUserId(user)}</strong>
+        {provider && <div className="users-provider">{provider}</div>}
+      </td>
+
+      {/* A long address wraps before its domain */}
+      <td>{mailbox}{domain && <>@<wbr />{domain}</>}</td>
+      <td className="users-org">{organization}</td>
+      <td><strong>{role}</strong></td>
+      <td className="users-date">{created}</td>
+      <td className="users-date">{lastLogin}</td>
+
+      <td>
+        <div className="users-actions">
+          <IconButton
+            variant="flyout"
+            icon={faEdit}
+            label={`Edit ${name}`}
+            tooltip="Edit user"
+            onClick={onEdit} />
+
+          <IconButton
+            variant="flyout"
+            icon={user.is_active ? faBan : faCheck}
+            label={`${user.is_active ? 'Disable' : 'Enable'} ${name}`}
+            tooltip={user.is_active ? 'Disable user' : 'Enable user'}
+            onClick={onToggleActive} />
+        </div>
+      </td>
+    </tr>
   );
 }

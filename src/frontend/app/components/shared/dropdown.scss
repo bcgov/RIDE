@@ -1,18 +1,5 @@
 @use "../../styles/variables.scss" as *;
 
-.user-form {
-  &:not(:last-child) {
-    margin-bottom: .75rem;
-  }
-
-  .ride-dropdown-label, .ride-dropdown-button, .selected-text {
-    flex: 1;
-    align-self: flex-start;
-    display: flex;
-    text-wrap-mode: nowrap;
-  }
-}
-
 .ride-dropdown {
   position: relative;
   display: flex;
@@ -23,111 +10,116 @@
   }
 
   &.fixed-width {
-    .ride-dropdown-button {
+    .ride-dropdown-select {
       width: 200px;
     }
   }
 
-  &-button {
-    display: flex;
-    align-items: center;
-    column-gap: 0.375rem;
-    border-radius: 0.25rem;
-    background: $Grey10;
-    padding: .25rem .5rem;
-    font-size: 0.875rem;
-    color: #111827;
-    border: 1px solid black;
-    height: 31px;
-    justify-content: space-between;
+  // Holds the select, its icons over it and the error under it
+  &-control {
+    // The middle of the select, which the icons are on
+    --ride-dropdown-middle: 16px;
+
+    position: relative;
+    min-width: 0;
+  }
+
+  &-select {
+    @include form-control;
+    display: block;
+    appearance: none;
+    padding-right: 35px;  // room for the arrow
+    text-overflow: ellipsis;
+    cursor: pointer;
 
     &:hover {
-      background-color: #f9fafb;
+      @include form-control-hover;
     }
 
-    .invisible-placeholder{
-      visibility: hidden;
+    &:focus-visible {
+      @include form-control-focus;
     }
+
+    &:disabled {
+      @include form-control-disabled;
+    }
+
+    &[aria-invalid="true"] {
+      padding-right: 63px;
+      border-color: $Error;
+    }
+
+    &.placeholder:not(:hover), &[aria-busy="true"] {
+      color: $Type-Disabled;
+    }
+
+    // The list keeps its own colours
+    option:not(:disabled) {
+      background: $White;
+      color: $Type-Primary;
+    }
+  }
+
+  &--medium &-control {
+    --ride-dropdown-middle: 18px;
+  }
+
+  &--medium &-select {
+    height: 36px;
+  }
+
+  &--large &-control {
+    --ride-dropdown-middle: 20px;
+  }
+
+  &--large &-select {
+    height: 40px;
+    padding: 0 39px 0 11px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  &-icon,
+  &-error-icon {
+    @include form-control-icon;
+    position: absolute;
+    top: var(--ride-dropdown-middle);
+    right: 8px;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  &-icon {
+    color: $Type-Secondary;
+
+    .spinner-icon {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  &-error-icon {
+    right: 36px;
+    color: $Type-Danger;
+  }
+
+  &--large &-icon {
+    right: 12px;
+  }
+
+  &--large &-error-icon {
+    right: 40px;
+  }
+
+  // a <p>, so reset the global paragraph styles
+  &-error {
+    @include form-message;
+    @include form-message-error;
+    margin: 4px 0 0;
   }
 
   &-label {
     font-size: .875rem;
     margin-right: 1.25rem;
-  }
-
-  &-menu {
-    position: absolute;
-    right: 0;
-    top: 24px;
-    z-index: 10;
-    margin-top: 0.5rem;
-    width: 14rem;
-    transform-origin: top right;
-    border-radius: 0.375rem;
-    background-color: #ffffff;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    outline: 1px solid rgba(0, 0, 0, 0.05);
-    transition-property: all;
-    max-height: 300px;
-    overflow-y: auto;
-
-    &[data-closed] {
-      transform: scale(0.95);
-      opacity: 0;
-    }
-
-    &[data-enter] {
-      transition-duration: 100ms;
-      transition-timing-function: ease-out;
-    }
-
-    &[data-leave] {
-      transition-duration: 75ms;
-      transition-timing-function: ease-in;
-    }
-
-    &.no-items {
-      visibility: hidden;
-    }
-  }
-
-  &-items-wrapper {
-    padding: 0.25rem 0;
-  }
-
-  &-item {
-    display: block;
-    width: 100%;
-    padding: 0.5rem 1rem;
-    text-align: left;
-    font-size: 0.875rem;
-    font-weight: 400;
-    color: $Type-Primary;
-    cursor: pointer;
-
-    &:hover {
-      text-decoration: underline;
-    }
-
-    &[data-focus] {
-      background-color: #f3f4f6;
-      color: #111827;
-      outline: none;
-    }
-  }
-
-  &-button-item {
-    display: block;
-    width: 100%;
-    padding: 0.5rem 1rem;
-    text-align: left;
-    font-size: 0.875rem;
-    color: $Type-Primary;
-
-    &[data-focus] {
-      background-color: #f3f4f6;
-      color: #111827;
-      outline: none;
-    }
   }
 }

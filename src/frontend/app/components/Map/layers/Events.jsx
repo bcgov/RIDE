@@ -3,10 +3,10 @@ import { useSelector, useDispatch, useStore } from 'react-redux';
 
 import * as turf from '@turf/turf';
 
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTrashCan, faXmark } from '@fortawesome/pro-regular-svg-icons';
+import {
+  faArrowsRotate, faCirclePlus, faClock, faPencil, faRoadCircleCheck, faTrashCan, faWavePulse
+} from '@fortawesome/pro-regular-svg-icons';
 
-import { Feature } from 'ol';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
@@ -16,70 +16,83 @@ import { Icon, Style } from 'ol/style';
 
 import { AlertContext, AuthContext, MapContext } from '../../../contexts.js';
 
-import { g2ll, getDRA, ll2g, selectFeature } from '../helpers.js';
-import { clickedPointStyle, lineStyle2 } from '../styles.js';
-import RoadDataPanel, { nearestLines, truncation } from '../RoadDataPanel.jsx';
-import { getArea, getMunicipalityName, getReferences, getRFI, getTimezone } from '../roadData.js';
+import { g2ll, getMotion, ll2g, selectFeature } from '../helpers.js';
+import RoadDataPanel from '../RoadDataPanel.jsx';
+import useRoadData from '../useRoadData.js';
 import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
+import ConfirmDialog from '../../shared/ConfirmDialog.jsx';
 import { getInitialEvent } from '../../../events/forms/index.jsx';
 
 import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
 import { getIconAndStroke } from '../../../events/icons/index.js';
-import { get, getPendingNextUpdate, patch } from '../../../shared/helpers.js';
-import { applyPinLocationUpdate, canSetStartAtCoordinate } from './Pins';
+import { getPendingNextUpdate, patch } from '../../../shared/helpers.js';
+import { applyPinLocationUpdate } from './Pins';
 
-import { parseEventTimes, refreshEvents } from '../../../slices/events.js';
+import { eventSaved, parseEventTimes, refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
 
 
-// Road lines near a map coordinate. GBA is called through the webapp, which
-// holds the API key server-side and searches a radius around the point.
-async function getITN(coordinate) {
-  const [lon, lat] = g2ll(coordinate);
-  return get(`${API_HOST}/api/itn`, { lon, lat, count: 1000 }); // the endpoint's maximum
+// Where an event starts, with its line and the middle of that if it has one
+function getPlaces(event) {
+  let coords = event.location.start.coords;
+  if (Array.isArray(coords[0])) { coords = coords[0]; }
+
+  let start, mid, route;
+  event.geometry.geometries.forEach((geo) => {
+    if (geo.type === 'Point') {
+      start ??= ll2g(geo.coordinates);
+    } else if (geo.type === 'LineString') {
+      route = turf.lineString(geo.coordinates);
+      mid = ll2g(turf.along(route, turf.length(route) / 2).geometry.coordinates);
+    }
+  });
+
+  return { start: start ?? ll2g(coords), mid, route };
 }
 
+function getStyles(event) {
+  const styles = {};
+  ['static', 'hover', 'active'].forEach((state) => {
+    const [icon, stroke, scale] = getIconAndStroke(event, state);
+    styles[state] = [new Style({ image: new Icon({ src: icon, scale }), ...stroke, })];
+  });
+  return styles;
+}
 
-export function addEvent(event, map, dispatch, visibleLayers) {
-  // events saved from the form are the API response, with times as strings
-  event = parseEventTimes(structuredClone(event));
+// What is drawn along the road: a road condition's area, or the line of any other event
+function getStretch(event, route) {
+  if (event.type !== 'ROAD_CONDITION') {
+    return new LineString(route.geometry.coordinates.map((latLng) => ll2g(latLng)));
+  }
+
+  if (Array.isArray(event.polygon[0][0])) {
+    const polygons = event.polygon.map((polygon) => polygon.map((latLng) => ll2g(latLng)));
+    return new MultiPolygon([polygons]);
+  }
+  return new Polygon([event.polygon.map((latLng) => ll2g(latLng))]);
+}
+
+function addEvent(event, map, dispatch, visibleLayers) {
+  event = structuredClone(event);
   const source = map.get('events').getSource();
   const eventOnMap = source.get(event.id);
 
   const inFuture = new Date(event.timing.startTime) > new Date();
   if (eventOnMap) {
-    if (event.version <= eventOnMap.get('version') &&
-        (!eventOnMap.get('inFuture') || inFuture)) {
-      return; // no update to make to existing feature
+    const version = eventOnMap.get('version');
+    const hasStarted = event.version === version && eventOnMap.get('inFuture') && !inFuture;
+    if (event.version <= version && !hasStarted) {
+      eventOnMap.get('raw').notes = event.notes; // these are saved without a new version
+      return; // no other update to make to existing feature
     }
 
     source.unset(event.id, true);
     source.removeFeature(eventOnMap);
   }
 
-  let coords = event.location.start.coords;
-  if (Array.isArray(coords[0])) { coords = coords[0]; }
-  const g = event.geometry.geometries;
-
-  let start, mid, route;
-  g.forEach((geo) => {
-    if (geo.type === 'Point') {
-      if (!start) {
-        start = ll2g(geo.coordinates);
-      }
-    } else if (geo.type === 'LineString') {
-      route = turf.lineString(geo.coordinates);
-      mid = ll2g(turf.along(route, turf.length(route) / 2).geometry.coordinates);
-    }
-  });
-  if (!start) { start = ll2g(coords); }
-
-  const styles = {};
-  ['static', 'hover', 'active'].forEach((state) => {
-    const [icon, stroke, scale] = getIconAndStroke(event, state);
-    styles[state] = [new Style({ image: new Icon({ src: icon, scale }), ...stroke, })];
-  });
+  const { start, mid, route } = getPlaces(event);
+  const styles = getStyles(event);
 
   // capture initial value so that later changes are are handled correctly
   event.was_closure = event.is_closure;
@@ -100,24 +113,17 @@ export function addEvent(event, map, dispatch, visibleLayers) {
 
   if (route) {
     const gg = feature.getGeometry().getGeometries();
-    if (event.type === 'ROAD_CONDITION') {
-      if (Array.isArray(event.polygon[0][0])) {
-        const polygons = event.polygon.map((polygon) => polygon.map((latLng) => ll2g(latLng)))
-        gg.push(new MultiPolygon([polygons]));
-      } else {
-        gg.push(new Polygon([event.polygon.map((latLng) => ll2g(latLng))]));
-      }
-    } else {
-      gg.push(new LineString(route.geometry.coordinates.map((latLng) => ll2g(latLng))));
-    }
+    gg.push(getStretch(event, route));
     feature.getGeometry().setGeometries(gg);
   }
   source.set(event.id, feature, true);
   source.addFeature(feature);
 
   if (map.selectedFeature && map.selectedFeature.getId() === event.id) {
-    dispatch({ type: 'update event', value: event})
+    selectFeature(map, feature);
   }
+  // Only changes what is open, which isn't always the highlighted one
+  if (eventOnMap) { dispatch({ type: 'update event', value: event }); }
 }
 
 export function getVisibility(event, visibleLayers) {
@@ -191,10 +197,9 @@ export default function EventsLayer({ event, dispatch }) {
   const menuRef = useRef();
   const eventRef = useRef(); // necessary for early-bound handler to read current prop
   eventRef.current = event;
-  const modalRef = useRef();
-  const [ clearing, setClearing ] = useState();
-  const [ roadData, setRoadData ] = useState(null);
-  const roadDataRequestRef = useRef(); // ignores responses to an earlier lookup
+  const [ clearing, setClearing ] = useState(); // kept after closing, so the dialog text holds
+  const [ clearOpen, setClearOpen ] = useState(false);
+  const { roadData, showRoadData, closeRoadData } = useRoadData(map);
 
   const status = useSelector(state => state.events.status);
   const storeDispatch = useDispatch()
@@ -208,76 +213,6 @@ export default function EventsLayer({ event, dispatch }) {
   authRef.current = authContext;
 
   globalThis.event = event;
-
-  /* "Get data": the DRA segment RIDE picks at a point, with ITN and the
-   * Ministry road inventory for comparison, the area the point is in, and the
-   * landmarks and crossroads RIDE describes locations from
-   */
-  const showRoadData = (coordinate, pixel, targetMap) => {
-    const coords = g2ll(coordinate);
-    // open the panel on the side away from the clicked point
-    const side = pixel[0] > targetMap.getSize()[0] / 2 ? 'left' : 'right';
-    const request = {};
-    roadDataRequestRef.current = request;
-    const update = (values) => {
-      if (roadDataRequestRef.current === request) { setRoadData((data) => ({ ...data, ...values })); }
-    };
-    setRoadData({
-      coords,
-      side,
-      area: getArea(coordinate, targetMap, authRef.current, canSetStartAtCoordinate),
-    });
-
-    const pending = getDRA(coordinate, null, targetMap); // clears the previous highlight
-
-    // mark where the user clicked; distances in the panel are measured from here
-    const debugSource = targetMap.get('debug').getSource();
-    debugSource.remove('dra click');
-    const marker = new Feature({ geometry: new Point(coordinate), name: 'dra click' });
-    marker.setStyle(clickedPointStyle);
-    debugSource.addFeature(marker);
-
-    pending
-      .then((dra) => {
-        update({ dra });
-        const picked = dra.candidates?.[0];
-        if (picked && roadDataRequestRef.current === request) {
-          picked.debugLine.setStyle(lineStyle2);
-          targetMap.get('debug').getSource().addFeature(picked.debugLine);
-        }
-      })
-      .catch((error) => update({ draError: error.message || 'unknown error' }));
-
-    getITN(coordinate)
-      .then((data) => {
-        console.log('ITN data', data); // every line GBA returned, with all fields
-        update({ itn: nearestLines(data?.features, coords, 1000), itnTruncated: truncation(data) });
-      })
-      .catch((error) => update({ itnError: error.message || 'unknown error' }));
-
-    getRFI(coords)
-      .then((data) => update({ rfi: nearestLines(data?.features, coords, 1000), rfiTruncated: truncation(data) }))
-      .catch((error) => update({ rfiError: error.message || 'unknown error' }));
-
-    getMunicipalityName(coords)
-      .then((municipality) => update({ municipality: municipality || 'none' }))
-      .catch((error) => update({ municipality: `lookup failed: ${error.message || 'unknown error'}` }));
-
-    getTimezone(coords)
-      .then((timezone) => update({ timezone: timezone || 'none' }))
-      .catch((error) => update({ timezone: `lookup failed: ${error.message || 'unknown error'}` }));
-
-    getReferences(coords)
-      .then((references) => update({ references }))
-      .catch((error) => update({ referencesError: error.message || 'unknown error' }));
-  };
-
-  const closeRoadData = () => {
-    roadDataRequestRef.current = null;
-    setRoadData(null);
-    map?.get('debug').getSource().remove('dra lines');
-    map?.get('debug').getSource().remove('dra click');
-  };
 
   const contextHandler = (e) => {
     e.preventDefault();
@@ -293,8 +228,8 @@ export default function EventsLayer({ event, dispatch }) {
       layerFilter: (layer) => layer.listenForClicks,
     })[0];
 
-    menuRef.current.style.left = (e.pixel[0] - 1) + 'px';
-    menuRef.current.style.top = (e.pixel[1] - 1) + 'px';
+    menuRef.current.style.left = (e.pixel[0] + 4) + 'px';
+    menuRef.current.style.top = (e.pixel[1] + 4) + 'px';
     menuRef.current.style.visibility = undefined;
 
     const coordinate = e.coordinate;
@@ -311,7 +246,7 @@ export default function EventsLayer({ event, dispatch }) {
       debugging: true,
       action: () => {
         setContextMenu([]);
-        showRoadData(coordinate, pixel, e.map);
+        showRoadData(coordinate);
       }
     };
 
@@ -335,9 +270,10 @@ export default function EventsLayer({ event, dispatch }) {
         if (canCreateAtCoordinate){
           items.push({
             label: 'Create incident',
+            icon: faCirclePlus,
             action: () => {
               setContextMenu([]);
-              dispatch({ type: 'reset form', value: () => getInitialEvent('Incident'), showPreview: true, showForm: true });
+              dispatch({ type: 'reset form', value: () => getInitialEvent('Incident'), showForm: true });
               map.start = new PinFeature({
                 style: 'start',
                 geometry: new Point(coordinate),
@@ -345,18 +281,18 @@ export default function EventsLayer({ event, dispatch }) {
                 isVisible: true,
                 cursor: 'grab',
                 canDrag: true,
-                ignorePreview: true,
               });
               map.pins.getSource().addFeature(map.start);
-              map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+              map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
             }
 
           }, {
             label: 'Create planned event',
+            icon: faCirclePlus,
             action: () => {
               setContextMenu([]);
-              dispatch({ type: 'reset form', value: () => getInitialEvent('Planned event'), showPreview: true, showForm: true });
+              dispatch({ type: 'reset form', value: () => getInitialEvent('Planned event'), showForm: true });
               map.start = new PinFeature({
                 style: 'start',
                 geometry: new Point(coordinate),
@@ -364,18 +300,18 @@ export default function EventsLayer({ event, dispatch }) {
                 isVisible: true,
                 cursor: 'grab',
                 canDrag: true,
-                ignorePreview: true,
               });
               map.pins.getSource().addFeature(map.start);
-              map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+              map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
             }
 
           }, {
             label: 'Create road condition',
+            icon: faCirclePlus,
             action: () => {
               setContextMenu([]);
-              dispatch({ type: 'reset form', value: () => getInitialEvent('ROAD_CONDITION'), showPreview: true, showForm: true });
+              dispatch({ type: 'reset form', value: () => getInitialEvent('ROAD_CONDITION'), showForm: true });
               map.start = new PinFeature({
                 style: 'start',
                 geometry: new Point(coordinate),
@@ -383,10 +319,9 @@ export default function EventsLayer({ event, dispatch }) {
                 isVisible: true,
                 cursor: 'grab',
                 canDrag: true,
-                ignorePreview: true,
               });
               map.pins.getSource().addFeature(map.start);
-              map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+              map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.start, dispatch);
             }
           });
@@ -395,6 +330,7 @@ export default function EventsLayer({ event, dispatch }) {
       } else if (!event.location.end?.name && event.showForm) {
         items.push({
           label: 'Add end point',
+          icon: faCirclePlus,
           action: () => {
             setContextMenu([]);
             map.end = new PinFeature({
@@ -404,10 +340,9 @@ export default function EventsLayer({ event, dispatch }) {
               isVisible: true,
               cursor: 'grab',
               canDrag: true,
-              ignorePreview: true,
             });
             map.pins.getSource().addFeature(map.end);
-            map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+            map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
             applyPinLocationUpdate({ coordinate, pixel, map, }, map.end, dispatch);
           }
         });
@@ -416,7 +351,7 @@ export default function EventsLayer({ event, dispatch }) {
 
     if (!feature) { items.push(getDataItem); }
 
-    if (feature && feature !== map.location) {
+    if (feature && feature !== map.location && feature !== map.route) {
       e.stopPropagation();
       const map = e.map; // necessary to bind map for callback below
 
@@ -428,6 +363,7 @@ export default function EventsLayer({ event, dispatch }) {
         if (activeOrPending && canCreateAtCoordinate && raw.type !== 'CHAIN_UP') {
           items.push({
             label: 'Edit event',
+            icon: faPencil,
             action: () => {
               setContextMenu([]);
               selectFeature(map, feature);
@@ -439,6 +375,7 @@ export default function EventsLayer({ event, dispatch }) {
         if (raw.type !== 'CHAIN_UP') {
           items.push({
             label: 'View history',
+            icon: faClock,
             action: () => {
               setContextMenu([]);
               selectFeature(map, feature);
@@ -453,6 +390,7 @@ export default function EventsLayer({ event, dispatch }) {
 
             items.push({
               label: 'Reconfirm',
+              icon: faArrowsRotate,
               disabled: !pending,
               action: () => {
                 setContextMenu([]);
@@ -463,8 +401,9 @@ export default function EventsLayer({ event, dispatch }) {
 
                   ).then((updatedEvent) => {
                     updatedEvent = parseEventTimes(updatedEvent);
-                    feature.set('raw', updatedEvent);
-                    dispatch({ type: 'reset form', value: updatedEvent, showPreview: true, showForm: false });
+                    storeDispatch(eventSaved(updatedEvent));
+                    dispatch({ type: 'show saved', value: updatedEvent });
+                    setAlertContext({ type: 'success', message: 'Event reconfirmed' });
 
                   }).catch((error) => {
                     setAlertContext?.({ message: error.message });
@@ -477,10 +416,11 @@ export default function EventsLayer({ event, dispatch }) {
           if (canCreateAtCoordinate) {
             items.push({
               label: 'Clear event',
+              icon: faRoadCircleCheck,
               action: () => {
                 setContextMenu([]);
                 setClearing(raw);
-                modalRef.current.showModal();
+                setClearOpen(true);
               }
             });
           }
@@ -488,6 +428,7 @@ export default function EventsLayer({ event, dispatch }) {
         } else if (raw.approved) {
           items.push({
             label: 'Reactivate event',
+            icon: faWavePulse,
             action: () => {
               setContextMenu([]);
               patch(
@@ -496,8 +437,12 @@ export default function EventsLayer({ event, dispatch }) {
 
               ).then((updatedEvent) => {
                 updatedEvent = parseEventTimes(updatedEvent);
-                feature.set('raw', updatedEvent);
-                dispatch({ type: 'reset form', value: updatedEvent, showPreview: true, showForm: false });
+                storeDispatch(eventSaved(updatedEvent));
+                dispatch({ type: 'show saved', value: updatedEvent });
+                setAlertContext({
+                  type: 'success',
+                  message: updatedEvent.approved ? 'Event reactivated' : 'Event reactivation requested',
+                });
 
               }).catch((error) => {
                 setAlertContext?.({ message: error.message });
@@ -598,21 +543,22 @@ export default function EventsLayer({ event, dispatch }) {
   const needsApproval = (clearing?.is_closure || clearing?.details.severity === 'Major') && !authContext.is_approver;
 
   function clearEvent(id) {
-    modalRef.current?.close();
+    setClearOpen(false);
     patch(
       `${API_HOST}/api/events/${id}`,
       { status: 'Inactive' },
 
     ).then((updatedEvent) => {
       updatedEvent = parseEventTimes(updatedEvent);
-      map.get('events').getSource().get(id).set('raw', updatedEvent);
-      dispatch({ type: 'reset form', value: updatedEvent, showPreview: true, showForm: false });
+      storeDispatch(eventSaved(updatedEvent));
+      dispatch({ type: 'show saved', value: updatedEvent });
       setAlertContext({
         type: 'success',
         message: updatedEvent.approved ? 'Event cleared' : 'Event clearing requested',
       });
       setTimeout(() => {
         const feature = map.get('events').getSource().get(id);
+        if (!feature) { return; }
         feature.set('visible', getVisibility(updatedEvent, visibleLayers));
         feature.updateStyles();
         feature.changed();
@@ -625,31 +571,19 @@ export default function EventsLayer({ event, dispatch }) {
 
   return (
     <>
-      <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} myevent={event} />
-      <RoadDataPanel data={roadData} onClose={closeRoadData} />
-      <dialog className="clear-modal" ref={modalRef}>
-        <div className="header">Clear {clearing?.id}</div>
-        <div className="body">
-          <p>Are you sure you want to { needsApproval ? 'submit this event to be cleared' : 'clear this event'}?</p>
-        </div>
-        <div className="buttons">
-          <button
-            type="button"
-            className='primary'
-            onClick={() => clearEvent(clearing?.id)}
-          >
-            <FontAwesomeIcon icon={faTrashCan} />
-            { needsApproval ? 'Submit' : 'Clear event'}
-          </button>
-          <button
-            type="button"
-            onClick={() => modalRef.current?.close()}
-          >
-            <FontAwesomeIcon icon={faXmark} />
-            Cancel
-          </button>
-        </div>
-      </dialog>
+      <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} narrow={event.showForm} />
+      <RoadDataPanel data={roadData} map={map} onClose={closeRoadData} />
+      <ConfirmDialog
+        open={clearOpen}
+        title={`Clear ${clearing?.id}?`}
+        confirmLabel={needsApproval ? 'Submit' : 'Clear event'}
+        confirmIcon={faTrashCan}
+        danger
+        onConfirm={() => clearEvent(clearing?.id)}
+        onCancel={() => setClearOpen(false)}
+      >
+        Are you sure you want to { needsApproval ? 'submit this event to be cleared' : 'clear this event'}?
+      </ConfirmDialog>
     </>
   );
 }

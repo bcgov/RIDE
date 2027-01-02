@@ -4,7 +4,7 @@ import { components } from 'react-select';
 import AsyncSelect from 'react-select/async';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
-import { faCity } from '@fortawesome/pro-regular-svg-icons';
+import { faCity, faMagnifyingGlass, faXmark } from '@fortawesome/pro-regular-svg-icons';
 import {
   faArchway,
   faRoad,
@@ -15,48 +15,60 @@ import {
 } from '@fortawesome/duotone-regular-svg-icons';
 
 import { DebuggingContext, MapContext } from '../../contexts';
-import { createMap, ll2g, pointerMove } from './helpers';
+import { createMap, getMotion, ll2g, pointerMove, selectFeature } from './helpers';
 import { get } from '../../shared/helpers';
 
 import { API_HOST, GEOCODER_CLIENT_ID, GEOCODER_HOST, ROUTABLE_LOCATIONS_HOST } from '../../env';
 
 import { getIconAndStroke } from '../../events/icons';
-import { selectFeature } from './helpers';
 import './map.scss';
 
+// The keys that move through the suggestions
 const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']);
-// keys that don't move focus from a suggestion back to the search field: Tab
-// leaves the list, and Narrator uses the others in its own commands
+// Keys that don't move the focus from a suggestion back to the search field: Tab leaves the
+// list, and Narrator uses the others in its own commands
 const PASSIVE_KEYS = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Insert']);
+
+// Each suggestion has the text it was found for. Until those for the text in the field are in,
+// the list still has the earlier ones, which the keyboard then leaves alone
+const isFor = (suggestion, text) => suggestion.query === text.trim();
+const hasSuggestions = ({ options, inputValue }) => options.length > 0 && isFor(options[0], inputValue);
+
+// react-select has the first suggestion focused as they load, before the user has moved to one
 const SILENT_FOCUS = { onFocus: () => '' };
 
+// Only expanded while there is a list, and only pointing at a suggestion once the user moves
+// through them: the first keeps its id as the user types on, so a new one would go unheard
 const Input = (props) => {
-  const { menuIsOpen, options, isNavigating } = props.selectProps;
-  const expanded = menuIsOpen && options.length > 0;
+  const { menuIsOpen, options, isNavigating, onFieldClick } = props.selectProps;
+  const expanded = menuIsOpen && hasSuggestions(props.selectProps);
 
   return (
     <components.Input
       {...props}
       isHidden={false}
-      aria-haspopup='listbox'
+      onClick={onFieldClick}
+      aria-haspopup="listbox"
       aria-expanded={expanded}
       aria-controls={expanded ? props['aria-controls'] : undefined}
       aria-activedescendant={expanded && isNavigating ? props['aria-activedescendant'] : undefined}
       aria-describedby={undefined}  // refers to the placeholder, which isn't rendered once there's text
       onBlur={(e) => {
-        // Narrator's scan mode takes focus from the field while moving through
-        // the suggestions, so an open list is closed by closeSearch instead
-        if (!expanded) { props.onBlur(e); }
+        // Narrator's scan mode takes the focus from the field while moving through the
+        // suggestions, so an open list is closed by closeSearch instead
+        if (!menuIsOpen || !options.length) { props.onBlur(e); }
       }}
     />
   );
 };
 
-// browsers add a scrollable list to the tab order unless it has a tabindex
+// Browsers add a scrollable list to the tab order unless it has a tabindex
 const MenuList = (props) => <components.MenuList {...props} innerProps={{ ...props.innerProps, tabIndex: -1 }} />;
 
 const DropdownIndicator = (props) => {
-  const showClear = props.selectProps.inputValue || props.selectProps.value;
+  // An event found by its number leaves nothing in the field to clear
+  const { inputValue, value } = props.selectProps;
+  const showClear = inputValue || (value && value.source !== 'tickets');
   const innerProps = showClear
     ? {
         ...props.innerProps,
@@ -76,8 +88,8 @@ const DropdownIndicator = (props) => {
   return (
     <components.DropdownIndicator {...props} innerProps={innerProps}>
       { showClear
-        ? <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M183.1 137.4C170.6 124.9 150.3 124.9 137.8 137.4C125.3 149.9 125.3 170.2 137.8 182.7L275.2 320L137.9 457.4C125.4 469.9 125.4 490.2 137.9 502.7C150.4 515.2 170.7 515.2 183.2 502.7L320.5 365.3L457.9 502.6C470.4 515.1 490.7 515.1 503.2 502.6C515.7 490.1 515.7 469.8 503.2 457.3L365.8 320L503.1 182.6C515.6 170.1 515.6 149.8 503.1 137.3C490.6 124.8 470.3 124.8 457.8 137.3L320.5 274.7L183.1 137.4z"/></svg>
-        : <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="20" height="20" fill="currentColor"><path d="M480 272C480 317.9 465.1 360.3 440 394.7L566.6 521.4C579.1 533.9 579.1 554.2 566.6 566.7C554.1 579.2 533.8 579.2 521.3 566.7L394.7 440C360.3 465.1 317.9 480 272 480C157.1 480 64 386.9 64 272C64 157.1 157.1 64 272 64C386.9 64 480 157.1 480 272zM272 416C351.5 416 416 351.5 416 272C416 192.5 351.5 128 272 128C192.5 128 128 192.5 128 272C128 351.5 192.5 416 272 416z"/></svg>
+        ? <FontAwesomeIcon className="geosearch-clear" icon={faXmark} />
+        : <FontAwesomeIcon icon={faMagnifyingGlass} />
       }
     </components.DropdownIndicator>
   );
@@ -123,7 +135,7 @@ function getIcon(data) {
 }
 
 const CustomOption = ({ data, label, innerProps, innerRef, isFocused, selectProps }) => {
-  const isActive = isFocused && selectProps.isNavigating;
+  const isActive = isFocused && selectProps.isNavigating && isFor(data, selectProps.inputValue);
 
   return (
     <div
@@ -218,26 +230,31 @@ export function getRoutableLocations(addressInput) {
   })));
 }
 
+// An event's number as people have it: "100094", "DBC-100094", or with its version as on its card
+const EVENT_NUMBER = /^(?:[a-z]+-)?(\d{6,})(?: v\d+)?$/i;
+
+// The suggestions for a text, and whether one of the lookups failed: { found, failed }
 async function getLocations(addressInput, store) {
-  addressInput = addressInput.trim();
-  if (addressInput.length < 3) { return ; }
-  if (Number(addressInput) && addressInput.length > 5) {
+  if (addressInput.length < 3) { return { found: [] }; }
+
+  const number = EVENT_NUMBER.exec(addressInput)?.[1];
+  if (number) {
     const state = store.getState();
-    const id = state.events.byId[addressInput]
+    const id = state.events.byId[number]
     const event = state.events.entities[id];
 
     if (event) {
       const [icon] = getIconAndStroke(event, 'active');
 
-      return [{
+      return { found: [{
         value: event.id,
         label: event.id,
         location: event.location.start.coords,
         source: 'tickets',
-        icon: <img src={icon} alt='' />,
-      }];
+        icon: <img src={icon} alt="" />,
+      }] };
     }
-    return [];
+    return { found: [] };
   }
 
   const geocoderPromise = getGeocoderLocations(addressInput);
@@ -245,20 +262,11 @@ async function getLocations(addressInput, store) {
   const landmarksPromise = getLandmarks(addressInput);
   const crossroadsPromise = getCrossroads(addressInput);
 
-  return Promise.all([
-    geocoderPromise, routablePromise, landmarksPromise, crossroadsPromise
-  ]).then(
-    ([geocoderResults, routableResults, landmarkResults, crossroadResults]) => {
-      const results = [
-        ...geocoderResults,
-        ...routableResults,
-        ...landmarkResults,
-        ...crossroadResults,
-      ];
-      results.sort((a, b) => a.value < b.value ? -1 : 1);
-      return results;
-    }
-  );
+  // One that fails doesn't take the others with it
+  const answers = await Promise.allSettled([geocoderPromise, routablePromise, landmarksPromise, crossroadsPromise]);
+  const found = answers.flatMap(({ value }) => value || []);
+  found.sort((a, b) => a.value < b.value ? -1 : 1);
+  return { found, failed: answers.some(({ status }) => status === 'rejected') };
 }
 
 
@@ -269,8 +277,8 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   const elementRef = useRef();
   const searchRef = useRef();
   const searchBoxRef = useRef();
-  const latestSearch = useRef();
-  const choseByTouch = useRef(false);
+  const searchCountRef = useRef(0);
+  const choseByTouchRef = useRef(false);
   const eventRef = useRef();
   eventRef.current = event;
 
@@ -280,7 +288,8 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   const debuggingIsOn = useContext(DebuggingContext);
   const [ base, setBase ] = useState('vector')
   const [ searchInput, setSearchInput ] = useState('');
-  const [ isNavigating, setIsNavigating ] = useState(false);
+  const [ isNavigating, setIsNavigating ] = useState(false);  // through the suggestions, by key or screen reader
+  const [ failedSearch, setFailedSearch ] = useState();  // the text of one with a failed lookup
 
   const click = useCallback((e) => {
     clickHandler(e, eventRef.current);
@@ -311,27 +320,27 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
   globalThis.map = map;
 
   const closeSearch = () => {
-    // react-select returns focus to the field if it's still in the list
+    // react-select returns the focus to the field if it's still in the list
     if (searchBoxRef.current.contains(document.activeElement)) { document.activeElement.blur(); }
     searchRef.current.onInputBlur();
   };
 
-  // Close the suggestions when the user goes elsewhere on the page. Losing
-  // focus isn't enough to tell: in scan mode Narrator can leave nothing focused.
+  // Closes the suggestions when the user goes elsewhere on the page. Losing the focus isn't
+  // enough to tell: in scan mode Narrator can leave nothing focused
   useEffect(() => {
     const isOpen = () => searchRef.current?.props.menuIsOpen;
     const leave = (e) => {
       if (isOpen() && !searchBoxRef.current.contains(e.target)) { closeSearch(); }
     };
     const escape = (e) => {
-      // react-select handles the key when focus is in the field or the list
+      // react-select handles the key when the focus is in the field or the list
       if (e.key === 'Escape' && isOpen() && document.activeElement === document.body) {
         searchRef.current.focus();
         searchRef.current.onMenuClose();
       }
     };
-    // Continue from the field when a key is pressed on a suggestion. This has
-    // to run before the map's own handler, which pans the map on arrow keys.
+    // Continues from the field when a key is pressed on a suggestion. This has to run before
+    // the map's own handler, which pans the map on arrow keys
     const searchBox = searchBoxRef.current;
     const returnToField = (e) => {
       const field = searchRef.current.inputRef;
@@ -345,6 +354,7 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
         field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       }
     };
+
     searchBox?.addEventListener('keydown', returnToField);
     document.addEventListener('pointerdown', leave, true);
     document.addEventListener('focusin', leave);
@@ -363,55 +373,94 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
     map.get('debug').setVisible(debuggingIsOn);
   }
 
+  const loadSuggestions = async (input) => {
+    const query = input.trim();
+    const search = ++searchCountRef.current;
+    const { found, failed } = await getLocations(query, store);
+    if (search === searchCountRef.current) {
+      setFailedSearch(failed ? query : undefined);
+      // New results replace the highlighted suggestion, so Enter shouldn't choose one until the
+      // user moves again
+      setIsNavigating(false);
+    }
+    return found.map((suggestion) => ({ ...suggestion, query }));
+  };
+
+  // The suggestions go as their list closes, so for the same text they are looked up again.
+  // Also while the list is open with nothing but the message that they could not be
+  const hasFailed = !!failedSearch && failedSearch === searchInput.trim();
+  const reopenSearch = () => {
+    const { menuIsOpen, onInputChange, onMenuOpen } = searchRef.current.props;
+    if ((menuIsOpen && !hasFailed) || !searchInput.trim()) { return; }
+    onInputChange(searchInput, { action: 'input-change', prevInputValue: searchInput });
+    onMenuOpen();
+  };
+
+  // A key pressed before the user has moved to a suggestion
+  const startNavigating = (e) => {
+    // Enter chooses nothing until then
+    if (e.key === 'Enter') { e.preventDefault(); }
+    if (!searchRef.current.props.menuIsOpen || !NAVIGATION_KEYS.has(e.key)) { return; }
+
+    setIsNavigating(true);
+    // react-select already has the first suggestion focused, so stay on it
+    if (e.key === 'ArrowDown') { e.preventDefault(); }
+  };
+
+  const getSearchMessage = ({ inputValue }) => {
+    if (inputValue.trim().length < 3) { return null; }
+    return failedSearch === inputValue.trim() ? 'Places could not be looked up. Try again.' : 'No matches';
+  };
+
   return (
     <div ref={elementRef} className="map-container">
       { !hideSearch && <div
         className="geosearch"
         ref={searchBoxRef}
-        onPointerDown={(e) => { choseByTouch.current = e.pointerType === 'touch'; }}
+        onPointerDown={(e) => { choseByTouchRef.current = e.pointerType === 'touch'; }}
       >
         <AsyncSelect
           ref={searchRef}
           inputValue={searchInput}
           controlShouldRenderValue={false}
-          aria-label="Search location"
           isNavigating={isNavigating}
           ariaLiveMessages={isNavigating ? undefined : SILENT_FOCUS}
           onOptionFocus={(option) => {
-            // a screen reader moved focus to a suggestion, so highlight that one
+            // A screen reader moved the focus to a suggestion, so highlight that one
             const select = searchRef.current;
             select.setState({ focusedOption: option, focusedOptionId: select.getFocusedOptionId(option) });
             setIsNavigating(true);
           }}
+          onFieldClick={() => {
+            // Not for a place that was just chosen, whose name the field has
+            if (searchRef.current.props.value?.label !== searchInput) { reopenSearch(); }
+          }}
           onKeyDown={(e) => {
-            choseByTouch.current = false;
-            if (e.key === 'Enter' && !isNavigating) { e.preventDefault(); return; }
-
+            choseByTouchRef.current = false;
             const { menuIsOpen, options } = searchRef.current.props;
-            if (isNavigating || !menuIsOpen || !options.length || !NAVIGATION_KEYS.has(e.key)) { return; }
-            setIsNavigating(true);
-            // react-select already has the first suggestion focused, so stay on it
-            if (e.key === 'ArrowDown') { e.preventDefault(); }
+            const isArrow = ['ArrowDown', 'ArrowUp'].includes(e.key);
+            if (hasSuggestions(searchRef.current.props)) {
+              if (!isNavigating) { startNavigating(e); }
+            } else if (menuIsOpen && options.length && (e.key === 'Enter' || NAVIGATION_KEYS.has(e.key))) {
+              e.preventDefault();  // these are for the text before
+            } else if (isArrow ? !menuIsOpen || hasFailed : e.key === 'Enter' && menuIsOpen && hasFailed) {
+              e.preventDefault();
+              reopenSearch();
+            }
           }}
           onInputChange={(newValue, { action }) => {
             setIsNavigating(false);
-            if (action === 'input-change') {
-              setSearchInput(newValue);
-            }
+            if (action === 'input-change') { setSearchInput(newValue); }
           }}
           blurInputOnSelect={false}  // see onChange
-          loadOptions={(input) => {
-            const search = latestSearch.current = {};
-            return getLocations(input, store).finally(() => {
-              // new results replace the highlighted suggestion, so Enter shouldn't choose one until the user moves again
-              if (search === latestSearch.current) { setIsNavigating(false); }
-            });
-          }}
-          placeholder="Search location"
+          loadOptions={loadSuggestions}
+          placeholder="Search"
+          aria-label="Search location"
+          classNamePrefix="geosearch"
           openMenuOnFocus={false}
           openMenuOnClick={false}
           tabSelectsValue={false}
-          noOptionsMessage={(e) => e.inputValue && e.inputValue.length > 2 ? 'No matches' : null }
+          noOptionsMessage={getSearchMessage}
           components={{
             IndicatorSeparator: () => null,
             DropdownIndicator,
@@ -429,6 +478,10 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
           onClearAll={() => {
             setSearchInput('');
             searchRef.current?.clearValue();
+            // Its list goes too, and a search still under way
+            const { onInputChange, onMenuClose } = searchRef.current.props;
+            onInputChange('', { action: 'menu-close', prevInputValue: searchInput });
+            onMenuClose();
             map.location.getGeometry().setCoordinates([]);
           }}
           onChange={(e, actionMeta) => {
@@ -438,22 +491,26 @@ export default function Map({ children, event, clickHandler, dispatch, hideSearc
               return;
             }
             if (e?.location) {
-              // stay in the field, except after a tap, to hide the on-screen keyboard
-              if (choseByTouch.current) {
+              // Stay in the field, except after a tap, to hide the on-screen keyboard
+              if (choseByTouchRef.current) {
                 closeSearch();
               } else {
                 searchRef.current.focus();
               }
 
               const coordinate = ll2g(e.location);
-              map.getView().animate({ center: coordinate, duration: 500, zoom: 12 });
+              map.getView().animate({ center: coordinate, duration: getMotion(500), zoom: 12 });
               if (e.source !== 'tickets') {
                 map.location.getGeometry().setCoordinates(coordinate);
                 setSearchInput(e.label);
               } else {
-                const feature = map.get('events').getSource().get(e.label);
-                selectFeature(map, feature);
-                dispatch({ type: 'reset form', value: feature.get('raw'), showPreview: true, showForm: false });
+                map.location.getGeometry().setCoordinates([]);  // of an earlier search
+                const { showForm, showHistory } = eventRef.current;
+                if (!showForm && !showHistory) {
+                  const feature = map.get('events').getSource().get(e.label);
+                  selectFeature(map, feature);
+                  dispatch({ type: 'reset form', value: feature.get('raw'), showPreview: true, showForm: false, fromMap: true });
+                }
                 setSearchInput('');
               }
             }

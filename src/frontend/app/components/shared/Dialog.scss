@@ -1,0 +1,188 @@
+@use "../../styles/variables.scss" as *;
+
+// Fills the window and scrolls a tall panel
+.ride-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  border: none;
+  background: none;
+  overflow-y: auto;
+  color: $Type-Primary;
+  font-size: 16px;
+  outline: none;
+
+  &[open] {
+    display: flex;
+  }
+
+  &::backdrop {
+    background: rgba($Grey10, 0.5);
+    backdrop-filter: blur(6px);
+  }
+
+  &-panel {
+    width: 100%;
+    max-width: 768px;
+    margin: auto;
+    border-radius: 8px;
+    background: $White;
+    box-shadow: 0 4.8px 14.4px rgba(0, 0, 0, 0.18), 0 25.6px 57.6px rgba(0, 0, 0, 0.22);
+
+    &.narrow {
+      max-width: 440px;
+    }
+  }
+
+  // Transitions, so that a dialog closed while it opens fades from where it is
+  &-panel, &::backdrop {
+    transition: 200ms $Anim-enter;
+    transition-property: opacity, transform;
+  }
+
+  @starting-style {
+    &-panel, &::backdrop {
+      opacity: 0;
+    }
+
+    &-panel {
+      transform: scale(0.96);
+    }
+  }
+
+  // Not the dialog itself, whose alerts stay in view
+  &.closing {
+    .ride-dialog-panel {
+      pointer-events: none;
+    }
+
+    .ride-dialog-panel, &::backdrop {
+      opacity: 0;
+      transition-duration: 150ms;
+      transition-timing-function: ease-in;
+    }
+  }
+
+  // Dialog.jsx removes a dialog without motion at once
+  @include reduced-motion {
+    &, &.closing {
+      .ride-dialog-panel, &::backdrop {
+        transition: none;
+      }
+    }
+  }
+
+  &-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16px;
+    color: $BC-Blue;
+  }
+
+  &-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+
+    svg {
+      width: 12px;
+      height: 11px;
+    }
+  }
+
+  &-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    overflow-wrap: anywhere;
+    @include type-body(700);
+  }
+
+  &-close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin-right: -10px;
+    border-radius: 50%;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: $Grey20;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    svg {
+      width: 12px;
+      height: 12px;
+    }
+  }
+
+  &-body {
+    padding: 12px 20px 0;
+    color: $Type-Secondary;
+  }
+
+  // a <p>, so reset the global paragraph styles
+  &-error {
+    display: flex;
+    gap: 8px;
+    max-width: none;
+    margin: 16px 20px 0;
+    white-space: pre-line;
+    color: $Type-Danger;
+    @include type-small-body;
+
+    svg {
+      flex: none;
+      width: 14px;
+      height: 1lh;
+    }
+  }
+
+  &-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 32px;
+    padding: 32px 20px 30px;
+
+    // The same space for every icon
+    .ride-btn svg {
+      width: 14px;
+    }
+  }
+
+  // Larger text than on other buttons, 39px high
+  &-cancel.ride-btn {
+    color: $Nav-bar-btn-text;
+
+    .ride-btn-label {
+      @include type-body;
+    }
+
+    svg {
+      position: relative;
+      top: 1.5px;  // level with the small letters
+      color: $Type-Secondary;
+    }
+  }
+}

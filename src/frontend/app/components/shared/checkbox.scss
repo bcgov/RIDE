@@ -1,49 +1,142 @@
 @use "../../styles/variables.scss" as *;
 
+// Focus, checked and disabled come from the Headless Checkbox's data attributes
 .checkbox-container {
   display: flex;
   align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Secondary;
   cursor: pointer;
-  &:hover {
-    background: $Grey20;
-  }
 
   .checkbox {
-    display: flex;
-    width: 14px;
-    height: 14px;
-    padding: 2px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    border: 1px solid $Input-border;
     border-radius: 2px;
-    background-color: rgba(255, 255, 255, 0.1);
-    border: 1px solid black;
-    margin: 2px .4rem 0 .4rem;
-  }
-}
-
-.checkbox-container:focus:not([data-focus]) {
-  .checkbox {
-    outline: none;
-  }
-}
-
-.checkbox-container[data-checked] {
-  .checkbox {
-    background-color: $Type-LinkHover;
-    border-color: $Type-Link;
-    align-items: center;
-    justify-content: center;
+    background: $White;
 
     svg {
+      // 9px, starting on a whole pixel in the box
+      display: block;
+      box-sizing: border-box;
       width: 10px;
       height: 10px;
+      padding: 0.25px 0.5px 0.75px;
       color: $White;
+      overflow: visible;
+      stroke: currentColor;  // the design's check is bolder than the icon
+      stroke-width: 40;
+
+      // With forced colours the box has no fill, so white would be lost on a light one
+      @media (forced-colors: active) {
+        color: CanvasText;
+      }
     }
   }
-}
 
-.checkbox-container[data-focus] {
-  .checkbox {
-    outline: solid 2px black;
+  &--small {
+    min-height: 24px;
+    padding-block: 3px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  &--large {
+    gap: 10px;
+    min-height: 40px;
+    color: $Type-Primary;
+
+    .checkbox {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  // Box and label alone
+  &--plain {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  &:hover {
+    color: $Type-Primary;
+
+    .checkbox {
+      border-color: $Border-dark;
+    }
+
+    &:not(.checkbox-container--plain) {
+      background: $Grey10;
+    }
+  }
+
+  // The large label is the darker one at rest, and gets lighter
+  &--large:hover {
+    color: $Type-Secondary;
+  }
+
+  &[data-focus] {
+    outline: 2px solid $Focus;
     outline-offset: 2px;
+  }
+
+  &[data-invalid] {
+    color: $Type-Secondary;
+
+    .checkbox {
+      border-color: $Error;
+    }
+  }
+
+  &[data-checked], &[data-indeterminate] {
+    .checkbox {
+      border-color: $BC-Blue;
+      background: $BC-Blue;
+    }
+
+    &:not(.checkbox-container--plain) {
+      border-color: $Focus;
+      background: $Blue10;
+      color: $BC-Blue;
+    }
+  }
+
+  &[data-disabled] {
+    color: $Type-Disabled;
+    cursor: not-allowed;
+
+    .checkbox {
+      border-color: $Input-border;
+      background: $Grey-invert;
+    }
+
+    &:not(.checkbox-container--plain) {
+      background: none;
+    }
+
+    &[data-checked], &[data-indeterminate] {
+      .checkbox {
+        border-color: $Type-Disabled;
+        background: $Type-Disabled;
+      }
+
+      &:not(.checkbox-container--plain) {
+        border-color: $Divider;
+        background: $Grey10;
+        color: $Type-Disabled;
+      }
+    }
   }
 }

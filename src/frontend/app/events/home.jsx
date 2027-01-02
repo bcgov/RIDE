@@ -1,10 +1,11 @@
 // React
-import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import {
+  useContext, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore,
+} from 'react';
 
 // Navigation
 import { useNavigate, useSearchParams } from 'react-router';
 import { shallowEqual, useSelector } from 'react-redux';
-import { createSelector } from '@reduxjs/toolkit';
 
 // OpenLayers
 import { boundingExtent, getCenter } from 'ol/extent';
@@ -17,17 +18,20 @@ import {
 import { clearPins } from '../components/Map/layers/Pins';
 import Layers from './Layers';
 import { AlertContext, AuthContext, MapContext } from '../contexts';
-import { ll2g, selectFeature } from '../components/Map/helpers.js';
+import { getMotion, ll2g, selectFeature } from '../components/Map/helpers.js';
+import useSteadyMap from '../components/Map/useSteadyMap';
+import SlidePanel from '../components/shared/SlidePanel';
 import Tabs from '../shared/Tabs';
-import Bubble from '../shared/Bubble';
 import RequestOrgForm from '../users/forms/requestOrg';
 
-import EventForm, { getInitialEvent } from './forms';
-import reducer from './forms/reducer';
+import EventForm from './forms';
+import openReducer, { getLastOpen, getNothingOpen } from './openReducer';
 import Dms from './Dms';
 import Preview from './Preview';
 import Queue from './Queue';
 import Events from './Events';
+import TabTitle from './TabTitle';
+import useComputedText from './useComputedText';
 
 import { memoizedPending, selectAllEvents, selectEventsLoaded } from '../slices/events';
 import { rememberReturnPath } from '../shared/helpers';
@@ -36,14 +40,31 @@ import { selectAllServiceAreaBoundaries } from '../slices/serviceAreaBoundaries'
 // Styling
 import './home.scss';
 
+const PAGE_TITLE = 'RIDE Events';
+
 export function meta() {
   return [
-    { title: "RIDE Events" },
+    { title: PAGE_TITLE },
   ];
 }
 
-
 const NO_EVENTS = [];
+const NO_IDS = [];
+
+// Narrower than this, Map options reach over the middle of the map
+const CROWDED_WIDTH = 760;
+
+// Windows with room for a preview beside the lists, another at the right edge and some of the map
+const ROOM_FOR_TWO = '(min-width: 1440px)';
+
+// Windows where a preview at the right edge covers the map, as in home.scss
+const NO_ROOM_FOR_MAP = '(max-width: 1023px)';
+
+const watchRoom = (onChange) => {
+  const query = window.matchMedia(ROOM_FOR_TWO);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+};
 
 export default function Home() {
   /* Navigation */
@@ -57,16 +78,16 @@ export default function Home() {
 
   // Refs
   const mapRef = useRef();
-  const modalRef = useRef();
-  const overlayRef = useRef();
+  const panelRef = useRef();
+  const previewRef = useRef();  // the preview beside the lists
+  const pickedRef = useRef();  // the preview at the right edge
+  const editedRef = useRef(null);  // the event in the form, or that was in it last
   const linkedEventId = useRef(searchParams.get('event'));  // DBC22-7322: "View on RIDE" links
 
   // States
   const [ map, setMap ] = useState(null);
-  const [ preview, setPreview ] = useState(true);
-  const [ event, dispatch ] = useReducer(reducer, getInitialEvent());
-  const [ sign, setSign ] = useState(null);
-  const [ computed, setComputed ] = useState(null);
+  const [ open, dispatch ] = useReducer(openReducer, null, getNothingOpen);
+  const { event, picked, sign } = open;
 
   const [ requestingOrg, setRequestingOrg ] = useState(false);
 
@@ -80,12 +101,72 @@ export default function Home() {
     shallowEqual,
   );
   const eventsLoaded = useSelector(selectEventsLoaded);
-  const pending = createSelector(
-    [memoizedPending],
-    (events) => events.filter((event) => (authContext.service_areas || []).includes(event.service_area)),
-  );
+  const pendingIds = useSelector((state) => memoizedPending(state)
+    .filter((event) => (authContext.service_areas || []).includes(event.service_area))
+    .map((event) => event.id), shallowEqual);
+
+  // What is open: beside the lists, the form, on either of its tabs, and a preview; at the
+  // right edge, a preview or a sign picked on the map
+  const hasOrganization = (authContext.service_areas || []).length > 0;
+  const formOpen = !!((event.showForm || event.showHistory) && event.location.start.name);
+  const showPreview = event.showPreview && (!!event.location.start.name || event.type === 'CHAIN_UP');
+  const showRight = !!(picked || sign);
+
+  // Without room for both, the one opened last stays, also when the window gets narrower
+  const hasRoom = useSyncExternalStore(watchRoom, () => window.matchMedia(ROOM_FOR_TWO).matches);
+  if (!hasRoom && showPreview && showRight) { dispatch({ type: 'keep last' }); }
+
+  const lastOpen = getLastOpen(open) === 'right' ? picked || sign : event;
+
+  // The map highlights what was opened last or, once that is closed, what else is open.
+  // Before useSteadyMap, which keeps the highlighted one in view
+  useLayoutEffect(() => {
+    const layer = map?.get(lastOpen === sign ? 'dms' : 'events');
+    if (layer) { selectFeature(map, layer.getSource().get(lastOpen.id)); }
+  }, [map, lastOpen.id, formOpen]);
+
+  // Asked for here, as the form checks its length with the preview closed too
+  const computed = useComputedText(formOpen || showPreview ? event : null);
+
+  const panels = [showPreview && 'left', showRight && 'right'].filter(Boolean).join(' ');
+  const { isCrowded, onOpened } = useSteadyMap(map, panels, () => {
+    const geometry = map.selectedFeature?.getGeometry();
+    if (geometry) { return (geometry.getGeometries?.()[0] || geometry).getCoordinates(); }
+    const { coords } = event.location.start;
+    return coords && ll2g(Array.isArray(coords[0]) ? coords[0] : coords);
+  }, CROWDED_WIDTH);
+  const coversEvent = isCrowded && (formOpen || showPreview);
 
   // Effects
+  // A form that closes takes the focus with it. Where the preview stays, as for an event that
+  // is cleared or reconfirmed, that gets it, once a preview that opens now is on the page.
+  // Otherwise it goes to the button on the event's card that opens the form, or to the heading
+  // when the open list has no such card
+  useEffect(() => {
+    if (formOpen) {
+      editedRef.current = event;
+      return;
+    }
+    if (!editedRef.current) { return; }
+
+    const frame = requestAnimationFrame(() => {
+      if (!document.activeElement.matches('body, [inert] *')) { return; }
+      if (showPreview) {
+        previewRef.current?.focus({ preventScroll: true });
+        return;
+      }
+
+      const button = [...panelRef.current?.querySelectorAll('.event-card-edit, .event-card-review') || []]
+        .find((el) => el.dataset.id === editedRef.current.id && el.offsetParent);
+      (button || panelRef.current?.querySelector('h1'))?.focus({ preventScroll: true });
+      // A saved event can be further down the list. Only the keyboard goes on from there
+      if (button?.matches(':focus-visible')) { button.scrollIntoView({ block: 'nearest' }); }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [formOpen]);
+
+  const canReview = authContext.is_approver || authContext.is_superuser;
+
   useEffect(() => {
     if (!authContext) { return; }
 
@@ -93,7 +174,7 @@ export default function Home() {
       if (!authContext.username) {
         // Redirect to landing page if not logged in, returning here after login
         rememberReturnPath();
-        navigate('/');
+        navigate('/', { replace: true });
 
       } else if (authContext.request_organization) {
         setRequestingOrg(true);
@@ -115,9 +196,11 @@ export default function Home() {
     const extent = boundingExtent(coords);
 
     if (coords.length > 1) {
-      map.getView().fit(extent, { duration: 300, padding: [100, 250, 100, 250]});
+      // Narrow maps have no room for the full padding
+      const inset = Math.min(250, map.getSize()[0] / 4);
+      map.getView().fit(extent, { duration: getMotion(300), padding: [100, inset, 100, inset]});
     } else {
-      map.getView().animate({ center: getCenter(extent), duration: 300 });
+      map.getView().animate({ center: getCenter(extent), duration: getMotion(300) });
     }
   }
 
@@ -136,9 +219,8 @@ export default function Home() {
       return;
     }
 
-    const canReview = authContext.is_approver || authContext.is_superuser;
     if (linked.type === 'CHAIN_UP' && authContext.is_superuser) {
-      navigate('/chainups/');
+      navigate('/chainups/', { replace: true });  // Back would follow the link again
       return;
     }
 
@@ -152,34 +234,19 @@ export default function Home() {
     const inUserAreas = userAreas.length > 0 && (authContext.is_superuser || userAreas.includes(linked.service_area));
     const showForm = linked.type !== 'CHAIN_UP' && inUserAreas && activeOrPending && (!isPending || canReview);
     centerMap(linked.location.start.coords);
-    dispatch({ type: 'reset form', value: linked, showPreview: true, showForm });
+    dispatch({ type: 'reset form', value: linked, showPreview: true, showForm, fromMap: !hasOrganization });
     selectFeature(map, map.get('events')?.getSource().get(linked.id));
   }, [map, linkedVersions, eventsLoaded, authContext]);
 
-  const showOverlay = !!((event.showForm || event.showHistory) && event.location.start.name);
-
-  // The overlay makes the tabs inert, which drops focus from the button that
-  // opened it, so move focus to the overlay and return it on closing
-  useLayoutEffect(() => {
-    const opener = document.activeElement;
-    if (!showOverlay || !opener?.closest('[inert]')) { return; }
-
-    overlayRef.current?.focus();
-    return () => {
-      // wait for the tabs to stop being inert
-      setTimeout(() => {
-        if (document.activeElement === document.body) { opener.focus(); }
-      });
-    };
-  }, [showOverlay]);
-
-  const cancel = () => {
+  // savedId: of the event that was saved, which a new one has from then on
+  const cancel = (e, savedId) => {
+    if (savedId) { editedRef.current = { id: savedId }; }
     clearPins(map);
     dispatch({ type: 'reset form', cancel: true });
   }
 
   const clickHandler = (e, event) => {
-    if (event.showForm) {
+    if (event.showForm || event.showHistory) {
       return;
     }
 
@@ -191,56 +258,78 @@ export default function Home() {
 
     if (feature?.get('type') === 'sign') {
       selectFeature(e.map, feature);
-      dispatch({ type: 'reset form' });
-      setSign(feature.get('raw'));
+      dispatch({ type: 'pick sign', value: feature.get('raw') });
       e.map.route.getGeometry().setCoordinates([]);
     } else if (feature?.styleState) { // new selection
       selectFeature(e.map, feature);
       const raw = feature.get('raw');
-      dispatch({ type: 'reset form', value: raw, showPreview: true, showForm: false });
+      dispatch({ type: 'reset form', value: raw, showPreview: true, showForm: false, fromMap: true });
     } else if (e.map.selectedFeature) { // deselect existing selection
       selectFeature(e.map, null);
-      dispatch({ type: 'reset form' });
-      setSign(null);
+      dispatch({ type: 'close last' });
       e.map.route.getGeometry().setCoordinates([]);
     }
   }
 
-  const showPreview = event.showPreview && (event.location.start.name || event.type === 'CHAIN_UP');
-  const showLayers = !showPreview && !sign;
-  if (requestingOrg) {
-    modalRef.current?.showModal();
-  } else {
-    modalRef.current?.close();
-  }
+  const closePreview = () => {
+    dispatch(formOpen ? { type: 'set', value: { showPreview: false } } : { type: 'reset form' });
+  };
 
-  const hasOrganization = (authContext.service_areas || []).length > 0;
+  // From the preview itself, which has given the focus back to where it was opened from. The
+  // lists can't take it under the form, so then it goes to the form's Preview button
+  const onPreviewClose = () => {
+    if (formOpen && previewRef.current?.contains(document.activeElement)) {
+      panelRef.current?.querySelector('.form-overlay .ride-panel-actions button')?.focus({ preventScroll: true });
+    }
+    closePreview();
+  };
 
+  const closePicked = () => dispatch({ type: 'close picked' });
+
+  // Where the preview covers the map, it covers the search field that the event was chosen in
+  // too. It takes the focus then, and gives it back as it closes
+  const onPickedOpened = () => {
+    onOpened();
+    const isCovered = hasOrganization && window.matchMedia(NO_ROOM_FOR_MAP).matches;
+    if (isCovered && document.activeElement.closest('.map-container')) {
+      pickedRef.current?.focus({ preventScroll: true });
+    }
+  };
+
+  // From the lists. An event opened there with the keyboard takes the focus to its preview, which
+  // is on the page by the next frame and far down the list; closing that gives it back to the card
+  const focusPreview = () => requestAnimationFrame(() => previewRef.current?.focus({ preventScroll: true }));
+  const closeOpened = ({ id }) => id === picked?.id ? closePicked() : closePreview();
+
+  /* Rendering */
+  // The list outlines the event beside it and the one picked on the map
+  const openIds = [event.id, picked?.id];
+
+  // Main Component
   return authContext.loginStateKnown && authContext.username && (
     <div className="events-home">
+      <TabTitle page={PAGE_TITLE} approvals={canReview ? pendingIds : NO_IDS} />
+
+      {/* The panel shows the heading to users who have one */}
+      { !hasOrganization && <h1 className="sr-only">Events</h1> }
+
       { hasOrganization &&
-        <div className="panel">
-          <h3>Events</h3>
-          <Tabs inert={showOverlay}>
+        <div className="panel" ref={panelRef}>
+          <h1 tabIndex={-1}>Events</h1>
+          <Tabs label='Events' cropped inert={formOpen}>
             <Tabs.Tab name='active' label='Active'>
-              <Events dispatch={dispatch} goToFunc={centerMap} map={mapRef.current} current={event} />
+              <Events dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} onOpened={focusPreview} onClose={closeOpened} />
             </Tabs.Tab>
 
-            <Tabs.Tab name='queue' label={
-              <span>
-                Awaiting Approval
-                <Bubble classes={'num'} selector={pending} />
-              </span>
-            }>
-              <Queue dispatch={dispatch} goToFunc={centerMap} map={mapRef.current} />
+            <Tabs.Tab name='queue' label='Awaiting approval' count={pendingIds.length}>
+              <Queue dispatch={dispatch} goToFunc={centerMap} map={map} openIds={openIds} onOpened={focusPreview} onClose={closeOpened} />
             </Tabs.Tab>
           </Tabs>
 
-          { showOverlay &&
-            <section className="form-overlay" ref={overlayRef} tabIndex={-1} aria-label="Event form">
+          <SlidePanel open={formOpen} side="left" className="form-overlay">
+            { formOpen &&
               <EventForm
-                map={mapRef.current}
-                preview={() => setPreview(!preview)}
+                map={map}
                 cancel={cancel}
                 event={event}
                 eventDispatch={dispatch}
@@ -249,10 +338,16 @@ export default function Home() {
                 serviceAreaBoundaries={serviceAreaBoundaries}
                 goToFunc={centerMap}
                 setAlertContext={setAlertContext} />
-            </section>
-          }
+            }
+          </SlidePanel>
         </div>
       }
+
+      <SlidePanel open={showPreview} side="left" beside onOpened={onOpened} className="preview-slot preview-slot--left">
+        { showPreview &&
+          <Preview key={event.id} ref={previewRef} event={event} onClose={onPreviewClose} computed={computed} mapRef={mapRef} />
+        }
+      </SlidePanel>
 
       <MapContext.Provider value={{ map, setMap }}>
         <Map dispatch={dispatch} event={event} clickHandler={clickHandler}>
@@ -260,26 +355,16 @@ export default function Home() {
           <BoundariesLayer />
           <DmsLayer event={event} dispatch={dispatch} />
           <EventsLayer event={event} dispatch={dispatch} />
-          { showLayers && <Layers /> }
+          { !showRight && <Layers coveredEvent={coversEvent ? event.id || 'new' : null} /> }
         </Map>
       </MapContext.Provider>
 
-      { showPreview &&
-        <Preview
-          event={event}
-          dispatch={dispatch}
-          preview={() => setPreview(!preview)}
-          onComputed={setComputed}
-          mapRef={mapRef} />
-      }
+      <SlidePanel open={showRight} beside onOpened={onPickedOpened} className="preview-slot preview-slot--right">
+        { picked && <Preview key={picked.id} ref={pickedRef} event={picked} onClose={closePicked} /> }
+        { sign && <Dms key={sign.id} sign={sign} close={closePicked} /> }
+      </SlidePanel>
 
-      { !showPreview && sign &&
-        <Dms sign={sign} close={() => { selectFeature(map); setSign(null) }} />
-      }
-
-      <dialog className="modal" ref={modalRef}>
-        <RequestOrgForm setRequestingOrg={setRequestingOrg} />
-      </dialog>
+      <RequestOrgForm open={requestingOrg} setRequestingOrg={setRequestingOrg} />
     </div>
   );
 }

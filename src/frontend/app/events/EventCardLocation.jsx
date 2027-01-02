@@ -1,66 +1,78 @@
+// Redux
 import { useSelector } from 'react-redux';
 
+// Internal imports
+import { getShownAlias } from '../shared/helpers';
 import { selectServiceAreaById } from '../slices/serviceAreas';
+import { getNearby } from './listHelpers';
 
+// Styling
 import './EventCardLocation.scss';
 
-function eventCardNearbyStrings(event) {
-  let startNearby = event.location.start?.nearby?.[0];
-  let endNearby = event.location.end?.nearby?.[0];
-
-  if (startNearby) {
-    if (startNearby.source !== 'municipalities') {
-      startNearby = `starts ${startNearby.phrase}`;
-    } else {
-      startNearby = startNearby.phrase;
-    }
-  }
-  if (endNearby) {
-    const startCmp =
-      typeof startNearby === 'string'
-        ? startNearby
-        : (startNearby?.phrase ?? '');
-    if (endNearby.phrase.toLowerCase() === startCmp.toLowerCase()) {
-      endNearby = null;
-    } else {
-      endNearby = `ends ${endNearby.phrase}`;
-    }
-    if (
-      endNearby &&
-      typeof startNearby === 'string' &&
-      !startNearby.startsWith('starts')
-    ) {
-      startNearby = `starts ${startNearby}`;
-    }
-  }
-
-  return { startNearby, endNearby };
+// A point's reference locations: its nearby places and other text, each once, else its road
+function getReferences(point) {
+  const lines = getNearby(point).map((nearby) => nearby.phrase);
+  if (point?.other && point.useOther) { lines.push(point.other); }
+  const references = [...new Set(lines)].filter(Boolean);
+  return references.length ? references : [point?.name].filter(Boolean);
 }
 
-/** Road, reference lines, and service area for event list cards (Active, Awaiting Approval). */
-export function EventCardLocation({ event }) {
+function Point({ label, references }) {
+  return (
+    <div className="event-card-point">
+      <div className="event-card-point-label">{label}</div>
+      {references.map((reference) => (
+        <div key={reference} className="event-card-point-reference">{reference}</div>
+      ))}
+    </div>
+  );
+}
+
+/** Road, reference lines, ID and service area for event list cards (Active, Awaiting approval).
+ * The two parts have the ids `${id}-place` and `${id}-meta`.
+ */
+export function EventCardLocation({ event, id }) {
+  /* Hooks */
+  // Selectors
   const area = useSelector((state) =>
     selectServiceAreaById(state, event.service_area),
   );
-  const { startNearby, endNearby } = eventCardNearbyStrings(event);
 
+  /* Helpers */
+  const { start, end } = event.location;
+  const alias = getShownAlias(start);
+  const name = start?.name || event.chainup?.name || '';
+  const road = alias ? `${name} (${alias})` : name;
+
+  const starts = getReferences(start);
+  const ends = getReferences(end);
+  const hasReference = starts[0] !== start?.name || ends[0] !== end?.name;
+  const isLine = hasReference && ends.length > 0 &&
+    ends.join('\n').toLowerCase() !== starts.join('\n').toLowerCase();
+
+  /* Rendering */
+  // Main Component
   return (
-    <div className='event-card-place'>
-      <div className='location'>
-        <div className='location-name'>
-          {event.location.start?.name || event.chainup?.name}
-          {event.location.start?.useAlias && event.location.start.alias && <>&nbsp;({event.location.start.alias})</>}
-        </div>
+    <>
+      <div id={`${id}-place`} className="event-card-place">
+        {hasReference
+          ? <>
+              <div className="event-card-road">{road}</div>
 
-        {startNearby && <div>{startNearby}</div>}
-        {endNearby && <div>{endNearby}</div>}
+              <div className="event-card-points">
+                <Point label={isLine ? 'Starts' : 'Location'} references={starts} />
+                {isLine && <Point label="Ends" references={ends} />}
+              </div>
+            </>
+
+          : <Point label="Location" references={[road]} />
+        }
       </div>
 
-      {area && (
-        <div className='service-area'>
-          {area.name} ({area.sortingOrder})
-        </div>
-      )}
-    </div>
+      <div id={`${id}-meta`} className="event-card-meta">
+        <span>{event.id} v{event.version}</span>
+        {area && <span className="event-card-area">{area.name} ({area.sortingOrder})</span>}
+      </div>
+    </>
   );
 }

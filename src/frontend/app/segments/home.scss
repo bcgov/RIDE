@@ -1,345 +1,236 @@
 @use "../styles/variables.scss" as *;
 
 .segments-home {
-  padding: 1rem 1.5rem;
+  height: 100%;
   font-size: 14px;
   color: $Type-Primary;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
 
   .conditions-panel {
-    display: flex;
-    flex-direction: column;
-    position: absolute;
-    right: 0;
-    top: 48px;
-    height: calc(100% - 48px);
-    width: 370px;
-    background: white;
-
-    .header-bar, .footer-bar {
-      display: flex;
-      flex-direction: row;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .header-bar {
-      padding: .5rem 1rem;
-
-      .label {
-        font-size: 20px;
-        line-height: 34px;
-      }
-
-      .unselect-btn {
-        font-size: 12px;
-        line-height: 18px;
-        cursor: pointer;
-      }
-    }
-
-    .ride-checkboxes {
-      flex: 1;
-      padding: 0 .75rem;
-      margin-bottom: 0;
-      height: calc(100% - 100px);
-
-      .ride-checkboxes-items {
-        height: 100%;
-
-        .ride-checkboxes-items-row {
-          padding: .5rem 0;
-
-          &.checked {
-            .checkbox-label {
-              font-weight: 700;
-            }
-          }
-        }
-      }
-    }
-
-    .footer-bar {
-      background: $Grey20;
-      padding: .5rem 1rem;
-
-      .apply-btn, .cancel-btn {
-        padding: 6px 8px;
-        border-radius: 4px;
-        font-weight: 700;
-        font-size: 14px;
-        cursor: pointer;
-
-        svg {
-          margin-right: .5rem;
-        }
-      }
-
-      .apply-btn {
-        background: $Type-Primary;
-        color: white;
-
-        &.disabled {
-          background: $Grey70;
-          cursor: not-allowed;
-          pointer-events: none;
-        }
-      }
-
-      .cancel-btn {
-        color: $Grey80;
-      }
-    }
-  }
-
-  .toolbar {
-    display: flex;
-    background: $Grey20;
-    border-radius: .5rem;
-    width: 100%;
-    justify-content: space-between;
-    padding: .5rem;
-
-    .left, .right {
-      display: flex;
-      align-items: center;
-    }
-
-    .right {
-      .toolbar-btn {
-        padding: 6px 8px;
-        font-size: 14px;
-        font-weight: 700;
-        color: $Grey80;
-        cursor: pointer;
-      }
-
-      .toolbar-btn, .modal-root {
-        margin-left: 1.5rem;
-
-        &:first-of-type {
-          margin-left: 0;
-        }
-      }
-    }
-  }
-
-  .select-bar {
-    display: flex;
-    align-items: center;
-    margin-top: 1.5rem;
-    margin-bottom: .5rem;
-    border-bottom: 1px solid #ddd;
-    padding-bottom: 1rem;
-    font-size: 14px;
-    height: 52px;
-
-    .count {
-      margin-right: 2rem;
-    }
-
-    .select-btn {
-      background: none;
-      color: inherit;
-      font: inherit;
-      margin-right: 1rem;
-      padding: 6px 12px;
-      border: 1px solid $MyAccountHeader;
-      border-radius: .25rem;
-      cursor: pointer;
-
-      &:hover {
-        background-color: $Grey10;
-      }
-    }
-
-    &.no-select {
-      color: $Grey70;
-    }
-  }
-
-  .segments-table {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    border-collapse: collapse;
-    flex: 1;
-    min-height: 0;
-
-    // Row widths
-    .segment-row, .header-row {
-      grid-template-columns:
-        480px   /* Last updated */
-        1fr     /* Segments */
-        1fr     /* Current conditions */
-        1fr     /* Reference */
-        1fr     /* First reported */
-        1fr     /* Next update */
-    }
-
-    .header-row {
-      display: grid;
-      font-weight: bold;
-      padding: 10px;
-
-      .header {
-        display: flex;
-        align-items: center;
-
-        .sort-icon {
-          font-size: 12px;
-        }
-      }
-
-    }
-
-    .segments-rows {
-      overflow-y: auto;
-      flex: 1;
-      min-height: 0;
-
-      .segment-row {
-        display: grid;
-        padding: 8px;
-        align-items: center;
-
-        .segment-cell {
-          display: flex;
-          flex-direction: column;
-          font-size: 16px;
-
-
-          p {
-            word-break: break-all;
-          }
-
-          .formatted-dt {
-            svg {
-              margin-right: .25rem;
-              width: 1.5rem;
-            }
-
-            .dt-row {
-              height: 24px;
-            }
-
-            &.expired {
-              color: $Error;
-            }
-          }
-        }
-
-        .main-cell {
-          .title-row, .action-row {
-            display: flex;
-            align-items: center;
-          }
-
-          .action-row {
-            .action {
-              background: none;
-              border: none;
-              padding: 0;
-              font: inherit;
-              margin-top: .5rem;
-              margin-left: 1.5rem;
-              font-size: 14px;
-              color: $Grey80;
-              font-weight: 800;
-              cursor: pointer;
-
-              svg {
-                margin-right: .25rem;
-              }
-            }
-          }
-        }
-
-      }
-
-      .segment-row:nth-child(odd) {
-        background-color: #f9f9f9;
-      }
-
-      /* Optional hover effect */
-      .segment-row:hover {
-        background-color: #f1f1f1;
-      }
-    }
-  }
-
-  .event-panel-backdrop {
     position: fixed;
-    top: 0;
-    left: 0;
+    top: 58px;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    z-index: 999;
-  }
-
-  .event-side-panel {
-    position: absolute;
-    right: 0;
-    top: 0;
-    height: 100vh;
-    background: white;
-    box-shadow: -2px 0 10px rgba(0, 0, 0, 0.1);
-    z-index: 1000;
-    display: flex;
-    flex-direction: column;
+    z-index: 1;
+    width: 370px;
+    border-radius: 8px 0 0 8px;
+    background: $White;
+    box-shadow: $Shadow-flyout;
     overflow: hidden;
 
-    .panel-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 1rem 1.5rem;
-      border-bottom: 1px solid $Grey20;
-      background: $Grey20;
+    .ride-panel-head {
+      min-height: 58px;
+      padding: 2px 11px 0 16px;  // its content is drawn 1px below the middle
+      border-bottom: 0;
+    }
 
-      h3 {
-        margin: 0;
-        font-size: 20px;
-        font-weight: 700;
+    .ride-panel-actions .ride-btn {
+      gap: 4px;
+      margin-top: 2px;
+      line-height: 18px;
+      letter-spacing: normal;
+      color: $Grey80;
+
+      // Drawn lower than the square
+      .ride-btn-label {
+        position: relative;
+        top: 1px;
       }
 
-      .close-btn {
-        background: none;
-        border: none;
-        cursor: pointer;
-        padding: 0.5rem;
-        display: flex;
-        align-items: center;
-        color: $Type-Primary;
+      svg {
+        width: 14px;
+        height: 14px;
+      }
+    }
 
+    .ride-panel-body {
+      background: $White;
+    }
+
+    // Rows 12px from the sides, one right under the other
+    .ride-checkboxes {
+      flex: 1;
+      min-height: 0;
+      margin: 0;
+      padding-inline: 8px;
+
+      .ride-checkboxes-items {
+        height: auto;
+      }
+
+      .ride-checkboxes-items-row {
+        margin-top: 0;
+      }
+    }
+
+    .ride-panel-foot {
+      justify-content: space-between;
+      min-height: 64px;
+      box-sizing: border-box;
+      padding: 8px;
+      background: $Panel-foot-grey;
+      box-shadow: none;
+
+      .ride-btn--tertiary {
+        min-height: 34px;
+        color: $Type-foot;
+
+        // The usual hover is lost on this grey
         &:hover {
-          background: rgba(0, 0, 0, 0.05);
-          border-radius: 4px;
+          background: $BtnActive-Tertiary;
         }
       }
     }
+  }
 
-    .panel-content {
-      display: flex;
-      flex-direction: row;
-      overflow: hidden;
-      height: 100%;
+  // Over the conditions panel
+  .rcs-panel {
+    position: fixed;
+    top: 58px;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 816px;
+    max-width: 100vw;
+    border-top-left-radius: 8px;
+    box-shadow: $Shadow-flyout;
+  }
 
-      .panel-form {
-        flex: 1;
-        overflow-y: auto;
-        border-right: 1px solid $Grey20;
-      }
+  .segments-main {
+    height: 100%;
+  }
 
-      .panel-preview {
-        width: 400px;
-        overflow-y: auto;
-        background: #f9f9f9;
-      }
+  .segments-list {
+    height: 100%;
+    isolation: isolate;  // the panels open over its sticky header
+
+    // Takes the focus when what held it goes; not a control
+    &:focus {
+      outline: none;
     }
+  }
+
+  .segments-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    // Room to click around the 16px box
+    .checkbox-container {
+      margin: -8px;
+      padding: 8px;
+    }
+  }
+
+  .segments-count {
+    margin-right: 19px;
+    font-weight: 700;
+  }
+
+  // From the ticked row to the panel, which the keyboard would reach after all the rows.
+  // Out of sight until it has the focus, then under the name
+  .segments-to-panel {
+    position: absolute;
+    top: 100%;
+    left: 28px;
+    padding: 5px 11px;
+    border-radius: 4px;
+    background: $White;
+    box-shadow: $Shadow-flyout;
+    color: $Type-Link;
+    @include type-small-body(700);
+
+    &:not(:focus-visible) {
+      @include visually-hidden;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+    }
+  }
+
+  .ride-list-bar {
+    column-gap: 13px;
+    padding-top: 11px;  // 12px with the line above it
+
+    .ride-btn {
+      min-height: 34px;
+    }
+  }
+
+  // Lines as in DateUserCell: 21px, a 16px icon box, 8px, then the text
+  .segment-conditions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: flex;
+      gap: 8px;
+      margin: 0;
+      font-size: 14px;
+      line-height: 21px;
+      color: $Type-Secondary;
+    }
+
+    svg {
+      display: block;
+      flex: none;
+      width: 16px;
+      height: 13px;
+      margin-top: 4px;
+    }
+  }
+
+  // Just cleared or reconfirmed
+  .segment-changed .ride-date-user span {
+    font-weight: 700;
+    color: $Focus;
+  }
+
+  .segment-actions-cell {
+    vertical-align: middle;
+  }
+
+  .segment-actions {
+    display: flex;
+    gap: 18px;
+    padding-left: 10px;
+  }
+}
+
+// Toasts keep clear of the buttons of the panels: centred on what a panel leaves of the window,
+// or above its footer where that is too narrow for them. They move in the panel's time. The
+// edit panel comes last, as it lies over the conditions panel
+:root:has(.segments-home .conditions-panel) {
+  --alert-motion: 240ms #{$Anim-enter};
+
+  &:has(.segments-home .conditions-panel[data-slide="closing"]) {
+    --alert-motion: 120ms ease-in;
+  }
+}
+
+:root:has(.segments-home .conditions-panel:not([data-closed])) {
+  --alert-shift: -185px;
+
+  @media (max-width: 767px) {
+    --alert-shift: 0px;
+    --alert-lift: 64px;
+  }
+}
+
+:root:has(.segments-home > .rcs-panel) {
+  --alert-motion: 240ms #{$Anim-enter};
+
+  &:has(.segments-home > .rcs-panel[data-slide="closing"]) {
+    --alert-motion: 120ms ease-in;
+  }
+}
+
+:root:has(.segments-home > .rcs-panel:not([data-closed])) {
+  --alert-shift: -408px;
+
+  @media (max-width: 1199px) {
+    --alert-shift: 0px;
+    --alert-lift: 57px;
   }
 }

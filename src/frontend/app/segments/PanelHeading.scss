@@ -1,0 +1,29 @@
+@use "../styles/variables.scss" as *;
+
+.rcs-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 21px;
+  letter-spacing: normal;
+  color: $Grey110;
+
+  &-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+
+    svg {
+      display: block;
+      width: 11px;
+      height: 11px;
+    }
+  }
+}

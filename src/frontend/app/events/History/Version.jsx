@@ -1,193 +1,122 @@
-  import { useState } from 'react';
+// React
+import { useId, useState } from 'react';
 
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faChevronUp, faChevronDown } from '@fortawesome/pro-regular-svg-icons';
+// External imports
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+  faArrowRotateLeft, faChevronDown, faChevronUp, faCircleCheck, faCirclePlus, faClipboardCheck, faUser,
+} from '@fortawesome/pro-regular-svg-icons';
 
-import { format } from 'date-fns';
-import { getTz } from '../forms/shared';
-import funcs from './preprocessors';
+// Internal imports
+import IconButton from '../../components/shared/IconButton';
+import { getChanges } from './changes';
+import VersionStamp from './VersionStamp';
 
-const formatDateTime = (date) => date ? format(new Date(date), 'EEE, MMM d, y h:mm aaa') : '';
-
-const GROUPING = {
-  start: 'location',
-  end: 'location',
-  direction: 'details',
-  severity: 'details',
-  category: 'details',
-  situation: 'details',
-  delay_amount: 'delays',
-  delay_unit: 'delays',
-  next_update: 'timing',
-  start_time: 'timing',
-  end_time: 'timing',
-  ongoing: 'timing',
-  schedules: 'timing',
-  link: 'external'
-}
-
-const GROUP_ORDER = ['location', 'details', 'impacts', 'delays', 'restrictions', 'conditions', 'timing', 'schedule', 'additional', 'external'];
-
-const GROUPS = {
-  start: {
-    label: 'Start Location',
-    preprocessor: funcs.location,
-  },
-  end: {
-    label: 'End Location',
-    preprocessor: funcs.location,
-  },
-  details: {
-    label: 'Details',
-    preprocessor: funcs.details,
-  },
-  impacts: {
-    label: 'Traffic Impacts',
-    preprocessor: funcs.impacts,
-  },
-  delays: {
-    label: 'Estimated Delay',
-    preprocessor: funcs.delays,
-  },
-  restrictions: {
-    label: 'Restrictions',
-    preprocessor: funcs.restrictions,
-  },
-  timing: {
-    label: 'Event timing',
-    preprocessor: funcs.timing,
-  },
-  schedule: {
-    label: 'Schedule',
-    preprocessor: funcs.schedule,
-  },
-  conditions: {
-    label: 'Road conditions',
-    preprocessor: funcs.conditions,
-  },
-  additional: {
-    label: 'Additional Messaging',
-    preprocessor: funcs.additional,
-  },
-  external: {
-    label: 'Additional details external site',
-    preprocessor: funcs.external,
-  },
-};
-
-function group(data) {
-  Object.keys(data).forEach((key) => {
-    if (!GROUPING[key]) { return; }
-    if (!data[GROUPING[key]]) { data[GROUPING[key]] = {}; }
-    data[GROUPING[key]][key] = data[key];
-    delete data[key];
-  });
-  return data;
-}
-
-
-export default function Version({ event, isSelected, onClick }) {
-
-  const [detailsOpen, setDetailsOpen] = useState(false);
-
-  let banner;
-
-  if (event.version === 0) {
-    banner = event.approved ? "Event created" : "Event creation requested";
-  } else if (event.status === 'Active' && event.diff.status === 'Inactive') {
-    banner = event.approved ? "Event reactivated" : "Event reactivation requested";
-  } else if (event.status === 'Inactive' && event.diff.status === 'Active' ) {
-    banner = event.approved ? "Event cleared" : "Event clearing requested";
-  } else if (event.approved && event.diff.approved === false) {
-    banner = event.status === 'Inactive' ? "Event clearing approved" : "Event approved and published";
+// The step this version marks in the event's life, if any
+function getMilestone({ version, status, approved, diff }) {
+  if (version === 0) {
+    return { icon: faCirclePlus, text: approved ? 'Event created' : 'Event creation requested' };
   }
+  if (status === 'Active' && diff.status === 'Inactive') {
+    return { icon: faArrowRotateLeft, text: approved ? 'Event reactivated' : 'Event reactivation requested' };
+  }
+  if (status === 'Inactive' && diff.status === 'Active') {
+    return { icon: faCircleCheck, text: approved ? 'Event cleared' : 'Event clearing requested' };
+  }
+  if (approved && diff.approved === false) {
+    return { icon: faClipboardCheck, text: status === 'Inactive' ? 'Event clearing approved' : 'Approved and published' };
+  }
+  return null;
+}
 
-  // make list of items with changes, in GROUP_ORDER
-  const diff = group(event.diff);
-  const items = GROUP_ORDER.reduce((acc, key) => {
-    // location gets special handling because it has start and end sublocations
-    if (key === 'location' && diff[key] !== undefined) {
-      const hasEnd = event.location.end?.name || diff.end;
-      Object.keys((diff[key])).forEach((subkey) => {
-        const label = hasEnd ? GROUPS[subkey].label : 'Location';
-        acc.push({ key: subkey, diff: diff[key][subkey], label, func: GROUPS[subkey].preprocessor });
-      })
-    } else if (diff[key] !== undefined) {
-      acc.push({ key, diff: diff[key], func: GROUPS[key].preprocessor, label: GROUPS[key].label });
-    }
-    return acc;
-  }, []);
-
+// One change: a line saying what it was and, while the card is open, the new value over the old
+function Change({ icon, label, values, open }) {
   return (
-    <div
-      className={`version ${detailsOpen ? 'detailed' : ''} ${isSelected ? 'selected' : ''}`}
-      onClick={onClick}
-    >
-      <header>
-        <div className='version-number' onClick={() => console.log(event) }>
-          v{ event.version }
+    <div className="version-change">
+      <div className="version-change-label">
+        <FontAwesomeIcon icon={icon} aria-hidden="true" />
+        <strong>{label}</strong>
+      </div>
+
+      {open && values.map(({ current, previous }) => (
+        <div key={[...current, '', ...previous].join('\n')} className="version-values">
+          {current.map((value) => <ins key={value}>{value}</ins>)}
+          {previous.map((value) => <del key={value}>{value}</del>)}
         </div>
-        <div className="timestamp">
-          {formatDateTime(new Date(event.last_updated))}&nbsp;
-          {getTz(event.last_updated, event.location.start.timezone)}<br/>
-          {event.user.first_name}&nbsp;{event.user.last_name}
-        </div>
-        { items.length > 0 &&
-          <button
-            type="button"
-            className="toggle"
-            onClick={(e) => { e.stopPropagation(); setDetailsOpen(!detailsOpen); }}
-          >
-            <FontAwesomeIcon icon={detailsOpen ? faChevronUp : faChevronDown} />&nbsp;
-            { detailsOpen ? 'hide' : 'show'}&nbsp;details
-          </button>
-        }
-      </header>
-
-      { banner && <div className="banner">{banner}</div> }
-
-      { items.map((item) => {
-        const key = item.key;
-        return (
-          <div key={key} className="history-section">
-            <h5 onClick={() => console.log(item.diff)}>{item.label}</h5>
-
-            {(item.func(event, item.diff) || []).map((sub, ii) => {
-              return (
-                <div key={`sub-${item.label}-${ii}`} className="sub-item">
-                  <div className='icon'><FontAwesomeIcon icon={sub.icon} /></div>
-                  <div className='changed'>
-                    <div>{sub.label}</div>
-                    <div className={`detail ${detailsOpen ? 'show' : 'hide'}`}>
-                      { sub.verb === 'Added' &&
-                        <div className='updated'>
-                          <div className='value'>{sub.current}</div>
-                        </div>
-                      }
-                      { sub.verb === 'Removed' &&
-                        <div className='updated'>
-                          <div className='value'>{sub.previous}</div>
-                        </div>
-                      }
-                      { sub.verb === 'Updated' && (sub.grid || <>
-                        <div className='updated'>
-                          <div className='label'>Updated to</div>
-                          <div className='value'>{sub.current}</div>
-                        </div>
-                        <div className='updated'>
-                          <div className='label'>Updated from</div>
-                          <div className='value'>{sub.previous}</div>
-                        </div>
-                        </>)
-                      }
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )
-      })}
+      ))}
     </div>
+  );
+}
+
+// A version of an event: when it was saved, what it changed and who saved it.
+// Props:
+//   event: the version, with its `diff` from the one before
+//   isSelected: it's the version shown in the preview
+//   onSelect: shows it in the preview; without it the card only opens and closes
+export default function Version({ event, isSelected, onSelect }) {
+  /* Setup */
+  const { first_name: firstName, last_name: lastName, email } = event.user;
+  const milestone = getMilestone(event);
+  const groups = getChanges(event);
+
+  /* Hooks */
+  const [open, setOpen] = useState(true);
+  const bodyId = useId();
+
+  /* Rendering */
+  // Main Component
+  return (
+    <li>
+      <div
+        className={`version ${isSelected ? 'version--selected' : ''} ${onSelect ? 'version--selectable' : ''}`}
+        role="none"
+        onClick={onSelect}>
+
+        <div className={`version-head ${groups.length ? 'version-head--toggle' : ''}`}>
+          {/* The card takes the click, so all of it selects the version */}
+          {onSelect ?
+            <button type="button" className="version-select" aria-pressed={isSelected}>
+              <VersionStamp event={event} />
+            </button> :
+            <VersionStamp event={event} />
+          }
+
+          {groups.length > 0 &&
+            <IconButton
+              variant="small"
+              icon={open ? faChevronUp : faChevronDown}
+              label={`Version ${event.version} details`}
+              tooltip={open ? 'Hide details' : 'Show details'}
+              aria-expanded={open}
+              aria-controls={bodyId}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(!open);
+              }} />
+          }
+        </div>
+
+        <div className={`version-body ${milestone && !groups.length ? 'version-body--step' : ''}`} id={bodyId}>
+          {milestone &&
+            <div className="version-milestone">
+              <FontAwesomeIcon icon={milestone.icon} aria-hidden="true" />
+              <strong>{milestone.text}</strong>
+            </div>
+          }
+
+          {groups.map(({ title, changes }) => (
+            <section key={title} className="version-group">
+              <h3 className="version-group-title">{title}</h3>
+              {changes.map((item) => <Change key={item.label} {...item} open={open} />)}
+            </section>
+          ))}
+
+          <div className="version-author">
+            <FontAwesomeIcon icon={faUser} aria-hidden="true" />
+            <span>{`${firstName || ''} ${lastName || ''}`.trim() || email}</span>
+          </div>
+        </div>
+      </div>
+    </li>
   );
 }

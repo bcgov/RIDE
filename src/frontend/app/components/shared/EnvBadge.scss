@@ -1,0 +1,13 @@
+@use "../../styles/variables.scss" as *;
+
+.env-badge {
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: $Env-badge;
+  color: $Info;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 9px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}

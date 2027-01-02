@@ -1,0 +1,113 @@
+@use "../../styles/variables.scss" as *;
+
+.main-nav {
+  position: relative;  // its menu opens against its left edge
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  min-width: 0;
+
+  // Cuts off links that don't fit, so they never make the page wider
+  &-row {
+    flex: 1;
+    display: flex;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  &-links {
+    display: flex;
+    flex: none;
+    gap: 1rem;
+    margin: 0 auto;
+
+    a {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 0 1rem;
+      color: $Type-Primary;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      white-space: nowrap;
+      text-decoration: none;
+      box-shadow: inset 0 -2px 0 transparent;
+      transition: color 120ms ease-out, box-shadow 120ms ease-out;
+
+      @include reduced-motion {
+        transition: none;
+      }
+
+      // Reserves the bold width, so the links stay put as the current one turns bold
+      &::after {
+        content: attr(data-label);
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+        font-weight: bold;
+      }
+
+      &:hover {
+        color: $Grey80;
+      }
+
+      &.active {
+        color: $Type-Primary;
+        font-weight: bold;
+        box-shadow: inset 0 -2px 0 $Focus;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: -2px;
+        border-radius: 4px;
+      }
+
+      .env-dev &, .env-test &, .env-uat & {
+        color: $White;
+
+        &:hover {
+          color: rgba($White, 0.8);
+        }
+
+        &.active {
+          color: $White;
+          box-shadow: inset 0 -2px 0 $White;
+        }
+
+        &:focus-visible {
+          outline-color: $White;
+        }
+      }
+    }
+
+    // Closer together, so all links fit beside the buttons in most windows
+    @media (max-width: 870px) {
+      gap: 0;
+
+      a {
+        padding: 0 0.5rem;
+      }
+    }
+  }
+
+  // The menu in place of the links, which are only measured
+  &--menu {
+    align-items: center;
+
+    .main-nav-row {
+      position: absolute;
+      inset: 0;
+      visibility: hidden;
+    }
+
+    .header-menu-dropdown {
+      right: auto;
+      left: 0;
+
+      // It starts 161px from the left of the narrowest windows, and stays inside them
+      max-width: calc(100vw - 169px);
+    }
+  }
+}

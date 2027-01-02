@@ -1,18 +1,21 @@
+// DBC22-6688 ivr char limit, to be updated to 2000 as Open511 updates
+export const IVR_MAX_LENGTH = 480;
+
+// In place of a road's name until it is known
+export const ROAD_PENDING = 'Looking up the road…';
+
+// label is saved with the event and published in Open511; formLabel is what the
+// form shows instead, where the two differ
 export const RestrictionsList = [
   { id: 0, label: '', },
-  { id: 1, label: 'Axle Count', placeholder: '# of Axles (2-12)' },
-  { id: 2, label: 'Height', placeholder: 'Meters (max 6)' },
-  { id: 3, label: 'Length', placeholder: 'Meters (max 40)' },
-  { id: 4, label: 'Speed Limit', placeholder: 'Kilometers per hour (20-120)' },
-  { id: 7, label: 'Weight axle', placeholder: 'Kilograms (10-64,000)' },
-  { id: 8, label: 'Weight vehicle', placeholder: 'Kilograms (10-64,000)' },
-  { id: 9, label: 'Width', placeholder: 'Meters (max 10)' },
+  { id: 1, label: 'Axle Count', formLabel: 'Axle count', placeholder: '# of axles (2–12)' },
+  { id: 2, label: 'Height', placeholder: 'Metres (max 6)' },
+  { id: 3, label: 'Length', placeholder: 'Metres (max 40)' },
+  { id: 4, label: 'Speed Limit', formLabel: 'Speed limit', placeholder: 'Km/h (20–120)' },
+  { id: 7, label: 'Weight axle', placeholder: 'Kg (10–64,000)' },
+  { id: 8, label: 'Weight vehicle', placeholder: 'Kg (10–64,000)' },
+  { id: 9, label: 'Width', placeholder: 'Metres (max 10)' },
 ];
-
-export const RestrictionsLookup = RestrictionsList.reduce((acc, restriction) => {
-  acc[restriction.id] = restriction.label;
-  return acc;
-}, {});
 
 export const RoadConditions = [
   { 'id': 1, 'label': 'Black ice', },
@@ -300,7 +303,7 @@ export const PHRASES = [
   ['Planned event', 'Special event', 'Special event', 7, 'PHRASE', 7,' SPECIAL_EVENT', 5, 'PLANNED_EVENT'],
 ];
 
-export const CHANGE_TYPE_FORMS = ['Incident', 'Planned event'];
+export const CHANGE_TYPE_FORMS = ['Incident', 'Planned event', 'ROAD_CONDITION'];
 export const DETAILS_FORMS = ['Incident', 'Planned event'];
 export const DELAYS_FORMS = ['Incident', 'Planned event'];
 export const EXTERNAL_FORMS = ['Incident', 'Planned event'];
@@ -341,6 +344,12 @@ export const FORM_CATEGORY_PHRASE = PHRASES.reduce((acc, row) => {
 
 // the list of phrases for each incident type needs to alphabetic (DBC22-5063)
 Object.keys(FORM_PHRASES).forEach((key) => FORM_PHRASES[key].sort((a, b) => a.phrase < b.phrase ? -1 : 1));
+
+// Order of the category tiles
+const CATEGORY_ORDER = ['Hazard', 'Construction', 'Maintenance', 'Avalanche', 'Special event', 'Ferry'];
+Object.values(FORM_CATEGORIES).forEach((categories) => (
+  categories.sort((a, b) => CATEGORY_ORDER.indexOf(a) - CATEGORY_ORDER.indexOf(b))
+));
 
 globalThis.FORM_CATEGORY_PHRASE = FORM_CATEGORY_PHRASE;
 globalThis.PHRASES_LOOKUP = PHRASES_LOOKUP;

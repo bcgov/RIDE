@@ -1,0 +1,111 @@
+@use "../../styles/variables.scss" as *;
+
+// A form panel over the page's right edge with a preview at its left, under one dark bar.
+// Markup:
+//   .panel-pair: around both; --panel-pair-width is the width of each, 392px by default
+//   .panel-pair-form: the SlidePanel of a PanelShell with an edit bar
+//   .panel-pair-preview: the SlidePanel of the preview, which can also be open on its own
+// The page sets where they are from the top and bottom, and their shadow.
+// With both open the bar reaches over the preview: the highway moves to its far left with the
+// status pill after it, and Close stays over the form. The bar follows the edge of the preview,
+// so its motion is the one in SlidePanel.scss.
+
+$width: var(--panel-pair-width, 392px);
+// By data-closed, so all of it starts to move in the same frame
+$form-open: '.panel-pair-form:not([data-closed])';
+$preview-open: '.panel-pair-preview:not([data-closed])';
+
+.panel-pair {
+  .panel-pair-form,
+  .panel-pair-preview {
+    position: absolute;
+    right: 0;
+    width: $width;
+  }
+
+  .panel-pair-form {
+    z-index: 2;
+
+    // For the bar, which reaches out of it
+    .form {
+      overflow: visible;
+    }
+  }
+
+  .panel-pair-preview {
+    z-index: 1;
+    overflow: hidden;
+    border-top-left-radius: 8px;
+  }
+
+  // Beside the form, and at the edge without one
+  &:has(#{$form-open}) .panel-pair-preview {
+    translate: calc(-1 * #{$width});
+  }
+
+  // It goes back to the edge as fast as the form leaves
+  &:has(.panel-pair-form[data-slide="closing"]) .panel-pair-preview {
+    transition-duration: 120ms;
+    transition-timing-function: ease-in;
+  }
+
+  // Under the bar of the form, square at the top
+  &:has(#{$form-open} .ride-panel-edit-bar) .panel-pair-preview {
+    margin-top: $Edit-bar-height;
+    border-top-left-radius: 0;
+  }
+
+  // Its corner is round again once the preview is gone
+  .ride-panel-edit-bar {
+    transition: border-radius 0s 120ms;
+  }
+
+  // The part of the bar over the preview, out of sight without one
+  .ride-panel-edit-bar::before {
+    content: '';
+    position: absolute;
+    inset: 0 calc(100% - 1px) 0 auto;  // no gap at the join while it moves
+    z-index: -1;
+    width: calc(#{$width} + 1px);
+    background: $Edit-bar;
+    border-top-left-radius: var(--ride-panel-corner);
+    clip-path: inset(0 0 0 100%);
+  }
+
+  .ride-panel-edit-bar::before,
+  .ride-panel-bar-label {
+    transition: 120ms ease-in;
+    transition-property: clip-path, transform, margin;
+  }
+
+  &:has(#{$preview-open}) {
+    .ride-panel-edit-bar {
+      border-top-left-radius: 0;
+      transition: none;
+
+      &::before {
+        clip-path: inset(0);
+      }
+    }
+
+    // The margin takes the pill along, and gives a long highway the room over the preview
+    .ride-panel-bar-label {
+      margin-right: calc(-1 * #{$width});
+      transform: translateX(calc(-1 * #{$width}));
+    }
+
+    .ride-panel-edit-bar::before,
+    .ride-panel-bar-label {
+      transition-duration: 240ms;
+      transition-timing-function: $Anim-enter;
+    }
+  }
+
+  @include reduced-motion {
+    .ride-panel-edit-bar,
+    .ride-panel-edit-bar::before,
+    .ride-panel-bar-label {
+      transition: none;
+    }
+  }
+}

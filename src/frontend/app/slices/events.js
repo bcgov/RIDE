@@ -24,12 +24,27 @@ export function parseEventTimes(event) {
   return event;
 }
 
+// An event's notes, newest first, with a note just saved in its place
+export function withNote(notes, note) {
+  const isNew = !notes.some(({ id }) => id === note.id);
+  return isNew ? [note, ...notes] : notes.map((other) => (other.id === note.id ? note : other));
+}
+
+// The events of a list, read again when something was saved here meanwhile, as that may be
+// missing from the answer. getWrites: gives the number of saves so far
+export async function readEvents(url, getWrites) {
+  let response;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const before = getWrites();
+    response = await client.get(url);
+    if (getWrites() === before) { break; }
+  }
+  return response.data.map(parseEventTimes);
+}
+
 export const refreshThunk = createAsyncThunk(
   'events/refresh',
-  async () => {
-    const response = await client.get(`${API_HOST}/api/events/internal`);
-    return response.data.map(parseEventTimes);
-  },
+  (arg, thunkApi) => readEvents(`${API_HOST}/api/events/internal`, () => thunkApi.getState().events.writes),
   {
     condition(arg, thunkApi) {
       return selectStatus(thunkApi.getState()) === 'idle';
@@ -57,10 +72,40 @@ export const slice = createSlice({
     byId: {},
     status: 'idle',
     loaded: false,  // DBC22-7322: set after the first refresh
-    error: null
+    error: null,
+    writes: 0,  // saves made here, for a refresh already under way
   }),
 
-  reducers: {},
+  reducers: {
+    // An event just saved takes the place of its earlier versions, without
+    // waiting for the next refresh
+    eventSaved: {
+      prepare: (event) => ({ payload: parseEventTimes(structuredClone(event)) }),
+      reducer: (state, action) => {
+        const saved = action.payload;
+        Object.entries(state.entities).forEach(([key, event]) => {
+          if (event.id !== saved.id) { return; }
+          if (event.latest_approved && !saved.approved) {
+            event.latest = false;  // still published while the new one awaits approval
+          } else {
+            eventsAdapter.removeOne(state, key);
+          }
+        });
+        eventsAdapter.setOne(state, saved);
+        state.byId[saved.id.split('-')[1]] = eventsAdapter.selectId(saved);
+        state.writes += 1;
+      },
+    },
+
+    // An internal note just added or changed, which makes no new version of its event
+    noteSaved: (state, action) => {
+      const { eventId, note } = action.payload;
+      Object.values(state.entities).forEach((event) => {
+        if (event.id === eventId) { event.notes = withNote(event.notes, note); }
+      });
+      state.writes += 1;
+    },
+  },
 
   extraReducers: (builder) => {
     builder
@@ -82,6 +127,8 @@ export const slice = createSlice({
       });
   }
 });
+
+export const { eventSaved, noteSaved } = slice.actions;
 
 export const {
   selectAll: selectAllEvents,

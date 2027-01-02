@@ -1,0 +1,1 @@
+{# Blank, so that allauth leaves no message: RIDE has no page to show it after signing out, and it would turn up on a later sign-in page #}

@@ -1,0 +1,219 @@
+@use "../styles/variables.scss" as *;
+
+// The second pixel of the border on hover and when selected is an inset shadow,
+// so nothing moves
+.event-card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 7px 11px 15px;
+  border: 1px solid $Divider;
+  border-radius: 8px;
+  background: $White;
+  cursor: pointer;
+
+  &:hover {
+    background: $Grey10;
+    box-shadow: inset 0 0 0 1px $Divider;
+  }
+
+  &.selected {
+    border-color: $Focus;
+    background: $White;
+    box-shadow: inset 0 0 0 1px $Focus;
+  }
+
+  &:has(.event-card-open:focus-visible) {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  &-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 30px;
+  }
+
+  &-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: auto;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 20px;
+
+    svg {
+      display: block;
+      flex: none;
+      width: 14px;
+      height: 14px;
+    }
+
+    &--overdue {
+      color: $Type-Danger;
+    }
+
+    &--ending {
+      color: $Orange100;
+    }
+
+    &--next {
+      color: $BC-Blue;
+    }
+
+    &--none {
+      font-weight: 400;
+      color: $Grey80;
+    }
+
+    &--request {
+      color: $Blue90;
+    }
+  }
+
+  &-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    padding: calc(2px + var(--text-lower)) 8px calc(2px - var(--text-lower));
+    border-radius: 32px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    white-space: nowrap;
+
+    // On the Active tab a card without an edit button keeps its room, so the pills line up
+    .event-card-status:not(.event-card-status--request) + &:last-child {
+      margin-right: 42px;
+    }
+
+    svg {
+      display: block;
+      width: 12px;
+      height: 12px;
+    }
+
+    &--overdue {
+      background: $Surface-major;
+      color: $Type-Danger;
+    }
+
+    &--minutes {
+      background: $Surface-orange;
+      color: $Orange100;
+    }
+
+    &--hours {
+      background: $Gold30;
+      color: $Gold110;
+    }
+
+    &--days {
+      background: $Blue10;
+      color: $BC-Blue;
+    }
+  }
+
+  // 30px, smaller than the shared sizes
+  .event-card-edit {
+    width: 30px;
+    height: 30px;
+  }
+
+  &-title {
+    display: flex;
+    align-items: center;
+    padding: 8px 0 11px;
+    border-bottom: 1px solid $Divider;
+  }
+
+  &-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &-open {
+    display: block;
+    text-align: left;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 24px;
+    color: $Type-Primary;
+    cursor: pointer;
+
+    // The ring is around the card
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  &-situation {
+    font-size: 14px;
+    line-height: 20px;
+    color: $Type-Primary;
+  }
+
+  &-icon {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-left: 8px;
+    object-fit: contain;
+  }
+
+  // More room in a card with a start and an end
+  &:has(.event-card-point + .event-card-point) {
+    .event-card-title {
+      padding-top: 12px;
+    }
+
+    .event-card-situation {
+      line-height: 21px;
+    }
+
+    .event-card-place {
+      padding-top: 16px;
+    }
+  }
+
+  &-review {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    margin-top: 16px;
+    border-radius: 4px;
+    background: $Grey10;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 20px;
+    color: $ViewDetailsText;
+    cursor: pointer;
+
+    &:hover {
+      background: $Grey-invert;
+      color: $Type-LinkHover;
+    }
+
+    &:active, &:focus-visible {
+      background: $Grey40;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 2px;
+    }
+
+    svg {
+      display: block;
+      width: 8px;
+      height: 12px;
+    }
+  }
+}

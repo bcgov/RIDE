@@ -4,6 +4,7 @@ import { ll2bc } from '../../../components/Map/helpers';
 import { transform_road_abbreviations } from '../../../components/shared/helper';
 
 import { API_HOST } from '../../../env';
+import { get } from '../../../shared/helpers';
 
 
 function getGeoserverParams(layer, cql='', numResults=100) {
@@ -17,6 +18,45 @@ function getGeoserverParams(layer, cql='', numResults=100) {
     srsName: 'EPSG:4326',
     cql_filter: cql,
   });
+}
+
+/* Searching as the user types asks for the same places and routes over and over,
+ * so keep the answers from when the suggestions were last looked up; a request
+ * that failed is made again.
+ */
+const answers = new Map();
+
+function remember(key, ask) {
+  if (!answers.has(key)) {
+    const answer = ask();
+    answers.set(key, answer);
+    answer.catch(() => answers.delete(key));
+  }
+  return answers.get(key);
+}
+
+async function getJson(url) {
+  const data = await remember(url, async () => {
+    const response = await fetch(url, { mode: 'cors' });
+    if (!response.ok) { throw new Error(`Request failed (status ${response.status})`); }
+    return response.json();
+  });
+  return structuredClone(data); // callers change what they get
+}
+
+// RIDE's own lists near a point
+async function getOurs(path, [lon, lat]) {
+  const data = await remember(`${path} ${lon} ${lat}`, () => get(`${API_HOST}/api/${path}`, { lat, lon }));
+  return structuredClone(data);
+}
+
+function getDistance(from, to) {
+  return remember(`${from} ${to}`, () => getNonDirectionalRoute(from, to));
+}
+
+// Whether a name holds the search text, as stored ('100 KM POST') or as shown ('100 Kilometre Post')
+function matchesSearch(name, displayName, search) {
+  return !search || [name, displayName].some((text) => text?.toLowerCase().includes(search));
 }
 
 async function getIntersections(coords, subkey, roadName, dispatch, search) {
@@ -35,27 +75,24 @@ async function getIntersections(coords, subkey, roadName, dispatch, search) {
       onlyCivic: false
     });
 
-    const results = await fetch(
-      `https://geocoder.api.gov.bc.ca/intersections/near.json?${params}`,
-      {'mode': 'cors'}
-    ).then((body) => body.json());
+    const results = await getJson(`https://geocoder.api.gov.bc.ca/intersections/near.json?${params}`);
 
     for (const result of results.features) {
       // skip intersections not on the current road
       const name = result.properties.intersectionName;
-      if (!name.includes(roadName) || (search && !name.toLowerCase().includes(search))) {
+      const displayName = transform_road_abbreviations(name);
+      if (!name.includes(roadName) || !matchesSearch(name, displayName, search)) {
         continue;
       }
-      const displayName = transform_road_abbreviations(name);
       const intCoords = result.geometry.coordinates
-      const route = await getNonDirectionalRoute(coords, result.geometry.coordinates)
+      const route = await getDistance(coords, result.geometry.coordinates)
       result.source = 'intersections';
       result.distance = route.distance;
       result.direction = getCardinalDirection(coords, intCoords, true);
       if (route.distance < 0.01) {
         result.phrase = `At ${displayName}`;
       } else {
-        result.phrase = `${route.distance * 1000}m ${result.direction} of ${displayName}`;
+        result.phrase = `${Math.round(route.distance * 1000)}m ${result.direction} of ${displayName}`;
       }
       result.id = `${subkey}-intersection-${result.properties.intersectionID}`;
       result.coords = result.geometry.coordinates;
@@ -69,7 +106,7 @@ async function getIntersections(coords, subkey, roadName, dispatch, search) {
     intersections.push({
       id: `${subkey}-intersection-error`,
       distance: 1,
-      phrase: 'Problem retrieving GeoBC intersections data. Refresh to try again.',
+      phrase: 'Intersections could not be loaded.',
       isError: true,
       source: 'intersections',
     })
@@ -104,9 +141,7 @@ async function getLandmarks(location, subkey, dispatch, search) {
 
   try {
     const coords = location.coords;
-    const params = new URLSearchParams({ lat: coords[1], lon: coords[0], });
-
-    const results = await fetch(`${API_HOST}/api/landmarks?${params}`, {'mode': 'cors'}).then((body) => body.json());
+    const results = await getOurs('landmarks', coords);
 
     // keep a dict of candidates by their description, replacing them if a
     // candidate has the same description with a shorter distance. The end
@@ -114,10 +149,12 @@ async function getLandmarks(location, subkey, dispatch, search) {
     const byDescription = {};
 
     for (const landmark of results) {
+      const displayName = transform_road_abbreviations(titleCase(landmark.description));
+
       // filter out forest service roads with no name, and landmarks not
       // matching the search term when it's present
       if ((landmark.landmark_type === 'G6' && landmark.description.toLowerCase() === 'fsr') ||
-        (search && landmark.description.toLowerCase().indexOf(search) < 0)
+        !matchesSearch(landmark.description, displayName, search)
       ) {
         continue;
       }
@@ -134,7 +171,7 @@ async function getLandmarks(location, subkey, dispatch, search) {
       if (wrongHighway) { continue; }
 
       const landmarkCoords = landmark.geometry.coordinates
-      const route = await getNonDirectionalRoute(coords, landmarkCoords);
+      const route = await getDistance(coords, landmarkCoords);
 
       // if the road linear distance is greater than twice the crow-flies
       // distance, filter it out as it's probably on a parallel highway
@@ -148,7 +185,6 @@ async function getLandmarks(location, subkey, dispatch, search) {
         km_post = landmark.description.split(' ')[0];
       }
 
-      const displayName = transform_road_abbreviations(titleCase(landmark.description));
       let phrase = `${displayDistance}${unit} ${direction} of ${displayName}`;
       if (route.distance < 0.01) {
         phrase = `At ${displayName}`;
@@ -195,7 +231,7 @@ async function getLandmarks(location, subkey, dispatch, search) {
     landmarks.push({
       source: 'landmarks',
       distance: 1,
-      phrase: 'Problem retrieving Landmark data. Refresh to try again.',
+      phrase: 'LKI landmarks could not be loaded.',
       id: `${subkey}-landmark-error`,
       isError: true,
     });
@@ -209,21 +245,18 @@ async function getCrossroads(location, subkey, dispatch, search) {
 
   try {
     const coords = location.coords;
-    const params = new URLSearchParams({ lat: coords[1], lon: coords[0], });
-
-    const results = await fetch(`${API_HOST}/api/crossroads?${params}`, {'mode': 'cors'}).then((body) => body.json());
+    const results = await getOurs('crossroads', coords);
 
     for (const crossroad of results) {
       // filter out crossroads not matching the search term when it's present
-      if (search && crossroad.label.toLowerCase().indexOf(search) < 0) {
-        continue;
-      }
+      const displayName = transform_road_abbreviations(crossroad.label);
+      if (!matchesSearch(crossroad.label, displayName, search)) { continue; }
 
       // filter out crossroads on a highway other than the one the pin is on
       if (location.name !== crossroad.route) { continue; }
 
       const crossroadCoords = crossroad.geometry.coordinates
-      const route = await getNonDirectionalRoute(coords, crossroadCoords);
+      const route = await getDistance(coords, crossroadCoords);
 
       // if the road linear distance is greater than twice the crow-flies
       // distance, filter it out as it's probably on a parallel highway
@@ -234,7 +267,6 @@ async function getCrossroads(location, subkey, dispatch, search) {
       const direction = getCardinalDirection(coords, crossroadCoords, true);
       let km_post;
 
-      const displayName = transform_road_abbreviations(crossroad.label);
       let phrase = `${displayDistance}${unit} ${direction} of ${displayName}`;
       if (route.distance < 0.01) {
         phrase = `At ${displayName}`;
@@ -271,7 +303,7 @@ async function getCrossroads(location, subkey, dispatch, search) {
     crossroads.push({
       source: 'crossroads',
       distance: 1,
-      phrase: 'Problem retrieving crossroads data. Refresh to try again.',
+      phrase: 'Crossroads could not be loaded.',
       id: `${subkey}-crossroads-error`,
       isError: true,
     });
@@ -292,7 +324,7 @@ async function getMunicipality(coords, subkey, dispatch) {
     coords = ll2bc(coords);
     const cql = `INTERSECTS(SHAPE, POINT(${coords[0]} ${coords[1]}))`;
     const params = getGeoserverParams(LAYERS.municipalities, cql);
-    const results = await fetch(`${HOST}?${params}`, {'mode': 'cors'}).then((body) => body.json());
+    const results = await getJson(`${HOST}?${params}`);
     const name = transform_road_abbreviations(results.features[0]?.properties?.ADMIN_AREA_ABBREVIATION);
     if (name) {
       municipality.push({
@@ -307,10 +339,10 @@ async function getMunicipality(coords, subkey, dispatch) {
     console.error(err);
     municipality.push({
       name: 'error',
-      id: `${subkey}-municipality-error`,
+      id: 'municipality-error', // the reducer leaves this one out of the chosen landmarks
       source: 'municipalities',
       distance: 0,
-      phrase: 'Error retrieving municipality',
+      phrase: 'The municipality could not be loaded.',
       isError: true,
     })
   }
@@ -344,7 +376,7 @@ async function filterByTypes(features, types, fromCoords) {
 
     const toCoords = feature.geometry.coordinates;
     let direction = getCardinalDirection(fromCoords, toCoords, true);
-    const route = await getNonDirectionalRoute(fromCoords, toCoords);
+    const route = await getDistance(fromCoords, toCoords);
 
     if (!route || route.distance < 0) { continue; }
 
@@ -388,18 +420,12 @@ export async function getNearbyFromBCGNWS(coords, search='') {
     url.search = new URLSearchParams(params).toString();
     const apiUrl = url.toString();
 
-    const response = await fetch(apiUrl, {mode: 'cors'});
-    if (!response.ok) {
-      const text = await response.text();
-      const message = (text.match(/<p><b>Message<\/b>(.*?)<\/p>/imv) || ['', 'No detail provided'])[1];
-      throw Error(`BCGNWS request failed (status ${response.status})`, { cause: message.trim() });
-    }
-    const data = await response.json();
+    const data = await getJson(apiUrl);
 
     let features = data.features;
     if (search) {
       features = features.filter(
-        (feature) => feature.properties.name.toLowerCase().includes(search)
+        ({ properties: { name } }) => matchesSearch(name, transform_road_abbreviations(name), search)
       ).map((feature) => {
         feature.search = search;
         feature.from = coords;
@@ -415,7 +441,14 @@ export async function getNearbyFromBCGNWS(coords, search='') {
     return results.map((result) => ({... result, source: 'bcgnws' }));
   } catch (err) {
     console.error(err);
-    return [{ source: 'bcgnws', name: 'error', phrase: 'Problem retrieving population centres data.' }];
+    return [{
+      id: 'bcgnws-error',
+      source: 'bcgnws',
+      name: 'error',
+      distance: 1,
+      phrase: 'Towns and communities could not be loaded.',
+      isError: true,
+    }];
   }
 }
 
@@ -431,6 +464,8 @@ export async function getNearby(action, location, dispatch, search='') {
   const roadName = location.name.split(' ').slice(0, -1).join(' ');
   const subkey = action.split(' ')[1];
   search = search.toLowerCase();
+
+  if (!search) { answers.clear(); }
 
   const type = search ? 'add searched' : 'add candidates';
   if (!search) {

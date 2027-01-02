@@ -3,13 +3,15 @@ import { createContext } from 'react';
 import { applyStyle } from 'ol-mapbox-style';
 import Map from 'ol/Map';
 import MVT from 'ol/format/MVT.js';
-import { ScaleLine } from 'ol/control.js';
+import { ScaleLine, Zoom } from 'ol/control.js';
+import { all, noModifierKeys, platformModifierKey } from 'ol/events/condition.js';
 import { circular } from 'ol/geom/Polygon';
 import VectorTileLayer from 'ol/layer/VectorTile.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import TileLayer from 'ol/layer/Tile.js';
+import { defaults as defaultInteractions, KeyboardPan, KeyboardZoom } from 'ol/interaction.js';
 import PointerInteraction from 'ol/interaction/Pointer.js';
 import { getTransform, transform, transformExtent } from 'ol/proj';
 import VectorTileSource from 'ol/source/VectorTile.js';
@@ -19,10 +21,13 @@ import proj4 from 'proj4';
 import * as turf from '@turf/turf';
 import { MultiLineString } from 'ol/geom';
 import { Feature } from 'ol';
+import { icon } from '@fortawesome/fontawesome-svg-core';
+import { faMinus, faPlus } from '@fortawesome/pro-solid-svg-icons';
 
 import overrides from './overrides.js';
 import { BASE_MAP_URL, MAP_STYLE_URL } from '../../env.js';
 import { post } from '../../shared/helpers'
+import { transform_road_abbreviations } from '../shared/helper.js';
 
 import { lineStyle, lineStyle2 } from './styles.js';
 
@@ -117,6 +122,11 @@ function layerStyle(feature) {
 /* Creates and returns the base OpenLayers map with layers for the vector tiles
  * and a duplicate layer containing only the highway symbols and road names.
  */
+// How long a move of the map takes: no time at all for someone who asked for less motion
+export const getMotion = (duration) => (
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration
+);
+
 export function createMap() {
   const tileSource = new VectorTileSource({
     format: new MVT({layerName: 'mvt:layer'}), // layername required for ol-mapbox-style 13+
@@ -244,12 +254,33 @@ export function createMap() {
     });
   }
 
+  // the control is not React, so the labels are plain SVG elements
+  const zoom = new Zoom({
+    zoomInLabel: icon(faPlus).node[0],
+    zoomOutLabel: icon(faMinus).node[0],
+    duration: getMotion(250),
+  });
+  // OpenLayers passes right-clicks on controls to the map's contextmenu handlers
+  zoom.element.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  // Arrow, + and - keys move the map from the map itself and its own buttons,
+  // not from the menus, panels and fields that lie over it
+  const onMap = (e) => !!e.originalEvent.target.closest('.ol-viewport, .toggle');
+  const interactions = defaultInteractions({ keyboard: false }).extend([
+    new KeyboardPan({ condition: all(noModifierKeys, onMap) }),
+    new KeyboardZoom({ condition: (e) => !platformModifierKey(e) && onMap(e) }),
+  ]);
+
   // create map
   const map = new Map({
     layers: [vectorLayer, aerialLayer, roadLayer, symbolLayer, debugLayer],
     view: view,
     moveTolerance: 7,
-    controls: [new ScaleLine({ units: 'metric' })],
+    controls: [zoom, new ScaleLine({ units: 'metric' })],
+    interactions,
   });
 
   map.set('base', 'vector')
@@ -392,6 +423,17 @@ export function getRoadName(properties) {
     : properties?.ROAD_NAME_FULL;
 }
 
+// Every name a DRA road segment has, written out: "Highway 5", "Coquihalla Highway"
+export function getRoadNames(properties) {
+  return [
+    properties?.ROAD_NAME_FULL,
+    properties?.ROAD_NAME_ALIAS1,
+    properties?.ROAD_NAME_ALIAS2,
+    properties?.ROAD_NAME_ALIAS3,
+    properties?.ROAD_NAME_ALIAS4,
+  ].filter(Boolean).map(transform_road_abbreviations);
+}
+
 // current zoom level required for features with this road class to be used
 // for snapping
 const MIN_ZOOM = {
@@ -405,16 +447,20 @@ const MIN_ZOOM = {
   'yield': 15,
 };
 
+// Close enough for every one of them
+export const ALL_ROADS_ZOOM = Math.max(...Object.values(MIN_ZOOM));
+
 /* Finds the DRA road segment nearest to coords.  Resolves to { properties,
  * closest, candidates, skipped }: the chosen segment's properties, the nearest
  * point on it, every segment considered (nearest first, with distance in
  * metres), and the segments ignored for their road class or the zoom level.
+ * `zoom` is the map's own, unless another is given.
  */
-export function getDRA(coords, point, map) {
+export function getDRA(coords, point, map, zoom = map.getView().getZoom()) {
   /* Resolution is projection unit per pixel.  For EPSG:3857, the unit is
    * meter; if the resolution is 30, then one pixel represents 30m.
    */
-  const polygon = circular(g2ll(coords), map.getView().getResolution() * 20, 8); // 50 pixel circle
+  const polygon = circular(g2ll(coords), map.getView().getResolutionForZoom(zoom) * 20, 8); // 50 pixel circle
   const actual = [];
   for (let ii = 0; ii < polygon.flatCoordinates.length; ii += 2) {
     const coords = [polygon.flatCoordinates[ii], polygon.flatCoordinates[ii + 1]];
@@ -431,8 +477,6 @@ export function getDRA(coords, point, map) {
     cql_filter: `INTERSECTS(GEOMETRY, POLYGON((${actual.join(', ')})))`,
   });
   const point2 = turf.point(g2ll(coords));
-
-  const zoom = map.getView().getZoom();
 
   const name = 'dra lines';
   map.get('debug').getSource().remove(name);
@@ -494,61 +538,6 @@ export function getDRA(coords, point, map) {
       return { candidates, skipped }; // no acceptable road found
     });
 }
-
-
-export const convertToDateTimeLocalString = (date) => {
-  if (!date) return '';
-
-  const year = date.getFullYear();
-  const month = (date.getMonth() + 1).toString().padStart(2, "0");
-  const day = date.getDate().toString().padStart(2, "0");
-  const hours = date.getHours().toString().padStart(2, "0");
-  const minutes = date.getMinutes().toString().padStart(2, "0");
-
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-}
-
-export const selectStyle = {
-  control: (css, state) => ({
-    ...css,
-    width: '100%',
-    borderColor: state?.errors?.situation ? 'red' : 'auto',
-    minHeight: 0,
-  }),
-  container: (css) => ({ ...css, flex: 1, }),
-  input: (css) => ({ ...css, margin: 0, padding: 0 }),
-  dropdownIndicator: (css) => ({ ...css, padding: 0, color: 'black' }),
-  indicatorSeparator: (css) => ({ ...css, display: 'none', }),
-  valueContainer: (css) => ({ ...css, padding: '0px 3px', }),
-  option: (css, { data }) => {
-    if (!data.closed) { return css; }
-    return {
-      ...css,
-      ':after': {
-        content: '" "',
-        backgroundImage: 'url("/images/mapIcons/closure-static.png")',
-        backgroundSize: '18px',
-        display: 'inline-block',
-        width: '16px',
-        height: '16px',
-      },
-    }
-  },
-  singleValue: (css, { data }) => {
-    if (!data.closed) { return css; }
-    return {
-      ...css,
-      ':after': {
-        content: '" "',
-        backgroundImage: 'url("/images/mapIcons/closure-static.png")',
-        backgroundSize: '18px',
-        display: 'inline-block',
-        width: '16px',
-        height: '16px',
-      },
-    }
-  },
-};
 
 function getLine(coords, name) {
   const f = new Feature({

@@ -1,53 +1,80 @@
+// React
 import { useContext, useEffect, useRef, useState } from 'react';
 
+// External imports
+import Skeleton from 'react-loading-skeleton';
+import 'react-loading-skeleton/dist/skeleton.css';
+
+// Internal imports
 import { API_HOST } from '../../env';
 import { get } from '../../shared/helpers';
-
+import { TabContext } from '../../shared/Tabs';
 import Version from './Version';
 
-import { TabContext } from '../../shared/Tabs';
-
+// Styling
 import './History.scss';
 
+// An event's versions, newest first.
+// Props:
+//   event: any version of it
+//   dispatch: the event form's; picking a version then shows it in the preview.
+//     Without it the versions can only be read
 export default function History({ event, dispatch }) {
+  /* Setup */
+  const shownVersion = (event.preview || event).version;
 
-  const [history, setHistory] = useState();
-  const [selectedVersion, setSelectedVersion] = useState(0);
+  /* Hooks */
+  const [history, setHistory] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const listRef = useRef();
+
+  // Closed tabs stay mounted; outside of tabs there's no tab to go by
   const currentTab = useContext(TabContext);
-  const divRef = useRef();
-
-  // because tabs are rendered and hidden by CSS, selectedVersion persists
-  // while switching tabs; must reset on switching tabs since we don't auto
-  // preview any version
-  if (selectedVersion && currentTab !== 'history') {
-    setSelectedVersion(0);
-    divRef.current.scrollTop = 0;
-  }
+  const isOpen = !currentTab || currentTab === 'history';
 
   useEffect(() => {
-    get(`${API_HOST}/api/events/${event.id}/history`)
-      .then((data) => setHistory(data.reverse()));
-  }, [event]);
+    if (!isOpen) { return; }
 
-  if (!history) {
-    return <div className='history'></div>;
+    let ignore = false;
+    if (listRef.current) { listRef.current.scrollTop = 0; }
+    setFailed(false);
+    get(`${API_HOST}/api/events/${event.id}/history`)
+      .then((data) => { if (!ignore) { setHistory(data.reverse()); } })
+      .catch(() => { if (!ignore) { setFailed(true); } });
+    return () => { ignore = true; };
+  }, [event.id, event.version, isOpen]);
+
+  /* Handlers */
+  const select = (version) => {
+    dispatch({ type: 'set preview', value: version.version === event.version ? null : version });
+  };
+
+  /* Rendering */
+  // Sub Components
+  const className = `history ${dispatch ? 'history--panel' : ''}`;
+
+  if (failed) {
+    return <div className={className} role="alert">The history could not be loaded. Please try again.</div>;
   }
 
+  if (!history) {
+    return (
+      <div className={className} aria-busy="true">
+        <Skeleton height={100} count={3} borderRadius={8} />
+      </div>
+    );
+  }
+
+  // Main Component
   return (
-    <div className='history' ref={divRef}>
-      {history.map((version, ii) => {
-        return (
-          <Version key={`${version.id}v${version.version}`}
-            event={version}
-            later={history[ii - 1]}
-            isSelected={ii === selectedVersion}
-            onClick={() => {
-              dispatch({ type: 'set preview', value: ii === 0 ? null : version });
-              setSelectedVersion(ii)
-            }}
-          />
-        );
-      })}
-    </div>
+    <ul className={className} aria-label="Versions" ref={listRef}>
+      {history.map((version) => (
+        <Version
+          key={`${version.id}v${version.version}`}
+          event={version}
+          isSelected={!!dispatch && version.version === shownVersion}
+          onSelect={dispatch && (() => select(version))} />
+      ))}
+    </ul>
   );
 }

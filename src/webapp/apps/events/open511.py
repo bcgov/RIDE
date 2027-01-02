@@ -274,7 +274,7 @@ def build_event_description(event, ivr=False):
 
         # Static text for chainups
         else:
-            conditions_prefix = 'Commercial chain up in effect on '
+            conditions_prefix = 'Commercial chain up in effect'
 
         # Location for IVR
         loc_description = ''
@@ -285,7 +285,7 @@ def build_event_description(event, ivr=False):
 
             # Non-segment rcs
             elif event.chainup:
-                loc_description = event.chainup.name
+                loc_description = f' on {event.chainup.name}'
 
             else:
                 loc_description = get_location_description(event)
@@ -318,6 +318,8 @@ def build_event_description(event, ivr=False):
     # Estimated delay amount/unit
     if event.delay_amount:
         unit = event.delay_unit or "minutes"
+        if event.delay_amount == 1:
+            unit = unit.removesuffix("s")
         parts.append(sentence(f"Expect {event.delay_amount} {unit} delay"))
 
     # Impacts

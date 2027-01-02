@@ -1,0 +1,227 @@
+@use "../../styles/variables.scss" as *;
+
+.ride-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  margin: 0;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  font-family: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+  @include type-small-body;
+
+  @include reduced-motion {
+    transition: none;
+  }
+
+  &:hover {
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  svg {
+    display: block;
+    flex: none;
+    width: auto;
+    height: 12px;
+  }
+
+  &--xsmall {
+    min-height: 24px;
+    padding: 3px 5px;
+    @include type-label;
+
+    // A 20px line, so a button with an icon is 28px high
+    svg {
+      box-sizing: content-box;
+      height: 10px;
+      padding: 5px 0;
+    }
+  }
+
+  &--small {
+    min-height: 32px;
+
+    // A 21px line, so a button with an icon is 33px high
+    svg {
+      box-sizing: content-box;
+      padding: 4.5px 0;
+    }
+  }
+
+  &--medium {
+    min-height: 36px;
+    padding-inline: 15px;
+  }
+
+  &--large {
+    min-height: 40px;
+  }
+
+  &--wide {
+    padding-inline: 11px;
+  }
+
+  // 33px high, unless the size sets more
+  &--action,
+  &--medium,
+  .ride-panel-foot & {
+    line-height: 21px;
+
+    svg {
+      height: 14px;
+      padding: 0;
+    }
+
+    // Our X fills its box, and the drawn one doesn't: smaller, in the same space
+    .fa-xmark {
+      width: 11px;
+      height: 12px;
+    }
+  }
+
+  &--primary {
+    background: $BC-Blue;
+    color: $White;
+
+    &:hover {
+      background: $BtnHover-Primary;
+    }
+
+    &:active, &:focus-visible {
+      background: $BtnActive-Primary;
+    }
+  }
+
+  &--secondary {
+    border-color: $Border-dark;
+    background: $White;
+    color: $Type-Primary;
+
+    &:hover {
+      background: $BtnHover-Secondary;
+      color: $Type-Secondary;
+    }
+
+    &:active, &:focus-visible {
+      background: $BtnActive-Secondary;
+      color: $Type-Primary;
+    }
+  }
+
+  &--tertiary {
+    color: $Type-Secondary;
+
+    &.ride-btn--action,
+    .ride-panel-foot & {
+      color: $Grey80;
+    }
+
+    &:hover {
+      background: $BtnHover-Tertiary;
+    }
+
+    &:active, &:focus-visible {
+      background: $BtnActive-Tertiary;
+    }
+
+    // The ring replaces the edge of the box instead of standing off it
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  &--danger {
+    background: $Error;
+    color: $White;
+
+    &:hover, &:active, &:focus-visible {
+      background: $BtnHover-Danger;
+    }
+  }
+
+  &--bold {
+    font-weight: 700;
+  }
+
+  // After the sizes: a link has no box
+  &--link {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    color: $Type-Link;
+    @include type-small-body(700);
+
+    &:hover, &:active {
+      color: $Type-LinkHover;
+
+      .ride-btn-label {
+        text-decoration: underline;
+      }
+    }
+
+    &:active {
+      color: $Blue80;
+    }
+
+    &:focus-visible {
+      outline-width: 1px;
+      outline-offset: 3px;
+    }
+
+    &.ride-btn--xsmall,
+    &.ride-btn--small {
+      gap: 4px;
+      @include type-label(700);
+
+      // 20px high with an icon, like the other sizes
+      svg {
+        box-sizing: content-box;
+        height: 12px;
+        padding: 4px 0;
+      }
+    }
+
+    &.ride-btn--large {
+      font-size: 16px;
+      line-height: 24px;
+    }
+  }
+
+  &:disabled,
+  &[aria-disabled="true"] {
+    color: $Type-Disabled;
+    cursor: default;
+
+    .ride-btn-label {
+      text-decoration: none;
+    }
+
+    &.ride-btn--primary,
+    &.ride-btn--danger {
+      background: $Grey-invert;
+    }
+
+    &.ride-btn--secondary {
+      border-color: $Divider;
+      background: $White;
+    }
+
+    &.ride-btn--tertiary {
+      background: none;
+    }
+  }
+}

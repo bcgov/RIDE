@@ -1,0 +1,27 @@
+{% extends "allauth/layouts/base.html" %}
+{% load static environment %}
+
+{% block extra_head %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'ride/accounts.css' %}">
+{% endblock %}
+
+{% block body %}
+  <main class="accounts">
+    <a href="{% frontend_url %}" class="accounts-logo">
+      <img src="{% static 'ride/logo.svg' %}" alt="Route Information and Data Entry">
+      {% environment_name as environment %}
+      {% if environment %}<span class="env-badge">{{ environment }}</span>{% endif %}
+    </a>
+
+    <div class="accounts-card">
+      {% if messages %}
+        <ul class="messages">
+          {% for message in messages %}<li>{{ message }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+{% endblock %}

@@ -1,8 +1,12 @@
 from types import SimpleNamespace
 
+from allauth.account.views import LoginView, LogoutView
 from allauth.socialaccount.models import SocialAccount, SocialLogin
 from django.contrib.auth import get_user_model
-from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.contrib.messages import get_messages
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.urls import path
+from django.utils.crypto import get_random_string
 
 from apps.users.serializers import RIDEUserSerializer
 from config.adapter import RideSocialAdapter, get_oidc_claims
@@ -291,6 +295,20 @@ class TestSession(TestCase):
 
         self.assertEqual(len(one_organization), len(two_organizations))
 
+    def test_map_setup_is_on_until_an_admin_turns_it_off(self):
+        from apps.shared.models import SiteSettings
+
+        self.assertFalse(SiteSettings.objects.exists())
+        self.assertIs(self.client.get('/session').json()['enable_map_setup'], True)
+
+        SiteSettings().save()
+        self.assertIs(self.client.get('/session').json()['enable_map_setup'], True)
+
+        SiteSettings(enable_map_setup=False).save()
+        self.assertIs(self.client.get('/session').json()['enable_map_setup'], False)
+        self.client.logout()
+        self.assertIs(self.client.get('/session').json()['enable_map_setup'], False)
+
     def test_update_unknown_or_malformed_id_is_404(self):
         admin = get_user_model().objects.create_user(username='admin2', is_staff=True, is_superuser=True)
         self.client.force_login(admin)
@@ -535,3 +553,34 @@ class TestSocialLoginLinking(TestCase):
         user.refresh_from_db()
         self.assertEqual(user.email, '')
         self.assertFalse(user.socialaccount_set.exists())
+
+
+# the sign-in page is only in RIDE's own URLs when DEBUG is on
+@override_settings(ROOT_URLCONF=(
+    path('accounts/login/', LoginView.as_view(), name='account_login'),
+    path('accounts/logout/', LogoutView.as_view(), name='account_logout'),
+))
+class TestSignInMessages(TestCase):
+    ''' DBC22-7964: a message left waiting is shown on a later sign-in page '''
+
+    def setUp(self):
+        self.password = get_random_string(12)
+        get_user_model().objects.create_user(username='user', password=self.password)
+
+    def sign_in(self):
+        response = self.client.post('/accounts/login/', {'login': 'user', 'password': self.password})
+        self.assertIn('_auth_user_id', self.client.session)
+        return response
+
+    def messages(self, response):
+        return [str(message) for message in get_messages(response.wsgi_request)]
+
+    def test_signing_in_leaves_no_message(self):
+        self.assertEqual(self.messages(self.sign_in()), [])
+
+    def test_signing_out_leaves_no_message(self):
+        self.sign_in()
+        response = self.client.post('/accounts/logout/')
+
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertEqual(self.messages(response), [])

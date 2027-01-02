@@ -48,7 +48,8 @@ adapter still say DIT when they mean data or user accounts imported from it.
 - Superusers in an organization get Chain-ups and Map setup pages. Map setup
   shows chain-up segments and their direction, filtered by road and service
   area. Its road
-  segment and avalanche area layers are empty for now.
+  segment and avalanche area layers are empty for now. It's on by default; to
+  hide it, turn off "Enable map setup" under Site settings in the Django admin.
 - Users who aren't in an organization are asked to request one. The request
   is emailed to `ACCESS_REQUEST_RECEIVERS` with a link to the user in the
   Django admin, where an admin adds them.
@@ -413,6 +414,7 @@ start script runs.
 | `REDIS_HOST`, `REDIS_PORT` | yes | Huey broker |
 | `KEYCLOAK_URL`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_SECRET` | yes | OpenID Connect provider for IDIR and BCeID |
 | `FRONTEND_BASE_URL` | no | Where to go after login and logout. Default `http://localhost:5173/` |
+| `ENVIRONMENT` | no | Badge on the sign-in and sign-up pages for `dev`, `test` and `uat`. On localhost it says `local` |
 | `ALLOW_LOCAL_ACCOUNTS` | no | Allow Django username and password accounts. Default `False` |
 | `SHOW_DEBUG_TOOLBAR` | no | Turn on django-debug-toolbar. It's read as text, so any value turns it on, even `False`. Leave it empty to keep it off. Running the tests with it on fails with `KeyError: 'djdt'` |
 | `ENABLE_DEBUG_LOGGING` | no | Write the `debug` logger to `debug.log` |
@@ -450,12 +452,12 @@ image is built once and configured per environment.
 | `ROUTABLE_LOCATIONS_HOST` | Routable locations service |
 | `BASE_MAP_URL`, `MAP_STYLE_URL` | Vector tiles and style for the map |
 | `DMS_API_URL` | DriveBC DMS endpoint. Deployed, nginx proxies it on the same origin at `/drivebc-api/dms/` |
-| `ALLOW_LOCAL_ACCOUNTS` | Show the local login form on the home page |
-| `DEBUG`, `SHOW_DEBUG_CONTROL` | Debug output and the in-app debug control |
+| `DEBUG`, `ALLOW_LOCAL_ACCOUNTS` | Show the local login button on the sign-in page when both are `True` |
+| `SHOW_DEBUG_CONTROL` | `True` gives superusers a "Debug mode" switch in the Admin menu. It adds debugging tools to the maps on Events and in Map settings |
 | `EVENT_POLLING_REFRESH` | How often the event list polls |
 | `CLEARING_TIMEOUT` | Milliseconds before a cleared event drops off the list. Default 900000 (15 minutes) |
 | `ENVIRONMENT` | Header badge for `dev`, `test` and `uat`. On localhost it says `local` |
-| `DEPLOYMENT_TAG`, `RELEASE`, `BRANCH` | Shown in the UI and set by the deployment |
+| `DEPLOYMENT_TAG`, `RELEASE`, `BRANCH` | Shown in the UI and set by the deployment. On a PR preview the tag is the PR number (`PR-123`) |
 
 ## Backend notes
 

@@ -7,25 +7,111 @@
   display: flex;
   flex-direction: column;
 
+  // The divider is under the open tab's own underline
   .tabs-handles {
-    padding: 0 1rem;
-    border-bottom: solid 2px #ddd;
-    flex: 0;
+    display: flex;
+    flex: none;
+    box-shadow: inset 0 -1px 0 $Divider;
 
     .tab-handle {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 37px;
+      padding: 0 16px;
+      font-size: 14px;
+      line-height: 20px;
+      color: $Grey80;
+      white-space: nowrap;
       cursor: pointer;
-      margin-right: 2rem;
+
+      &:hover {
+        color: $Type-Primary;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $Focus;
+        outline-offset: -2px;
+        border-radius: 4px;
+      }
 
       &.active {
-        font-weight: bold;
+        box-shadow: inset 0 -2px 0 $Focus;
+        font-weight: 700;
+        color: $Type-Primary;
         cursor: default;
-        border-bottom: solid 2px $BC-Blue;
-        margin-bottom: -2px;
       }
 
       &.error {
-        color: $Error;
-        border-bottom-color: $Error;
+        color: $Type-Danger;
+
+        &.active {
+          box-shadow: inset 0 -2px 0 $Error;
+        }
+      }
+    }
+
+    // In whole pixels, where the browser can: on a part of one, a count after it would be drawn
+    // beside the middle of its circle
+    .tab-label {
+      width: #{'calc-size(max-content, round(up, size, 1px))'};
+    }
+
+    // Reserves the bold width, so the tabs stay put as the open one turns bold
+    .tab-label::after {
+      content: attr(data-label);
+      display: block;
+      height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      font-weight: 700;
+    }
+
+    .tab-count {
+      min-width: 14px;
+      height: 14px;
+      padding: 0 3px;
+      border-radius: 7px;
+      background: $Error;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 14px;
+      text-align: center;
+      color: $White;
+
+      // Two digits also fit in a circle. Its height is odd, as that of the digits is, which puts
+      // them in the middle
+      &--wide {
+        min-width: 17px;
+        height: 17px;
+        padding: 0 2px;
+        border-radius: 9px;
+        line-height: 17px;
+      }
+    }
+  }
+
+  &--cropped > .tabs-handles {
+    gap: 24px;
+    padding: 4px 24px 0;
+
+    .tab-handle {
+      position: relative;
+      padding: 0;
+
+      // Clear of the text, without being cut off by the content under it
+      &:focus-visible {
+        outline: none;
+        border-radius: 0;
+
+        &::after {
+          content: '';
+          position: absolute;
+          inset: 0 -8px;
+          border: 2px solid $Focus;
+          border-radius: 4px;
+          pointer-events: none;
+        }
       }
     }
   }

@@ -362,7 +362,7 @@ class VersionedModel(models.Model):
 
 
 class SiteSettings(models.Model):
-    enable_map_setup = models.BooleanField(default=False)
+    enable_map_setup = models.BooleanField(default=True)
 
     class Meta:
         verbose_name_plural = 'site settings'

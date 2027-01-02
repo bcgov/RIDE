@@ -2,12 +2,14 @@
 $Type-Primary: #2D2D2D;
 $Type-Secondary: #474543;
 $Type-Disabled: #9F9D9C;
-$Type-Link: #1A5A96;
+$Type-Link: #255A90;
 $Type-LinkHover: #2378C7;
+$Type-Danger: #B73433;
+$Type-clearing: #6C4A00;
 
 //Dividers & Border
 $Divider: #D8D8D8;
-$Input-border: #8A8886;
+$Input-border: #898785;
 
 //BC Theme
 $BC-Blue: #013366;
@@ -18,11 +20,14 @@ $BC-Yellow-Alt: #FDDC8C;
 $BC-Yellow-Hover: #E8C061;
 $BC-Yellow-Dark: #644A0A;
 
+// Environment badge on the logo
+$Env-badge: #F8BB47;
+
 //Error & Status
 $Info: #053662;
 $Success: #2E8540;
 $Error: #CE3E39;
-$Warning: #F8BB47;
+$Warning: $BC-Yellow;
 $Focus: #2E5DD7;
 
 //Greys
@@ -65,26 +70,46 @@ $Orange100: #C84507;
 // Purple
 $Purple100: #4D306A;
 
+// Outline of the zoom control on the map
+$Zoom-border: #323130;
+
+// Start pin
+$Start-green: #42814A;
+
 //custom colours for DriveBC
 $HwyCrest: #1E53A7;
 $HwyCrest-green: #00674E;
 $Chainups: #F6E24B;
 $Base-red: #D8292F;
-$Red-dark: #B73433;
+$Red-dark: $Type-Danger;
 
 $Yellow-10: #FFFEE0;
-
-$Surface-tinted: #FBFDFF;
 
 $Surface-camera: #F1F8FE; //same as $Blue10
 $Surface-major: #F4E1E2;
 $Surface-minor: #FEF0D8;
+$Surface-orange: #FFE6DC;
 $Surface-green: #FCFFFC;
 $Surface-weather: #ECEAE8; //same as $Grey30
 $Surface-reststop: #E8EAF4;
 $Surface-cleared: #3B7142;
 $Surface-pending: #1E5189;
+$Surface-clearing: #F8EFD8;
 $Surface-dms: #FEF1D8;
+
+// Side panel themes (preview header, location rail)
+$Sidepanel-bg-major: $Surface-major;
+$Sidepanel-text-major: $Red-dark;
+$Sidepanel-bg-minor: $Surface-minor;
+$Sidepanel-text-minor: $Gold110;
+$Sidepanel-bg-cleared: #F8FBF9;
+$Sidepanel-text-cleared: $Start-green;
+$Sidepanel-bg-expired: $Grey10;
+$Sidepanel-text-expired: $Grey80;
+
+// Event status pill and the edit bar over side panels
+$Edit-bar: $Type-Primary;
+$Edit-bar-height: 43px;
 
 $Type-reststop: #273F94;
 
@@ -93,28 +118,39 @@ $Distance-label-index: #3262AD;
 $Distance-label-hover: #5386ED;
 
 $Nav-bar-btn-text: #292929;
-$Nav-link-border: #D9D9D9;
+
+// Footer of the Update conditions panel
+$Panel-foot-grey: #EFEFEF;
+$Type-foot: #201F1E;
 
 // Button states
 $BtnHover-Primary: $Blue90;
-$BtnActive-Primary: $BC-Blue;
+$BtnActive-Primary: #01264C;
 
 $BtnHover-Secondary: $Grey-invert;
-$BtnActive-Secondary: $White;
+$BtnActive-Secondary: $Grey40;
 
 $BtnHover-Tertiary: $Grey30;
-$BtnActive-Secondary: $White;
+$BtnActive-Tertiary: $Grey40;
+
+$BtnHover-Danger: #A2312D;
 
 
 //Animations
 $Anim-gentle: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+$Anim-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+//Shadows
+$Shadow-flyout: 0px 6.4px 14.4px 0px rgba(0, 0, 0, 0.13), 0px 1.2px 3.6px 0px rgba(0, 0, 0, 0.10);
+$Shadow-zoom-control: 0 1.937px 4.358px rgba(0, 0, 0, 0.13), 0 0.363px 1.089px rgba(0, 0, 0, 0.1);
+$Shadow-depth-4: 0 0.3px 0.9px rgba(0, 0, 0, 0.1), 0 1.6px 3.6px rgba(0, 0, 0, 0.13);
+$Shadow-depth-8: 0 0.6px 1.8px rgba(0, 0, 0, 0.1), 0 3.2px 7.2px rgba(0, 0, 0, 0.13);
 
 $Border-dark: #353433;
 
 $GreyOnBlue: #5C6B78;
 
 // My Account
-$MyAccountHeader: #323130;
 $MyAccountSuccess: #E5F5E7;
 $MyAccountSuccessText: #2E8540;
 $MyAccountWarning: #FEF8E8;
@@ -124,7 +160,7 @@ $MyAccountWarningText: #584215;
 $Advisory: #F24C27;
 $Advisory-Bg: #FFF6F2;
 $Advisory-Text: #C84507;
-$ViewDetailsText: #255A90;
+$ViewDetailsText: $Type-Link;
 
 // Ferries, wildfire under control
 $Green: #3B7142;
@@ -132,3 +168,292 @@ $Green: #3B7142;
 // Error notification
 $Error-Notification: #FDD47B;
 $Stale-Notification: #E0DEDC;
+
+// Mixins
+@mixin flyout-surface {
+  background: $White;
+  border-radius: 8px;
+  box-shadow: $Shadow-flyout;
+}
+
+// End state of a closing flyout: for the flyout-out keyframes, and for Headless UI
+// on [data-closed] with a 120ms ease-in transition on [data-leave]
+@mixin flyout-closed {
+  opacity: 0;
+  transform: scale(0.94);
+  filter: blur(4px);
+}
+
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
+  }
+}
+
+// A 5px bar with round ends, this far from the sides and from the top and bottom
+@mixin slim-scrollbar($left, $right, $block: 5px) {
+  scrollbar-gutter: stable;
+
+  &::-webkit-scrollbar {
+    width: $left + 5px + $right;
+  }
+
+  &::-webkit-scrollbar-track {
+    margin-block: $block;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border: solid transparent;
+    border-width: 0 $right 0 $left;
+    border-radius: #{$left + 2.5px} #{$right + 2.5px} #{$right + 2.5px} #{$left + 2.5px} / 2.5px;
+    background: $Grey60 padding-box;
+  }
+
+  // Firefox shows its own bar and leaves out the space
+  @supports not selector(::-webkit-scrollbar) {
+    border-right: ($left + 5px + $right) solid transparent;
+  }
+}
+
+// Hidden from sight but read by screen readers
+@mixin visually-hidden {
+  position: absolute;
+  top: auto;  // at its own place, also with text-lower
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Clears the global h1-h5 styles from typography.scss so a heading takes its own type
+@mixin heading-reset {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: normal;
+}
+
+// Type scale: font size, line height and letter spacing, bold unless a weight is given.
+// Colour and margins stay with the caller
+@mixin type-h2($weight: 700) {
+  font-size: 28px;
+  font-weight: $weight;
+  line-height: 32px;
+  letter-spacing: -0.3px;
+}
+
+@mixin type-h3($weight: 700) {
+  font-size: 22px;
+  font-weight: $weight;
+  line-height: 26px;
+  letter-spacing: -0.2px;
+}
+
+@mixin type-h4($weight: 700) {
+  font-size: 18px;
+  font-weight: $weight;
+  line-height: 24px;
+  letter-spacing: normal;
+}
+
+// Moves text down to where it's drawn. See --text-lower in app.scss
+@mixin text-lower {
+  position: relative;
+  top: var(--text-lower);
+}
+
+// Body, small body and label are regular unless a weight is given
+@mixin type-body($weight: 400) {
+  @include text-lower;
+  font-size: 16px;
+  font-weight: $weight;
+  line-height: 27px;
+  letter-spacing: normal;
+}
+
+@mixin type-small-body($weight: 400) {
+  font-size: 14px;
+  font-weight: $weight;
+  line-height: 20px;
+  letter-spacing: normal;
+}
+
+@mixin type-label($weight: 400) {
+  font-size: 12px;
+  font-weight: $weight;
+  line-height: 16px;
+  letter-spacing: 0.3px;
+
+  @if $weight == 700 {
+    letter-spacing: normal;
+  }
+}
+
+// Side panel head: 60px white bar with a line under it, holding the title and its actions
+@mixin panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  min-height: 60px;
+  padding: 12px 16px 11px;
+  background: $White;
+  border-bottom: 1px solid $Divider;
+}
+
+@mixin panel-title {
+  @include heading-reset;
+  @include type-h3;
+  color: $Type-Primary;
+}
+
+// Side panel foot: white bar of actions over the scrolling body
+@mixin panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  padding: 12px;
+  background: $White;
+  box-shadow: $Shadow-flyout;
+}
+
+// A map beside a panel: a line along its top and left, with a rounded corner. The page takes
+// the header's line away
+@mixin map-beside-panel {
+  clip-path: inset(0 round 8px 0 0);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border: solid $Divider;
+    border-width: 1px 0 0 1px;
+    border-radius: 8px 0 0;
+    pointer-events: none;
+  }
+}
+
+// Form card: white box with a head row and a padded body. Its line is an outline inside
+// the edge, so it takes no room from them
+@mixin form-card {
+  background: $White;
+  outline: 1px solid $Divider;
+  outline-offset: -1px;
+  border-radius: 8px;
+  padding: 0 0 16px;
+}
+
+@mixin form-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 37px;
+  padding: 8px 12px;
+}
+
+@mixin form-card-title {
+  @include heading-reset;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 21px;
+  color: $Type-Primary;
+}
+
+// Field label: 12/16 bold above its control
+@mixin field-label {
+  @include text-lower;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  color: $Type-Secondary;
+}
+
+// Form control (text field, dropdown): 32px, 1px border, 4px radius, 14/20.
+// Its states follow; include them in this order, so disabled holds over hover
+@mixin form-control {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 7px;
+  border: 1px solid $Divider;
+  border-radius: 4px;
+  background-color: $White;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Primary;
+
+  &::placeholder {
+    color: $Type-Disabled;
+  }
+
+  // Browsers set typed text 1px lower than other text
+  &:is(input) {
+    padding-bottom: 1px;
+  }
+}
+
+// An icon at the end of a form control: centred in a 20px box, 8px from the edge and
+// from what is beside it
+@mixin form-control-icon {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 14px;
+}
+
+@mixin form-control-hover {
+  border-color: $Border-dark;
+  background-color: $Grey-invert;
+
+  &::placeholder {
+    color: $Type-Primary;
+  }
+}
+
+@mixin form-control-focus {
+  border-color: $Border-dark;
+  background-color: $White;
+  outline: 2px solid $Focus;
+  outline-offset: 2px;
+}
+
+@mixin form-control-disabled {
+  border-color: $Divider;
+  background-color: $Grey-invert;
+  color: $Type-Disabled;
+  cursor: not-allowed;
+
+  &::placeholder {
+    color: $Type-Disabled;
+  }
+}
+
+// Hint under a control; with form-message-error, an error
+@mixin form-message {
+  max-width: none;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: $Grey80;
+}
+
+@mixin form-message-error {
+  color: $Type-Danger;
+}
+
+// circle-exclamation at the right end of a control with an error
+@mixin form-control-error-icon {
+  @include form-control-icon;
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  color: $Type-Danger;
+  pointer-events: none;
+}

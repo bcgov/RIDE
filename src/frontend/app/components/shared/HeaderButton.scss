@@ -1,0 +1,65 @@
+@use "../../styles/variables.scss" as *;
+
+// Same size and states as the Admin button beside it
+.header-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 7px;
+  border: 1px solid $Border-dark;
+  border-radius: 4px;
+  background: $White;
+  color: $Type-Primary;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+
+  @include reduced-motion {
+    transition: none;
+  }
+
+  &:hover {
+    background: $Grey-invert;
+    color: $Type-Secondary;
+  }
+
+  &:active {
+    background: $Grey40;
+    color: $Type-Primary;
+  }
+
+  // Keyboard focus, from Headless UI, as on the Admin button
+  &[data-focus] {
+    outline: 2px solid $Focus;
+    outline-offset: 2px;
+  }
+
+  svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+
+  // White outline on the coloured headers
+  .env-dev &, .env-test &, .env-uat & {
+    border-color: $White;
+    background: transparent;
+    color: $White;
+
+    &:hover {
+      background: rgba($White, 0.15);
+    }
+
+    &:active {
+      background: rgba($White, 0.25);
+    }
+
+    &[data-focus] {
+      outline-color: $White;
+    }
+  }
+}

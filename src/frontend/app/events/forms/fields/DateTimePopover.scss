@@ -1,0 +1,187 @@
+@use "../../../styles/variables.scss" as *;
+
+// Calendar and time under a date and time field; placed by the component
+.ride-datetime-popover {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: 278px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: $White;
+  box-shadow: $Shadow-flyout;
+  overflow: visible;
+  font-size: 14px;
+  line-height: 20px;
+  color: $Type-Primary;
+
+  // It takes the clicks, so it has the space at the bottom and the same corners
+  &-body {
+    padding-bottom: 20px;
+    border-radius: inherit;
+  }
+
+  &:focus,
+  [role="grid"]:focus {
+    outline: none;
+  }
+
+  button {
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $Type-Primary;
+      outline-offset: 1px;
+    }
+  }
+
+  .ride-field-message {
+    margin: 4px 24px 0;
+  }
+}
+
+.ride-datetime-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 22px 10px;
+  font-weight: 700;
+
+  button {
+    width: 25px;
+    height: 25px;
+    border-radius: 4px;
+
+    &:hover {
+      background: $Grey10;
+    }
+
+    svg {
+      display: block;
+      width: 9px;
+      height: 14px;
+    }
+  }
+}
+
+.ride-datetime-weekdays,
+.ride-datetime-week {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 24px;
+}
+
+.ride-datetime-weekdays {
+  margin-top: 4px;
+  color: $Type-Secondary;
+
+  span {
+    width: 30px;
+    text-align: center;
+  }
+}
+
+.ride-datetime-week button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+
+  &.other-month {
+    color: $Grey80;
+  }
+
+  &:hover {
+    background: $Grey10;
+    color: $Type-Secondary;
+  }
+}
+
+.ride-datetime-week [aria-selected="true"] button {
+  box-shadow: inset 0 0 0 3px $Focus;
+}
+
+.ride-datetime-foot {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 0 24px;
+}
+
+.ride-datetime-time,
+.ride-datetime-popover .ride-datetime-confirm {
+  box-sizing: border-box;
+  height: 32px;
+  border: 1px solid $Divider;
+  border-radius: 4px;
+  background: $Grey-invert;
+
+  &:hover {
+    border-color: $Border-dark;
+  }
+}
+
+.ride-datetime-time {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 7px;
+  cursor: text;
+
+  &:focus-within {
+    @include form-control-focus;
+  }
+
+  &.invalid {
+    border-color: $Error;
+  }
+
+  input {
+    field-sizing: content;
+    box-sizing: border-box;
+    width: 72px;
+    min-width: 24px;
+    max-width: 140px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    font: inherit;
+    color: $Type-Primary;
+
+    &::placeholder {
+      color: $Grey80;
+    }
+  }
+}
+
+@supports (field-sizing: content) {
+  .ride-datetime-time input {
+    width: auto;
+  }
+}
+
+.ride-datetime-popover .ride-datetime-confirm {
+  flex: none;
+  width: 30px;
+  color: $Type-Secondary;
+
+  svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+  }
+}

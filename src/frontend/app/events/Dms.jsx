@@ -68,7 +68,7 @@ export default function DmsPreview({ sign, close }) {
       <div className="preview__title">
         <div className="preview__title__name">
           <div className="icons">
-            <img src={DIRECTION[sign.roadway_direction]} />
+            <img src={DIRECTION[sign.roadway_direction]} alt="" />
           </div>
           <div className="name-div">
             <p className="name">Dynamic message sign</p>
@@ -77,12 +77,13 @@ export default function DmsPreview({ sign, close }) {
           <button
             className="close"
             type='button'
+            aria-label="Close sign"
             onClick={close}
           ><FontAwesomeIcon icon={faXmark} /></button>
       </div>
 
       <div className="preview__content">
-        <h3 className="direction">{sign.name}</h3>
+        <h2 className="direction">{sign.name}</h2>
         <div className='last-updated'>{formatDate(sign.updated_datetime_utc, timezone)}</div>
         <div className='dms-container'>
           <Message message={sign.message_display_1} index={1} />
@@ -91,7 +92,7 @@ export default function DmsPreview({ sign, close }) {
       </div>
 
       { sign.id &&
-        <div className="footer" onClick={() => console.log(sign)}>
+        <div className="footer">
           Sign ID: { sign.id }
         </div>
       }

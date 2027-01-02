@@ -1,202 +1,131 @@
 @use "../styles/variables.scss" as *;
 
 .mapsetup-home {
+  position: relative;
   height: 100%;
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
   overflow: hidden;
-
-  .toolbar {
-    display: flex;
-    background: $Grey20;
-    padding: .5rem;
-    margin: 16px 24px;
-    border-radius: 8px;
-    font-size: 14px;
-
-    .left {
-      display: flex;
-      align-items: center;
-    }
-
-    .open-right .ride-dropdown-menu {
-      left: 1rem;
-      right: auto;
-      transform-origin: top left;
-    }
-  }
 
   .map-container {
     position: relative;
-  }
+    min-width: 0;
 
-  .chainup-tooltip {
-    display: flex;
-    flex-direction: column;
-    padding: 8px;
-    background: #000000;
-    color: $White;
-    font-size: 12px;
-    line-height: 18px;
-    white-space: nowrap;
-    margin: 12px;
-    align-items: flex-start; // lines shrink to text width
-    cursor: default;
-    user-select: text;
-
-    > * {
-      cursor: text;
-    }
-
-    ul {
-      list-style: disc;
-      padding-left: 1.25rem;
-      color: inherit; // global ul color is dark
+    // Get data of debug mode opens in the place of the filters
+    &:has(.road-data-panel) :is(.map-filters, .map-filters-open) {
+      visibility: hidden;
     }
   }
 
-  .context-menu {
-    padding: 10px;
-    margin-left: 24px;
-
-    .context-option {
-      font-size: 12px;
-      line-height: 24px;
-      font-weight: 700;
-    }
+  .road-data-panel {
+    --layers-top: 12px;
+    right: 12px;
+    max-width: calc(100% - 24px);
   }
 
-  .modal-root.confirm-delete .modal-dialog .modal-outer .modal-center .modal-panel {
-    width: 320px;
-    border: none; // reset native <dialog> chrome
-    padding: 0;
-    color: inherit;
-
-    .modal-content .modal-header .modal-title-container .modal-title {
-      font-size: 1rem;
-      padding: 1rem;
-    }
+  > .ride-slide--beside ~ .map-container {
+    @include map-beside-panel;
   }
 
-  .edit-chainup {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 522px;
-    z-index: 2;
-    overflow-y: auto;
-    background: $Grey20;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    color: $Type-Primary;
+  // The panel for what is created or edited on the map
+  .mapsetup-editor {
+    overflow: hidden; // keeps the footer's shadow off the map
 
-    .header {
-      background: $White;
-      padding: 12px;
-      font-size: 24px;
-      line-height: 36px;
+    .ride-panel-shell:focus {
+      outline: none;
     }
 
-    .card {
-      margin: 0 8px;
-      padding: 12px 16px 16px;
-      background: $White;
-      border: 1px solid #000000;
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      font-size: 16px;
+    .ride-panel-body {
+      gap: 16px;
+      padding: 21px 2px 32px 12px; // and 10px of scrollbar
+      @include slim-scrollbar(2px, 3px, 3px);
+    }
+
+    // Two equal halves, as when creating an event
+    .ride-panel-foot .ride-btn {
+      flex: 1;
     }
 
     .details {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      gap: 16px 8px;
+
+      p {
+        max-width: none;
+        margin: 0;
+        font-size: 14px;
+        line-height: 20px;
+      }
     }
 
+    // Labels, gaps and messages as in the event form
     .label, .ride-textinput-label {
-      font-size: 12px;
-      line-height: 18px;
+      @include field-label;
+      margin: 0;
     }
 
     .field, .field .ride-textinput-container {
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: 6px;
+      gap: 8px;
     }
 
-    .ride-dropdown {
-      .ride-dropdown-label { display: none; }
-      .ride-dropdown-button { width: 100%; height: auto; padding: 4px 12px; font-size: 16px; }
-      .ride-dropdown-menu { left: 0; right: 0; width: auto; }
+    // A text that can't be changed is closer to its label than a control
+    .details .field {
+      gap: 4px;
     }
 
-    // validation, as in the event form
-    .error {
-      .label, .ride-textinput-label { color: red; font-weight: bold; }
-      .ride-textinput-input, .ride-dropdown-button, .loading-select { border-color: red; }
+    .ride-textinput-message {
+      margin-top: -4px;
     }
 
-    .error-message {
-      display: block;
-      margin-top: 4px;
-      font-size: 12px;
-      color: red;
-    }
-
-    .loading-select {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 4px 12px;
-      background: $Grey10;
-      border: 1px solid #000000;
-      border-radius: 4px;
-      color: $Grey70;
-
-      .spinner-container { width: auto; height: auto; }
-      .spinner-icon { width: 20px; height: 20px; }
-    }
-
-    .ride-textinput-input {
-      padding: 4px 12px;
-      background: $Grey10;
-      border: 1px solid #000000;
-      border-radius: 4px;
-    }
-
-    .actions {
-      display: flex;
-      justify-content: space-between;
-      padding: 12px;
-      background: $White;
-      box-shadow: 0 6.4px 14.4px rgba(0, 0, 0, 0.13), 0 1.2px 3.6px rgba(0, 0, 0, 0.1);
-
-      button {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 8px;
-        border-radius: 4px;
-        font-size: 14px;
-        font-weight: 700;
-        cursor: pointer;
-
-        &:disabled { cursor: default; }
-      }
-
-      .update {
-        background: $Type-Primary;
-        color: $White;
-
-        &:disabled { opacity: 0.5; }
-      }
-
-      .cancel { color: #605E5C; }
+    .ride-dropdown-control {
+      flex: 1;
     }
   }
+}
+
+// Names the page, as no link of the main menu does
+.mapsetup-page-label {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  max-width: none;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: $White;
+  box-shadow: $Shadow-depth-8;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: $Grey80;
+  pointer-events: none;
+
+  svg {
+    flex: none;
+    width: 8px;
+    height: 8px;
+  }
+
+  strong {
+    font-weight: 700;
+    color: $Type-Primary;
+  }
+}
+
+// The map's own line takes the place of the header's
+:root:has(.mapsetup-home > .ride-slide--beside) body > header {
+  box-shadow: none;
+}
+
+// Toasts centre on the map, not the window
+:root:has(.mapsetup-home > .ride-slide--beside:not([data-closed])) {
+  --alert-shift: 196px;
 }

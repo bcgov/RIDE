@@ -1,14 +1,25 @@
-import { useContext, useEffect, useState } from 'react';
+// React
+import { useContext, useEffect, useRef, useState } from 'react';
+
+// Navigation
 import { useSelector, useDispatch } from 'react-redux';
 
+// Internal imports
+import { set, setDebugging } from '../slices';
+import { DebuggingContext } from '../contexts';
+import Button from '../components/shared/Button';
+import IconButton from '../components/shared/IconButton';
+import Tabs from '../shared/Tabs';
+
+// External imports
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faArrowsRotate, faDiamond } from '@fortawesome/pro-regular-svg-icons';
 import {
-  faDiamond, faLayer, faLayerGroup, faLink, faTriangle, faXmark,
-} from '@fortawesome/pro-regular-svg-icons';
-import { faBug, faDoNotEnter, faCalendarDays, faClockRotateLeft,
-  faGameBoardSimple, faSignPosts
+  faBug, faCalendarDays, faClockRotateLeft, faGameBoardSimple, faLayer, faLayerGroup, faLink,
+  faSignPosts, faToggleOn, faXmark,
 } from '@fortawesome/pro-solid-svg-icons';
 
+// Static assets
 import incidentMajorActiveStatic from './icons/majorincident-default-static.svg';
 import incidentMajorClosureActiveStatic from './icons/closure-default-static.svg';
 import plannedMajorActiveStatic from './icons/majordelay-default-static.svg';
@@ -20,63 +31,76 @@ import chainupActiveStatic from './icons/chainup-default-static.svg';
 import roadconditionActiveStatic from './icons/roadcondition-default-static.svg';
 import dmsStatic from './icons/dms-static.svg';
 
-import { set, setDebugging } from '../slices';
-import { DebuggingContext } from '../contexts';
-
+// Styling
 import './Layers.scss';
 
-const BUTTONS = {
-  Delays: {
-    closures: {icon: faDoNotEnter, classes: 'red', label: 'Closures'},
-    major: {icon: faDiamond, classes: 'red stroke', label: 'Major'},
-    minor: {icon: faTriangle, classes: 'stroke', label: 'Minor'},
-    future: {icon: faCalendarDays, classes: 'future', label: 'Future'},
-    cleared7: {icon: faClockRotateLeft, classes: '', label: 'Cleared in the last 7 days'},
+// Icons the design draws differently from Font Awesome's
+const drawIcon = (iconName, width, height, path) => (
+  { prefix: 'ride', iconName, icon: [width, height, [], '', path] }
+);
+
+const closure = drawIcon('closure', 18, 18,
+  'M9 0a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM5 8h8a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1z');
+
+const minor = drawIcon('minor', 14, 11,
+  'M1.7 0H12.3A1.7 1.7 0 0 1 13.694 2.672L8.394 10.272A1.7 1.7 0 0 1 5.606 10.272L.306 2.672A1.7 1.7 0 0 1 1.7 0z'
+    + 'M2.275 2L7 8.775L11.725 2z');
+
+// With a knob as large as the one of faToggleOn
+const toggleOff = drawIcon('toggle-off', 576, 512,
+  'M384 128a128 128 0 0 1 0 256H192a128 128 0 0 1 0-256zM576 256A192 192 0 0 0 384 64H192a192 192 0 0 0 0 384h192A192 192 0 0 0 576 256z'
+    + 'M192 352a96 96 0 1 0 0-192a96 96 0 1 0 0 192z');
+
+const LAYERS = {
+  'Delays': {
+    closures: {icon: closure, className: 'closures', label: 'Closures'},
+    major: {icon: faDiamond, className: 'major', label: 'Major events'},
+    minor: {icon: minor, className: 'minor', label: 'Minor events'},
+    future: {icon: faCalendarDays, label: 'Future events'},
+    cleared7: {icon: faClockRotateLeft, label: 'Cleared events'},
   },
   'Conditions and features': {
-    roadConditions: {icon: faGameBoardSimple, classes: 'road-conditions', label: 'Road conditions'},
-    dms: {icon: faSignPosts, classes: 'dms', label: 'Dynamic message signs'},
+    roadConditions: {icon: faGameBoardSimple, className: 'road-conditions', label: 'Road conditions'},
+    dms: {icon: faSignPosts, className: 'dms', label: 'Dynamic message signs'},
   },
   'Commercial vehicles': {
-    chainups: {icon: faLink, classes: 'stroke', label: 'Chain-ups in effect'},
+    chainups: {icon: faLink, label: 'Chain-ups in effect'},
   },
   'Boundaries': {
-    serviceAreas: {icon: faLayer, classes: 'stroke', label: 'Service areas'},
-    districts: {icon: faLayerGroup, classes: 'stroke', label: 'Districts'},
+    serviceAreas: {icon: faLayer, label: 'Service areas'},
+    districts: {icon: faLayerGroup, label: 'Districts'},
   }
 }
 
-export const defaultLayers = Object.values(BUTTONS)
+export const defaultLayers = Object.values(LAYERS)
   .flatMap((section) => Object.keys(section))
   .reduce((acc, curr) => {
     acc[curr] = !['cleared7', 'dms', 'serviceAreas', 'districts'].includes(curr);
     return acc;
   }, {});
 
-function Debugging() {
-  const options = useSelector(state => state.debugging);
-  const dispatch = useDispatch();
+const areDefault = (layers) => Object.entries(defaultLayers).every(([key, value]) => !!layers[key] === value);
 
+// One row of the panel: the whole row is the switch
+function LayerSwitch({ icon, className, label, checked, onChange }) {
   return (
-    <div className='debugging'>
-      <div className="options-group">
-        <button
-          key='alternateRouting'
-          className={options.alternateRoutes ? 'enabled' : ''}
-          onClick={() => dispatch(setDebugging({alternateRoutes: !options.alternateRoutes}))}
-        >
-          <FontAwesomeIcon icon={faBug}/>
-          Show alternate routes
-        </button>
-      </div>
-    </div>
-  )
+    <button
+      type="button"
+      role="switch"
+      aria-checked={!!checked}
+      className={`layer-switch ${className || ''}`}
+      onClick={() => onChange(!checked)}>
+      <span className="layer-icon"><FontAwesomeIcon icon={icon} aria-hidden="true" /></span>
+      <span className="layer-label">{label}</span>
+      <FontAwesomeIcon className="layer-toggle" icon={checked ? faToggleOn : toggleOff} aria-hidden="true" />
+    </button>
+  );
 }
 
 function Legend() {
   return (
     <div className='legend'>
-      <div className='group'>Major delays</div>
+      <h3>Major delays</h3>
       <p>Expect delays of 30 minutes or more</p>
 
       <div className='option major'>
@@ -99,7 +123,7 @@ function Legend() {
       </div>
       <p>A planned for and expected event, typically part of anticipated road work or construction, that will occur sometime in the future that will contribute to major delays.</p>
 
-      <div className='group'>Minor delays</div>
+      <h3>Minor delays</h3>
       <p>Expect delays of 30 minutes or less</p>
 
       <div className='option minor'>
@@ -117,14 +141,14 @@ function Legend() {
       </div>
       <p>A planned for and expected event, typically part of anticipated road work or construction, that will occur sometime in the future and could contribute to minor delays.</p>
 
-      <div className='group'>Cleared</div>
+      <h3>Cleared</h3>
 
       <div className='option'>
-        <FontAwesomeIcon icon={faClockRotateLeft}/>Cleared in the last 7 days
+        <FontAwesomeIcon icon={faClockRotateLeft} aria-hidden="true" />Cleared events
       </div>
       <p>This option is unique to RIDE and is not available on DriveBC. Displays all the Incidents and Planned Events that have been removed from DriveBC in the last 7 days. Cleared events are shown on DriveBC as cleared for 15 minutes after they have been set to the cleared state (afterwards they are no longer shown on DriveBC).</p>
 
-      <div className='group'>Conditions and features</div>
+      <h3>Conditions and features</h3>
 
       <div className='option minor'>
         <img src={roadconditionActiveStatic} alt="" />Road conditions
@@ -132,11 +156,11 @@ function Legend() {
       <p>States of the road that may impact drivability.</p>
 
       <div className='option minor'>
-      <img src={dmsStatic} alt="" />Dynamic message signs
+        <img src={dmsStatic} alt="" />Dynamic message signs
       </div>
       <p>Digital traffic signs that communicate travel information to drivers.</p>
 
-      <div className='group'>Commercial vehicles</div>
+      <h3>Commercial vehicles</h3>
 
       <div className='option'>
         <img src={chainupActiveStatic} alt="" />Chain-ups in effect
@@ -146,108 +170,139 @@ function Legend() {
   );
 }
 
-export default function Layers () {
-
-  const [tab, setTab] = useState(localStorage.getItem('tab open'));
+// The map's options panel, or the button that opens it. The open tab is
+// remembered between visits; nothing is stored while the panel is closed.
+// Props:
+//   coveredEvent: the open event, when the panel would cover it; the panel then starts closed
+export default function Layers({ coveredEvent }) {
+  /* Hooks */
   const dispatch = useDispatch();
   const visibleLayers = useSelector(state => state.visibleLayers);
+  const debugging = useSelector(state => state.debugging);
   const debuggingIsOn = useContext(DebuggingContext);
 
-  useEffect(() => {
-    if (!debuggingIsOn && tab === 'debugging') {
-      changeTab('layers')
-    }
-  }, [debuggingIsOn]);
+  // Refs
+  const openRef = useRef();
+  const closeRef = useRef();
+  const titleRef = useRef();
+  const toggled = useRef(false);
 
+  // States
+  const [tab, setTab] = useState(coveredEvent ? null : localStorage.getItem('tab open'));
+  const isOpen = !!tab;
+
+  // Effects
+  // The button just pressed is gone, so focus goes to the one that undoes it
+  useEffect(() => {
+    if (toggled.current) { (isOpen ? closeRef : openRef).current.focus(); }
+    toggled.current = false;
+  }, [isOpen]);
+
+  useEffect(() => {
+    setTab(coveredEvent ? null : localStorage.getItem('tab open'));
+  }, [coveredEvent]);
+
+  /* Handlers */
   const changeTab = (tab) => {
     if (tab) {
-      localStorage.setItem('tab open', tab)
+      localStorage.setItem('tab open', tab);
     } else {
       localStorage.removeItem('tab open');
     }
     setTab(tab);
-  }
+  };
 
-  if (!tab) {
+  const toggle = (tab) => {
+    toggled.current = true;
+    changeTab(tab);
+  };
+
+  // Reset goes once it is pressed, so the title takes the focus. From there, Tab goes on to Close
+  const reset = () => {
+    titleRef.current.focus();
+    dispatch(set(defaultLayers));
+  };
+
+  /* Rendering */
+  const onLayersTab = tab !== 'legend' && !(tab === 'debugging' && debuggingIsOn);
+
+  // Main Component
+  if (!isOpen) {
     return (
-      <div className='layers-control closed'>
-        <div className="header closed">
-          <button
-            type="button"
-            className={tab === 'layers' ? 'active' : ''}
-            onClick={() => changeTab('layers')}
-          >
-            <FontAwesomeIcon icon={faLayerGroup}/>&nbsp;
-            Map Layers
-          </button>
-        </div>
-      </div>
+      <Button
+        className="layers-open"
+        variant="secondary"
+        size="xsmall"
+        bold
+        icon={faLayerGroup}
+        buttonRef={openRef}
+        onClick={() => toggle('layers')}>
+        Map layers
+      </Button>
     );
   }
 
   return (
-    <div className='layers-control'>
-      <div className={`header ${tab ? '' : 'closed'}`}>
-        <button
-          type="button"
-          className={tab === 'layers' ? 'active' : ''}
-          onClick={() => changeTab('layers')}
-        >Map Layers</button>
+    <section className="layers-control" aria-labelledby="map-options-title">
+      <div className="layers-head">
+        <span className="layers-head-icon"><FontAwesomeIcon icon={faLayerGroup} aria-hidden="true" /></span>
+        <h2 id="map-options-title" ref={titleRef} tabIndex={-1}>Map options</h2>
 
-        <button
-          type="button"
-          className={tab === 'legend' ? 'active' : ''}
-          onClick={() => changeTab('legend')}
-        >Legend</button>
-
-        { debuggingIsOn &&
-          <button
-            type="button"
-            className={tab === 'debugging' ? 'active' : ''}
-            onClick={() => changeTab('debugging')}
-          ><FontAwesomeIcon icon={faBug} /></button>
+        {onLayersTab && !areDefault(visibleLayers) &&
+          <Button
+            className="layers-reset"
+            variant="tertiary"
+            bold
+            icon={faArrowsRotate}
+            aria-label="Reset layers"
+            onClick={reset}>
+            Reset
+          </Button>
         }
 
-        <button
-          type="button"
-          className='close'
-          onClick={() => changeTab(null)}
-        ><FontAwesomeIcon icon={faXmark} /></button>
+        <IconButton
+          icon={faXmark}
+          label="Close map options"
+          tooltip="Close"
+          buttonRef={closeRef}
+          onClick={() => toggle(null)} />
       </div>
 
-      <div className={`tab ${!tab && 'closed'}`}>
-        { tab === 'layers' && (
-          <div className='layers'>
-            { Object.keys(BUTTONS).map((group) => (
-              <div key={group}>
-                <p className='group'>{group}</p>
+      <Tabs label="Map options" cropped onChange={changeTab}>
+        <Tabs.Tab name="layers" label="Layers">
+          {Object.entries(LAYERS).map(([group, layers]) => (
+            <fieldset key={group} className="layers-group" aria-label={group}>
+              <h3>{group}</h3>
 
-                <div className="options-group">
-                  {Object.keys(BUTTONS[group]).map((key) => {
-                    const option = BUTTONS[group][key];
-                    return (
-                      <button
-                        key={key}
-                        className={`${option.classes} ${visibleLayers[key] ? 'enabled' : ''}`}
-                        onClick={
-                          () => dispatch(set({[key]: !visibleLayers[key]}))
-                        }
-                      >
-                        <FontAwesomeIcon icon={option.icon}/>
-                        {BUTTONS[group][key].label}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="layers-rows">
+                {Object.entries(layers).map(([key, layer]) => (
+                  <LayerSwitch
+                    key={key}
+                    {...layer}
+                    checked={visibleLayers[key]}
+                    onChange={(value) => dispatch(set({[key]: value}))} />
+                ))}
               </div>
-            ))}
-          </div>
-        )}
+            </fieldset>
+          ))}
+        </Tabs.Tab>
 
-        { tab === 'legend' && <Legend /> }
+        <Tabs.Tab name="legend" label="Legend" default={tab === 'legend'}>
+          <Legend />
+        </Tabs.Tab>
 
-        { tab === 'debugging' && <Debugging /> }
-      </div>
-    </div>
-  )
+        {debuggingIsOn &&
+          <Tabs.Tab name="debugging" label="Debugging" default={tab === 'debugging'}>
+            <div className="layers-rows">
+              <LayerSwitch
+                icon={faBug}
+                label="Show alternate routes"
+                checked={debugging.alternateRoutes}
+                onChange={(value) => dispatch(setDebugging({alternateRoutes: value}))} />
+            </div>
+          </Tabs.Tab>
+        }
+      </Tabs>
+    </section>
+  );
 }

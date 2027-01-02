@@ -15,6 +15,7 @@ from config.settings import EVENT_PREFIX
 from .enums import EventSeverity, EventType, Situation
 from .helpers import get_linestring_from_collection, parse_direction_from_text, parse_ride_iso_datetime
 from .models import Event, Note, TrafficImpact, Condition
+from .open511 import DAY_LABELS, ORDERED_DAYS, build_event_description
 from .permissions import get_user_service_areas
 from apps.organizations.models import ServiceArea
 from apps.segments.models import Segment, ChainUp
@@ -24,6 +25,124 @@ from apps.shared.helpers import transform_road_abbreviations
 from apps.shared.serializers import HistorySerializer, KeyMoveSerializer, UserSerializer, VersionSerializer
 
 log = logging.getLogger('debug')
+
+PLANNED_EVENT = 'Planned event'
+LINK_MAX_LENGTH = 200  # of the database column
+MINUTES_PER_DAY = 1440
+MINUTES_PER_WEEK = MINUTES_PER_DAY * 7
+
+
+def time_minutes(time):
+    '''
+    Minutes after midnight for an 'HH:MM' time, or None if it can't be read.
+    Only 'HH:MM', as open511.py parses schedule times with '%H:%M'.
+    '''
+    match = re.fullmatch(r'(\d{1,2}):(\d{2})', time) if isinstance(time, str) else None
+    if not match:
+        return None
+
+    hours, minutes = int(match[1]), int(match[2])
+    if hours > 23 or minutes > 59:
+        return None
+    return hours * 60 + minutes
+
+
+def schedule_spans(schedule):
+    '''
+    Minutes of the week (0 to 10080) a schedule covers, as (start, end, day
+    index): overnight hours spill into the next day, and Sunday's spill wraps to
+    Monday.  Matches scheduleSpans in the front end's events/forms/schedules.js.
+    '''
+    spans = []
+
+    for i, day in enumerate(ORDERED_DAYS):
+        if not schedule.get(day):
+            continue
+
+        start, end = 0, MINUTES_PER_DAY
+        if not schedule.get('allDay'):
+            start = time_minutes(schedule.get('startTime'))
+            end = time_minutes(schedule.get('endTime'))
+            if start is None or end is None:
+                continue
+            if end <= start:
+                end += MINUTES_PER_DAY
+
+        start += i * MINUTES_PER_DAY
+        end += i * MINUTES_PER_DAY
+        if end > MINUTES_PER_WEEK:
+            spans.extend([(start, MINUTES_PER_WEEK, i), (0, end - MINUTES_PER_WEEK, i)])
+        else:
+            spans.append((start, end, i))
+
+    return spans
+
+
+def schedule_message(schedule):
+    ''' What is wrong with a schedule on its own; '' when it is fine '''
+    if not any(schedule.get(day) for day in ORDERED_DAYS):
+        return 'Select at least one day'
+    if schedule.get('allDay'):
+        return ''
+
+    start_time = schedule.get('startTime')
+    end_time = schedule.get('endTime')
+    if not start_time or not end_time:
+        return 'Set when it begins and ends'
+    if time_minutes(start_time) is None or time_minutes(end_time) is None:
+        return 'Enter times as HH:MM'
+    if time_minutes(start_time) == time_minutes(end_time):
+        return 'Begins and ends can’t be the same time'
+    return ''
+
+
+def schedule_overlaps(spans, index):
+    '''
+    The day indexes on which the schedule at index overlaps others, and the
+    indexes of those others, from each schedule's spans
+    '''
+    days = set()
+    others = set()
+    for start, end, day in spans[index]:
+        for j, other_spans in enumerate(spans):
+            if j != index and any(start < other_end and other_start < end
+                                  for other_start, other_end, _ in other_spans):
+                days.add(day)
+                others.add(j)
+    return days, others
+
+
+def schedule_problems(schedules):
+    '''
+    What is wrong with each schedule, by index; '' when it is fine.  The same
+    rules and messages as scheduleProblems in events/forms/schedules.js.
+    '''
+    schedules = [schedule if isinstance(schedule, dict) else {} for schedule in schedules]
+
+    # Checks on each schedule alone; only schedules that pass them are checked
+    # for overlaps
+    messages = [schedule_message(schedule) for schedule in schedules]
+
+    spans = [
+        [] if message else schedule_spans(schedule)
+        for schedule, message in zip(schedules, messages)
+    ]
+    problems = []
+
+    for si, message in enumerate(messages):
+        if message:
+            problems.append(message)
+            continue
+
+        days, others = schedule_overlaps(spans, si)
+        if days:
+            other_list = ', '.join(str(j + 1) for j in sorted(others))
+            day_list = ', '.join(DAY_LABELS[ORDERED_DAYS[d]] for d in sorted(days))
+            problems.append(f'Overlaps schedule {other_list} on {day_list}')
+        else:
+            problems.append('')
+
+    return problems
 
 
 class NoteSerializer(VersionSerializer):
@@ -112,6 +231,7 @@ class EventSerializer(KeyMoveSerializer):
     chainup = ChainUpSerializer(required=False, allow_null=True)
     description = fields.SerializerMethodField()
     ivr = fields.SerializerMethodField()
+    was_published = fields.SerializerMethodField()
 
     class Meta:
         model = Event
@@ -135,6 +255,25 @@ class EventSerializer(KeyMoveSerializer):
             'timing.schedules': 'schedules',
             'external.url': 'link',
         }
+
+    def validate_schedules(self, schedules):
+        ''' Planned events only, as the event form checks them '''
+        event_type = self.initial_data.get('event_type')
+        if event_type is None and self.instance is not None:
+            event_type = self.instance.event_type
+        if event_type != PLANNED_EVENT or schedules is None:
+            return schedules
+
+        if not isinstance(schedules, list):
+            raise serializers.ValidationError('Schedules must be a list')
+
+        messages = [
+            f'Schedule {i + 1}: {problem}'
+            for i, problem in enumerate(schedule_problems(schedules)) if problem
+        ]
+        if messages:
+            raise serializers.ValidationError(messages)
+        return schedules
 
     def validate_notes(self, notes):
         if len(notes) > 1:
@@ -173,6 +312,15 @@ class EventSerializer(KeyMoveSerializer):
 
     def get_ivr(self, obj):
         return obj.ivr
+
+    def get_was_published(self, obj):
+        ''' Whether this or an earlier version was approved; only pending ones need the query '''
+        return obj.approved or Event.objects.filter(id=obj.id, approved=True).exists()
+
+    def validate_link(self, link):
+        if link and len(link) > LINK_MAX_LENGTH:
+            raise serializers.ValidationError(f'Must be {LINK_MAX_LENGTH} characters or fewer')
+        return link
 
     def to_internal_value(self, data):
         request = self.context.get("request")
@@ -355,7 +503,11 @@ class PublicEventSerializer(EventSerializer):
 
 
 class EventHistorySerializer(EventSerializer, HistorySerializer):
-    pass
+    was_published = None  # not worth querying
+
+    def get_ivr(self, obj):
+        # the stored one is from before the save, with the time of the version before
+        return build_event_description(obj, ivr=True)
 
 
 class EventDiffSerializer(EventSerializer, HistorySerializer):
@@ -472,6 +624,7 @@ class RcSerializer(EventSerializer):
     # unused on bulk rcs page; None removes the fields EventSerializer declares
     description = None
     ivr = None
+    was_published = None
 
     # build one cached map for the whole list for performance
     @cached_property

@@ -1,53 +1,262 @@
-.rcs-form-container {
-  width: 446px;
+@use "../styles/variables.scss" as *;
 
-  #event-form {
-    &.rcs-form {
-      .form-header {
-        display: flex;
-        flex-direction: row;
-        justify-content: space-between;
+// Edit panel: the dark bar and the footer span the form and the preview beside it
+.rcs-form.ride-panel-shell {
+  border-top-left-radius: inherit;
+  background: $White;
 
+  &:focus {
+    outline: none;
+  }
 
-        .title {
-          align-items: center;
+  .ride-panel-bar-label {
+    @include type-body(700);
+  }
 
-          .text {
-            font-size: 20px;
-            line-height: 34px;
-            padding-top: 4px;
-          }
+  .ride-panel-foot {
+    gap: 24px;
+    background: $Grey10;
+  }
+}
 
-        }
+.rcs-form-columns.ride-panel-body {
+  position: relative;
+  flex-direction: row;
+  padding-top: 2px;
+  background: $White;
+
+  // The line between the columns, over the edge of the preview so it takes no room
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 2px auto 0 50%;
+    border-left: 1px solid $Divider;
+  }
+}
+
+.rcs-form-main,
+.rcs-form-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+// Without room for two columns, the preview is under the form and both scroll as one
+@media (max-width: 599px) {
+  .rcs-form-columns.ride-panel-body {
+    flex-direction: column;
+    overflow-y: auto;
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .rcs-form-main,
+  .rcs-form-preview {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+// With several segments the preview starts with a dark bar too, right under the panel's
+.rcs-form-preview:has(.event-preview-segments) {
+  margin-top: -2px;
+
+  // Over the line between the columns
+  .event-preview-status {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+.rcs-form-title {
+  @include heading-reset;
+  display: flex;
+  align-items: center;
+  height: 58px;
+  padding: 0 16px;
+}
+
+.rcs-form-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  padding: 16px 12px 24px;
+
+  // Cards here are 12px by 16px inside, with 12px under the title
+  .ride-form-card-head {
+    min-height: 0;
+    padding: 12px 16px 0;
+  }
+
+  .ride-form-card-title {
+    line-height: 20px;
+  }
+
+  .ride-form-card .ride-form-card-body {
+    padding: 12px 16px 0;
+  }
+
+  textarea.ride-field-input {
+    height: 64px;
+    min-height: 64px;
+    padding: 7px 11px;
+    line-height: 21px;
+  }
+}
+
+.rcs-optional {
+  font-weight: 400;
+}
+
+// A <p>, so reset the global paragraph styles
+.rcs-hint {
+  max-width: none;
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: $Type-Primary;
+}
+
+.event-rows.rcs-conditions {
+  gap: 0;
+
+  // A line between the conditions, over the row above it
+  .event-row + .event-row .rcs-condition {
+    box-shadow: 0 -1px 0 $Divider;
+  }
+
+  // The row being dragged goes over the others
+  .event-row:has(.event-row-grip[aria-pressed="true"]) {
+    position: relative;
+    z-index: 1;
+    box-shadow: $Shadow-depth-8;
+  }
+}
+
+// Grip, number, name, "Title" on the first, and remove
+.rcs-condition {
+  display: flex;
+  align-items: flex-start;
+  min-height: 37px;
+  box-sizing: border-box;
+  padding: 6px 0 7px;
+  background: $White;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 21px;
+  color: $Type-Primary;
+
+  .event-row-grip {
+    width: 14px;
+    margin: 5px 16px 0 0;
+    color: $Grey80;
+
+    svg {
+      width: 12px;
+    }
+  }
+
+  &-number {
+    flex: none;
+    margin: 2px 0 1px;
+  }
+
+  &-name {
+    flex: 1;
+    min-width: 0;
+    margin-right: 8px;
+
+    // One class more than the shared styles, which the built site loads after these
+    .form-select {
+      // The name reads as text; its edge shows as it's hovered or focused
+      .form-select__control:not(:hover, .form-select__control--is-focused) {
+        border-color: transparent;
       }
 
-      .form-body {
-        padding: 0 12px;
-        position: relative;
-        overflow: hidden;
+      .form-select__control {
+        min-height: 24px;
+      }
 
-        .section {
-          &.buttons {
-            box-shadow: 0 6.4px 14.4px 0 #00000021;
-            width: calc(100% - 24px);
-            position: absolute;
-            bottom: 0;
-          }
-        }
+      .form-select__value-container {
+        padding-left: 4px;
+      }
 
-        .conditions {
-          .caption {
-            p {
-              font-size: 14px;
-              line-height: 21px;
-              margin-top: 4px;
-              margin-bottom: 6px;
-            }
-          }
-        }
+      .form-select__single-value {
+        padding-top: 1px;  // level with the number, also when the name wraps
+        line-height: 21px;
+        white-space: normal;
+      }
+
+      .form-select__option {
+        font-weight: 400;
       }
     }
   }
 
+  &-pill {
+    flex: none;
+    margin: 2px 8px 1px 0;
+    padding: calc(2px + var(--text-lower)) 12px calc(2px - var(--text-lower));
+    border-radius: 80px;
+    background: $Focus;
+    font-size: 12px;
+    line-height: 18px;
+    color: $White;
+  }
+
+  &-add {
+    margin-top: 12px;
+  }
 }
 
+.rcs-next-update {
+  // Both classes, as the built site loads the shared styles after these
+  &.ride-form-card {
+    padding-bottom: 18px;
+  }
+
+  .ride-form-card-head .ride-form-card-title {
+    @include type-body(700);
+  }
+
+  &-fields {
+    display: grid;
+    grid-template-columns: 1fr minmax(170px, 1fr);  // room for the whole date
+    gap: 6px;
+  }
+
+  // The icon at the right, as on the date beside it
+  .ride-time {
+    flex-direction: row-reverse;
+    height: 35px;
+    box-sizing: border-box;
+    padding: 0 11px;
+
+    &-icon {
+      width: 14px;
+      height: 14px;
+      margin-bottom: 1px;  // level with the calendar beside it
+      color: $Type-Primary;
+    }
+
+    &-error-icon {
+      margin-bottom: 1px;
+    }
+
+    &-input {
+      padding: 0 36px 0 11px;
+    }
+  }
+}
+
+.rcs-zone {
+  font-size: 12px;
+  line-height: 18px;
+  color: $Type-Primary;
+}
+
+.rcs-hidden-label {
+  @include visually-hidden;
+}

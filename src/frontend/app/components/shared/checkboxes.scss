@@ -1,10 +1,16 @@
+@use "../../styles/variables.scss" as *;
+
 .extra-margin-right {
   margin-right: 1rem;
 }
 
+// A fieldset, without its own border, margin, padding and minimum width
 .ride-checkboxes {
   display: flex;
-  margin-bottom: .75rem;
+  min-width: 0;
+  margin: 0 0 .75rem;
+  padding: 0;
+  border: 0;
 
   &.extra-margin-right {
     margin-right: 1rem;
@@ -13,16 +19,28 @@
   &-label {
     width: 150px;
     margin-right: 1rem;
+    font-size: .875rem;
   }
 
+  // The padding keeps the focus ring inside the scrolling box
   &-items {
     flex: 1;
+    min-width: 0;
     height: 132px;
+    padding: 4px;
     overflow-y: auto;
 
     &-row {
-      display: flex;
-      align-items: center;
+      &:not(:first-child) {
+        margin-top: 4px;
+      }
     }
+  }
+
+  // a <p>, so reset the global paragraph styles
+  &-error {
+    @include form-message;
+    @include form-message-error;
+    margin: 4px 0 0;
   }
 }

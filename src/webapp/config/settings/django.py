@@ -22,6 +22,7 @@ STATIC_ROOT = os.path.join(SRC_DIR, 'static')
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(SRC_DIR, 'media')
 FRONTEND_BASE_URL = env('FRONTEND_BASE_URL', default='http://localhost:5173/')
+ENVIRONMENT = env('ENVIRONMENT', default='')
 
 # Security
 ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS')

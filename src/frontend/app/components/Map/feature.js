@@ -18,6 +18,7 @@ export default class RideFeature extends Feature {
       this.normal = Styles.pin[props.style].normal;
       this.active = Styles.pin[props.style].active;
       this.hover = Styles.pin[props.style].hover;
+      this.preview = Styles.pin[props.style].preview;
     } else if (props.styles) {
       this.normal = props.styles?.static;
       this.active = props.styles?.active;
@@ -61,6 +62,7 @@ export class PinFeature extends RideFeature {
     this.normal = Styles.pin[key].normal;
     this.active = Styles.pin[key].active;
     this.hover = Styles.pin[key].hover;
+    this.preview = Styles.pin[key].preview;
   }
 
   /* Return a two element array that gives the cardinality of the first point
@@ -104,18 +106,5 @@ export class PinFeature extends RideFeature {
     }
 
     return [(baseX + offsetX) * xMult, (baseY + offsetY) * yMult];
-  }
-
-  propertyChanged(e) {
-    if (e.key === 'isPreview') {
-
-      if (this.normal?.getImage() && !this.get('ignorePreview')) {
-        if (this.get('isPreview')) {
-          this.normal.getImage().setOpacity(0.4);
-        } else {
-          this.normal.getImage().setOpacity(0.7);
-        }
-      }
-    }
   }
 }

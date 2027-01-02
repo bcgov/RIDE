@@ -1,5 +1,5 @@
 // React
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // Navigation
 import { useNavigate } from "react-router";
@@ -10,24 +10,39 @@ import { getChainUps, getChainUpEvents, getInitialChainUp, toggleChainUps, recon
 import { getServiceAreas } from "../shared/data/organizations";
 import { getRoutes } from "../shared/data/segments";
 import { transform_road_abbreviations } from "../components/shared/helper";
+import DateUserCell from '../components/shared/DateUserCell';
+import IconButton from '../components/shared/IconButton';
+import ListPage, { ListTable } from '../components/shared/ListPage';
 import RIDEDropdown from '../components/shared/dropdown';
-import Spinner from "../components/shared/spinner.jsx";
+import SlidePanel from '../components/shared/SlidePanel';
+import Switch from '../components/shared/Switch';
 import Preview from "../events/Preview.jsx";
 
 // External imports
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faClock, faCalendar, faUser, faCheck, faToggleOn, faToggleOff, faEye } from '@fortawesome/pro-regular-svg-icons';
-
-import { TZ_SWITCH } from '../shared';
+import { faArrowsRotate, faEye } from '@fortawesome/pro-regular-svg-icons';
 
 // Styling
 import './home.scss';
 
 export function meta() {
   return [
-    { title: "RIDE Chain-Ups" },
+    { title: "RIDE Chain-ups" },
   ];
 }
+
+const COLUMNS = [
+  { key: 'location', label: 'Chain-up location', minWidth: 310 },
+  { key: 'current', label: 'Current chain-up', width: 216, minWidth: 160 },
+  { key: 'first', label: 'First reported', width: 216, minWidth: 180 },
+  { key: 'last', label: 'Last updated', width: 216, minWidth: 180 },
+  { key: 'next', label: 'Next update', width: 216, minWidth: 180 },
+  { key: 'actions', hiddenLabel: 'Actions', width: 183, minWidth: 130 },
+];
+
+// The latest event of each chain-up
+const getEventsByChainup = (events) => Object.fromEntries(
+  events.filter((event) => event.chainup).map((event) => [event.chainup, event])
+);
 
 export default function Home() {
   /* Setup */
@@ -37,8 +52,15 @@ export default function Home() {
   const { setAlertContext } = useContext(AlertContext);
   const { authContext } = useContext(AuthContext);
 
+  // Refs
+  const previewRef = useRef();
+  const previewOpenerRef = useRef();  // gets the focus back when the preview closes
+  const listRef = useRef();
+  const changedRowRef = useRef();  // the id of the chain-up whose row may have lost the focus
+
   // Base states
   const [ chainups, setChainups ] = useState();
+  const [ loadFailed, setLoadFailed ] = useState(false);
   const [ serviceAreas, setServiceAreas ] = useState([]);
   const [ routes, setRoutes ] = useState([]);
 
@@ -55,7 +77,8 @@ export default function Home() {
 
   // Helper states
   const [ chainupsMap, setChainupsMap ] = useState({});
-  const savingRef = useRef(new Set());  // chain-ups being toggled or reconfirmed
+
+  const [ pendingChainups, setPendingChainups ] = useState([]);  // with a request running
 
   // Preview state
   const [ previewChainup, setPreviewChainup ] = useState(null);
@@ -65,15 +88,16 @@ export default function Home() {
     if (!authContext?.loginStateKnown) { return; }
 
     if (!authContext.username) {
-      navigate('/');
+      navigate('/', { replace: true });
 
     // Redirect to first page if not superuser
     } else if (!authContext.is_superuser) {
-      navigate('/events/');
+      navigate('/events/', { replace: true });
     }
   }, [authContext]);
 
-  useEffect(() => {
+  const isSuperuser = !!authContext?.is_superuser;
+  const loadChainups = () => (
     Promise.all([getChainUps(), getChainUpEvents(), getRoutes()]).then(([chainupData, chainupEventsData, routeData]) => {
       // Build a map of route ID -> index in the routes API response
       const routeIndex = {};
@@ -91,23 +115,22 @@ export default function Home() {
         return 0;
       });
 
-      const eventsByChainup = {};
-      chainupEventsData.forEach((event) => {
-        const chainupPk = event.chainup;
-        if (chainupPk) {
-          eventsByChainup[chainupPk] = event;
-        }
-      });
-
       setChainups(orderedChainups);
       setDisplayedChainups(orderedChainups);
-      setChainupsMap(eventsByChainup);
+      setChainupsMap(getEventsByChainup(chainupEventsData));
       setRoutes(routeData);
       setDisplayedRoutes(routeData);
-    });
+      return orderedChainups;
+    })
+  );
+
+  useEffect(() => {
+    if (!isSuperuser) { return; }
+
+    loadChainups().catch(() => setLoadFailed(true));
 
     getServiceAreas().then(data => { setServiceAreas(data); setDisplayedAreas(data); });
-  }, []);
+  }, [isSuperuser]);
 
   useEffect(() => {
     if (!chainups) { return; }
@@ -157,54 +180,106 @@ export default function Home() {
 
   }, [selectedRoute, selectedArea, chainups, routes, serviceAreas]);
 
+  useEffect(() => {
+    if (!previewChainup) { return; }
+
+    const onKeyDown = (e) => {
+      // An open menu uses Escape itself
+      if (e.key === 'Escape' && !e.defaultPrevented) { closePreview(); }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [previewChainup]);
+
+  // What had the focus in a row can go as the list is read again; the row's switch gets it then
+  useLayoutEffect(() => {
+    const chainupId = changedRowRef.current;
+    if (!chainupId) { return; }
+
+    changedRowRef.current = null;
+    if (document.activeElement !== document.body) { return; }
+    listRef.current.querySelector(`tr[data-id="${chainupId}"] [role="switch"]`)?.focus({ preventScroll: true });
+  }, [chainupsMap]);
+
   /* Handlers */
-  const updateChainups = (response, message) => {
-    // Show error message on Open511 sync error
-    if (!response.ok) {
-      const messages = response.data?.open511 || [response.data?.detail || 'Could not save chain-up'];
-      setAlertContext({ message: `Sync to Open511 failed: ${messages.join('\n')}` });
-      return;
-    }
+  const isActive = (cu) => chainupsMap[cu.uuid]?.status === 'Active';
 
-    if (response.data?.status === 202) {
-      setChainupsMap((current) => {
-        const newChainupsMap = { ...current };
-        response.data.data.forEach(event => {
-          const chainupPk = event.chainup;
-          if (chainupPk) {
-            newChainupsMap[chainupPk] = event;
-          }
-        });
-        return newChainupsMap;
-      });
-
-      setAlertContext({ message });
-    }
+  const openPreview = (cu) => {
+    previewOpenerRef.current = document.activeElement;
+    setPreviewChainup(cu);
   };
 
-  // Send nothing while a request for the chain-up is in progress
-  const saveOnce = (chainupUuid, request, message) => {
-    if (savingRef.current.has(chainupUuid)) {
-      setAlertContext({ message: 'Still saving the last change, try again in a moment' });
-      return;
-    }
-
-    savingRef.current.add(chainupUuid);
-    request()
-      .then((response) => updateChainups(response, message))
-      .finally(() => savingRef.current.delete(chainupUuid));
+  const closePreview = () => {
+    // Leave the focus alone when it's elsewhere on the page
+    if (previewRef.current?.contains(document.activeElement)) { previewOpenerRef.current?.focus(); }
+    setPreviewChainup(null);
   };
 
-  const toggle = (chainupUuid, currentActive) => {
-    saveOnce(
-      chainupUuid,
-      () => toggleChainUps([chainupUuid], getInitialChainUp(), !currentActive),
-      currentActive ? 'Chain-up disabled' : 'Chain-up enabled'
-    );
+  // Someone else changed the chain-up since the list loaded, so the list is read again
+  const reload = (cu) => {
+    changedRowRef.current = cu.id;
+    return loadChainups().catch(() => {
+      setAlertContext({ message: 'Chain-up has changed. Reload the page to see the latest.' });
+    });
   };
 
-  const reconfirm = (chainupUuid) => {
-    saveOnce(chainupUuid, () => reconfirmChainUps([chainupUuid]), 'Chain-up reconfirmed');
+  // Sends a change to one chain-up, and calls onSaved with the event the server returns, and
+  // whether it already was as asked for
+  const sendChainup = (cu, request, onSaved) => {
+    const chainupPk = cu.uuid;
+    setPendingChainups((prev) => [...prev, chainupPk]);
+
+    request().then(({ ok, data }) => {
+      const unchanged = ok && data.unchanged?.[0];
+      const event = unchanged || (ok && data.data[0]);
+      if (ok && !event) {
+        setAlertContext({ message: 'Chain-up has changed. Check the latest and try again.' });
+        return reload(cu);
+      }
+
+      if (!event) {
+        const prefix = data.open511 ? 'Sync to Open511 failed: ' : '';
+        const messages = data.open511 || [data.detail || 'Could not save chain-up'];
+        setAlertContext({ message: `${prefix}${messages.join('\n')}` });
+        return;
+      }
+
+      setChainupsMap((prev) => ({ ...prev, [chainupPk]: event }));
+      onSaved(event, !!unchanged);
+
+      // It was edited since the list loaded, which gave it a new version
+      if (event.chainup !== chainupPk) { return reload(cu); }
+
+    }).catch(() => {
+      setAlertContext({ message: 'Could not save chain-up' });
+
+    }).finally(() => {
+      setPendingChainups((prev) => prev.filter((pk) => pk !== chainupPk));
+    });
+  };
+
+  const toggle = (cu) => {
+    const enable = !isActive(cu);
+    sendChainup(cu, () => toggleChainUps([cu.uuid], getInitialChainUp(), enable), (event, unchanged) => {
+      const enabled = event.status === 'Active';
+      const done = enabled ? 'enabled' : 'disabled';
+      setAlertContext(unchanged ?
+        { type: 'info', message: `Chain-up was already ${done}` } :
+        { type: 'success', message: `Chain-up ${done}` });
+
+      if (enabled) {
+        openPreview(cu);
+      } else {
+        setPreviewChainup((prev) => prev?.id === cu.id ? null : prev);
+      }
+    });
+  };
+
+  const reconfirm = (cu) => {
+    sendChainup(cu, () => reconfirmChainUps([cu.uuid]), () => {
+      setAlertContext({ type: 'success', message: 'Chain-up reconfirmed' });
+    });
   };
 
   const getDefaultNextUpdate = () => {
@@ -219,8 +294,9 @@ export default function Home() {
 
     return ({
       type: 'CHAIN_UP',
-      status: 'Active',
-      approved: true,
+      status: event?.status || 'Active',
+      approved: event?.approved ?? true,
+      last_inactivated: event?.last_inactivated,
       last_updated: event?.last_updated,
       location: { start: {}, end: {} },
       details: { severity: 'Minor', situation: 0, direction: '' },
@@ -232,169 +308,131 @@ export default function Home() {
       additional: '',
       showForm: false,
       showPreview: true,
-      id: event ? event.id : 'DBC-000000',
+      id: event?.id,
       version: event?.version || 0,
       name: transform_road_abbreviations(cu.name),
       chainup: cu
     });
   };
 
-  const previewDispatch = (action) => {
-    if (action.type === 'set' || action.type === 'reset form') {
-      setPreviewChainup(null);
-    }
-  };
-
   /* Rendering */
-  const FormattedDt = ({date, user, showExpiredWarning}) => {
-    if (!date) return null;
-    if (!user && !showExpiredWarning) return null;
+  // The latest version of it, once the list has been read again
+  const previewed = previewChainup && (chainups.find((cu) => cu.id === previewChainup.id) || previewChainup);
 
-    const dateObj = new Date(date);
+  // Tab passes what lies under the preview. Not inert, as its buttons get the focus back
+  const coveredTabIndex = previewed ? -1 : undefined;
 
-    const dateFormatted = dateObj.toLocaleDateString('en-CA', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
+  // Sub-components
+  // Empty while the list loads, so that the table doesn't move down once it has
+  let countBar = <span />;
+  if (displayedChainups) {
+    const enabledCount = displayedChainups.filter(isActive).length;
+    countBar = `${enabledCount} ${enabledCount === 1 ? 'chain-up' : 'chain-ups'} enabled`;
+  }
 
-    const abbrev = dateObj >= TZ_SWITCH ? 'PCT': 'PDT';
+  const filters = <>
+    <RIDEDropdown
+      aria-label='Service area'
+      items={['All service areas', ...displayedAreas]}
+      handler={(area) => setSelectedArea(area)}
+      value={selectedArea} />
 
-    const timeFormatted = dateObj.toLocaleTimeString('en-CA', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-      timeZone: 'America/Vancouver',
-      timeZoneName: 'short'
-    }).replace(/[CMP][DS]T/, abbrev);
+    <RIDEDropdown
+      aria-label='Road'
+      tabIndex={coveredTabIndex}
+      items={['All roads', ...displayedRoutes]}
+      handler={(route) => setSelectedRoute(route)}
+      value={selectedRoute} />
+  </>;
 
-    const expired = !user && new Date() > dateObj;
+  const renderRow = (cu) => {
+    const event = chainupsMap[cu.uuid];
+    const active = isActive(cu);
+    const pending = pendingChainups.includes(cu.uuid);
+    const name = transform_road_abbreviations(cu.name);
 
     return (
-      <div className={`formatted-dt ${(expired && showExpiredWarning)? 'expired' : ''}`}>
-        <div className={'dt-row'}>
-          <FontAwesomeIcon icon={faClock} aria-hidden="true" />
-          {timeFormatted}
-        </div>
+      <tr key={cu.id} data-id={cu.id}>
+        <td>
+          {/* The name is not the switch's <label>: a stray click on it would change the chain-up */}
+          <div className={'ride-list-name chainup-name'}>
+            <Switch
+              aria-label={name}
+              checked={active}
+              pending={pending}
+              onChange={() => toggle(cu)} />
 
-        <div className={'dt-row'}>
-          <FontAwesomeIcon icon={faCalendar} aria-hidden="true" />
-          {dateFormatted}
-        </div>
-
-        {user &&
-          <div className={'dt-row'}>
-            <FontAwesomeIcon icon={faUser} aria-hidden="true" />
-            {user.first_name}
+            <span>{name}</span>
           </div>
-        }
-      </div>
+        </td>
+
+        <td>{active && 'Chain-up in effect'}</td>
+        <td>{active && <DateUserCell date={event.first_reported?.date} user={event.first_reported?.user} />}</td>
+        <td><DateUserCell date={event?.last_updated} user={event?.user} /></td>
+        <td>{active && <DateUserCell date={event.timing?.nextUpdate} due />}</td>
+
+        <td className={'chainup-actions-cell'}>
+          <div className={'chainup-actions'}>
+            <IconButton
+              variant="flyout"
+              icon={faEye}
+              label={`Preview chain-up: ${name}`}
+              tooltip="Preview chain-up"
+              tabIndex={coveredTabIndex}
+              onClick={() => {
+                openPreview(cu);
+                // after the panel is on the page
+                requestAnimationFrame(() => previewRef.current?.focus());
+              }} />
+
+            {active &&
+              <IconButton
+                variant="flyout"
+                icon={faArrowsRotate}
+                label={`Reconfirm chain-up: ${name}`}
+                tooltip="Reconfirm chain-up"
+                tabIndex={coveredTabIndex}
+                disabled={pending}
+                onClick={() => reconfirm(cu)} />
+            }
+          </div>
+        </td>
+      </tr>
     );
   };
 
-  const columns = [
-    'Chain-up Location',
-    'Current chain-up',
-    'First reported',
-    'Last updated',
-    'Next update',
-  ];
+  let emptyText = null;
+  if (loadFailed) {
+    emptyText = 'Chain-ups could not be loaded. Reload the page to try again.';
+  } else if (displayedChainups?.length === 0) {
+    emptyText = 'No chain-up locations found using current filters.';
+  }
 
+  // Main Component
   return (
     <div className='chainups-home'>
-      <div className={'toolbar'}>
-        <div className={'left'}>
-          <span>Filter</span>
-
-          <RIDEDropdown
-            label={''}
-            extraClasses={'extra-margin-right fixed-width'}
-            items={['All service areas', ...displayedAreas]}
-            handler={(area) => setSelectedArea(area)}
-            value={selectedArea} />
-
-          <RIDEDropdown
-            label={''}
-            extraClasses={'extra-margin-right'}
-            items={['All roads', ...displayedRoutes]}
-            handler={(route) => setSelectedRoute(route)}
-            value={selectedRoute} />
-        </div>
+      <div className={'chainups-list'} ref={listRef}>
+        <ListPage title="Chain-ups" filters={filters}>
+          <ListTable
+            label="Chain-ups"
+            columns={COLUMNS}
+            bar={!loadFailed && countBar}
+            loading={!displayedChainups && !loadFailed}
+            empty={emptyText}>
+            {displayedChainups?.map(renderRow)}
+          </ListTable>
+        </ListPage>
       </div>
 
-      {displayedChainups &&
-        <div className={'chainups-table'}>
-          {/* Header row */}
-          <div className='header-row'>
-            {columns.map((col, index) => (
-              <div key={index} className='header'>
-                {col}
-              </div>
-            ))}
-          </div>
-
-          <div className={'chainups-rows'}>
-            {!!displayedChainups.length && displayedChainups.map((cu) => {
-              const chainupPk = cu.uuid;
-              const event = chainupsMap[chainupPk];
-              const active = event?.status === 'Active';
-
-              return (
-              <div key={cu.uuid} className='chainup-row'>
-                <div className={'chainup-cell main-cell'}>
-                  <div className={'name'}>{transform_road_abbreviations(cu.name)}</div>
-                    <div className={'action-row'}>
-                      <div className={'action'} onClick={() => toggle(chainupPk, active)}>
-                        <FontAwesomeIcon icon={active ? faToggleOn : faToggleOff} aria-hidden="true" />
-                        {`${active ? 'Disable' : 'Enable'} chain-up`}
-                      </div>
-
-                      <div className={'action'} onClick={() => setPreviewChainup(cu)}>
-                        <FontAwesomeIcon icon={faEye} aria-hidden="true" />
-                        Preview
-                      </div>
-
-                      {active &&
-                        <div className={'action'} onClick={() => reconfirm(chainupPk)}>
-                          <FontAwesomeIcon icon={faCheck} aria-hidden="true" />
-                          Reconfirm
-                        </div>
-                      }
-                    </div>
-                </div>
-                <div className={'chainup-cell'}>{active ? 'Chain-up in effect' : ''}</div>
-                <div className={'chainup-cell'}>
-                  {event?.first_reported?.date && <FormattedDt date={event.first_reported.date} user={event.first_reported.user} />}
-                </div>
-                <div className={'chainup-cell'}>{event && <FormattedDt date={event.last_updated} user={event.user} />}</div>
-                <div className={'chainup-cell'}>{active && <FormattedDt date={event?.timing?.nextUpdate} showExpiredWarning={true} />}</div>
-              </div>
-            )})}
-
-            {!displayedChainups.length &&
-              <div className='empty-search'>No chain-up locations found using current filters.</div>
-            }
-          </div>
-        </div>
-      }
-
-      {!displayedChainups &&
-        <Spinner />
-      }
-
-      {previewChainup && (
-        <>
-          <div className={'preview-backdrop'} onClick={() => setPreviewChainup(null)} />
-          <div className={'preview-panel'}>
-            <Preview
-              event={toPreviewEvent(previewChainup)}
-              dispatch={previewDispatch}
-              mapRef={{current: null}}
-            />
-          </div>
-        </>
-      )}
+      <SlidePanel open={!!previewed} className={'preview-panel'} ref={previewRef} tabIndex={-1}>
+        {previewed &&
+          <Preview
+            key={previewed.id}
+            event={toPreviewEvent(previewed)}
+            onClose={closePreview}
+          />
+        }
+      </SlidePanel>
     </div>
   );
 }

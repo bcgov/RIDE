@@ -12,7 +12,8 @@ const SKIP_WORDS = [
   'as', 'at', 'by', 'for', 'in', 'of', 'off', 'on', 'per', 'to', 'up', 'via',
 ]
 
-export const TZ_SWITCH = new Date(2026, 10, 1);
+// Midnight in BC, whatever the browser's time zone
+export const TZ_SWITCH = new Date('2026-11-01T00:00:00-07:00');
 
 function capitalize(word) {
   return word.charAt(0).toUpperCase() + word.substr(1);

@@ -1,0 +1,164 @@
+@use "../styles/variables.scss" as *;
+
+.event-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  // The four buttons fill the line, so none may get wider with what is chosen
+  &-menus {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 4px;
+
+    // In a window narrower than the list, as at 400% zoom, the last ones go on a second line
+    @media (max-width: 391px) {
+      flex-wrap: wrap;
+    }
+  }
+}
+
+.event-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid $Input-border;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $Type-Primary;
+
+  &:hover {
+    border-color: $Border-dark;
+    background: $Grey-invert;
+  }
+
+  &:has(:focus-visible) {
+    border-color: $Border-dark;
+    background: $White;
+    outline: 2px solid $Focus;
+    outline-offset: 1px;
+  }
+
+  &.active {
+    border-color: $Focus;
+    background: $Blue10;
+    color: $BC-Blue;
+
+    .event-filter-chevron {
+      color: inherit;
+    }
+  }
+
+  svg {
+    display: block;
+    flex: none;
+    width: auto;
+    height: 12px;
+
+    &:not([data-icon]) {
+      height: 14px;
+    }
+
+    &.fa-arrow-up-arrow-down {
+      width: 14px;
+    }
+  }
+
+  &-label {
+    @include text-lower;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .event-filter-chevron {
+    width: 12px;
+    margin-left: 2px;
+    color: $Grey80;
+  }
+
+  // Room for its longest text
+  &-sort {
+    width: 97px;
+
+    .event-filter-chevron {
+      margin-left: auto;
+    }
+  }
+
+  // Its list has these colours too
+  select {
+    position: absolute;
+    inset: -1px;
+    width: calc(100% + 2px);
+    font-size: 14px;
+    color: $Type-Primary;
+    background: $White;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+
+.event-search {
+  position: relative;
+
+  input {
+    @include form-control;
+    height: 36px;
+    padding-right: 36px;
+
+    &:hover {
+      @include form-control-hover;
+    }
+
+    &:focus-visible {
+      @include form-control-focus;
+    }
+  }
+
+  &-icon {
+    position: absolute;
+    top: 11px;
+    right: 11px;
+    display: block;
+    width: 14px;
+    height: 14px;
+    color: $Type-Disabled;
+    pointer-events: none;
+  }
+
+  &-clear {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: $Type-Primary;
+    cursor: pointer;
+
+    &:hover {
+      background: $Grey40;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+    }
+
+    svg {
+      display: block;
+      width: 14px;
+      height: 14px;
+    }
+  }
+}

@@ -1,5 +1,5 @@
 // React
-import { forwardRef, useImperativeHandle, useState } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 
 // Internal imports
 import RIDECheckBoxes from '../../components/shared/checkboxes.jsx';
@@ -18,6 +18,9 @@ const NotificationSettingsForm = forwardRef((props, ref) => {
   /* Setup */
   // Props
   const { settings, areaOptions, disabled } = props;  // disabled while saving
+
+  // Refs
+  const formRef = useRef();
 
   // States
   const [ areas, setAreas ] = useState(settings.notification_areas || []);
@@ -53,7 +56,15 @@ const NotificationSettingsForm = forwardRef((props, ref) => {
       }
 
       setErrors(newErrors);
-      return Object.keys(newErrors).length === 0;
+
+      // The first list with an error, which may be scrolled out of view
+      const index = ['areas', 'types', 'severities', 'statuses'].findIndex((key) => newErrors[key]);
+      if (index >= 0) {
+        const checklist = formRef.current.querySelectorAll('.notification-settings-checklist')[index];
+        checklist.querySelector('[role="checkbox"]')?.focus();
+      }
+
+      return index < 0;
     },
 
     getPayload() {
@@ -68,56 +79,58 @@ const NotificationSettingsForm = forwardRef((props, ref) => {
   }));
 
   /* Rendering */
-  // Sub components
-  const error = (key) => errors[key] && <div className='notification-settings-error'>{errors[key]}</div>;
-
   // Main component
   return (
-    <>
+    <div ref={formRef} className='notification-settings-form'>
       <RIDECheckBoxes
-        label='Service areas:'
+        label='Service areas'
         extraClasses='notification-settings-checklist'
         itemsList={areaOptions}
         itemsState={areas}
         disabled={disabled}
+        error={errors.areas}
+        size='large'
         setItemsState={clearingErrors(setAreas, 'areas')} />
-      {error('areas')}
 
       <RIDECheckBoxes
-        label='Event types:'
+        label='Event types'
         extraClasses='notification-settings-checklist'
         itemsList={EVENT_TYPE_OPTIONS}
         itemsState={types}
         disabled={disabled}
+        error={errors.types}
+        size='large'
         setItemsState={clearingErrors(setTypes, 'types', 'severities')} />
-      {error('types')}
 
       <RIDECheckBoxes
-        label='Event severities:'
+        label='Event severities'
         extraClasses='notification-settings-checklist'
         itemsList={SEVERITY_OPTIONS}
         itemsState={severities}
         disabled={disabled}
+        error={errors.severities}
+        size='large'
         setItemsState={clearingErrors(setSeverities, 'severities')} />
-      {error('severities')}
 
       <RIDECheckBoxes
-        label='Event statuses:'
+        label='Event statuses'
         extraClasses='notification-settings-checklist'
         itemsList={STATUS_OPTIONS}
         itemsState={statuses}
         disabled={disabled}
+        error={errors.statuses}
+        size='large'
         setItemsState={clearingErrors(setStatuses, 'statuses')} />
-      {error('statuses')}
 
       <RIDEDropdown
-        label={<>Event creator:<span className='notification-settings-hint'>(Follows rules above)</span></>}
+        label={<>Event creator<span className='notification-settings-hint'>(Follows rules above)</span></>}
         extraClasses='notification-settings-field notification-settings-creator'
         items={CREATOR_OPTIONS}
         value={CREATOR_OPTIONS.find((option) => option.id === creator)}
         disabled={disabled}
+        size='medium'
         handler={(option) => setCreator(option.id)} />
-    </>
+    </div>
   );
 });
 

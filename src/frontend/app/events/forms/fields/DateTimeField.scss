@@ -1,0 +1,110 @@
+@use "../../../styles/variables.scss" as *;
+
+// Date and time field: 32px, grey fill, calendar-clock at the left and
+// delete-left at the right
+.ride-datetime {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  border: 1px solid $Divider;
+  border-radius: 4px;
+  background: $Grey-invert;
+  cursor: pointer;
+
+  &:hover {
+    @include form-control-hover;
+  }
+
+  &:has(.ride-datetime-input:focus) {
+    @include form-control-focus;
+  }
+
+  &-icon {
+    display: block;
+    flex: none;
+    width: 16px;
+    height: 12px;
+    color: $Grey80;
+  }
+
+  &-input {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    color: $Type-Primary;
+    cursor: pointer;
+
+    &::placeholder {
+      color: $Type-Disabled;
+    }
+
+    &:focus {
+      cursor: text;
+    }
+  }
+
+  &-error-icon {
+    display: block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: $Type-Danger;
+  }
+
+  &-clear {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0 -2px 0 0;  // the icon in it, not the button, is 8px from the edge
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: $ViewDetailsText;
+    cursor: pointer;
+
+    &:hover {
+      background: $Grey40;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $Focus;
+      outline-offset: 1px;
+    }
+
+    svg {
+      display: block;
+      width: 16px;
+      height: 12px;
+    }
+  }
+
+  // Text that couldn't be read and was put back
+  &-problem.ride-field-message {
+    display: block;
+    margin: 4px 0 0;
+
+    &:empty {
+      display: none;
+    }
+  }
+}
+
+// Error state
+.ride-datetime:has(.ride-datetime-input[aria-invalid="true"]) {
+  border-color: $Error;
+}

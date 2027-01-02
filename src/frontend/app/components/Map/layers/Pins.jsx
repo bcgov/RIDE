@@ -1,6 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
+import { faCircleMinus, faCirclePlus, faTrashCan } from '@fortawesome/pro-regular-svg-icons';
+
 import { Point, LineString } from 'ol/geom';
 import { linear } from 'ol/easing';
 import * as ol from 'ol';
@@ -11,9 +13,11 @@ import VectorSource from 'ol/source/Vector';
 import { AlertContext, AuthContext, MapContext } from '../../../contexts';
 import { API_HOST } from '../../../env';
 import { getRoute, getRouteWithoutClosures, getRouteWithoutClosuresOrFSRs } from '../../../shared';
-import { get } from '../../../shared/helpers';
+import { get, repeatsRoad } from '../../../shared/helpers';
 import { getNearby } from '../../../events/forms/Location/helpers';
-import { Drag, g2ll, getDRA, getRoadName, getSnapped, ll2g, selectFeature } from '../helpers';
+import {
+  Drag, g2ll, getDRA, getMotion, getRoadName, getRoadNames, getSnapped, ll2g, selectFeature,
+} from '../helpers';
 import { PinFeature } from '../feature';
 import { transform_road_abbreviations } from "../../shared/helper";
 import ContextMenu from '../../../events/ContextMenu';
@@ -23,11 +27,30 @@ globalThis.ol = ol;
 function layerStyle(feature) {
   if (!feature.get('visible')) { return null; }
   if (feature.get('selected')) { return feature.active; }
+  if (feature.get('isPreview')) { return feature.preview; }
   return feature.get('hovered') ? feature.hover : feature.normal;
 }
 
 
+// Drops the answers of a lookup still under way, which would otherwise change
+// whatever event is open by the time they arrive
+function stopLookup(point) {
+  if (point) { point.lookup = null; }
+}
+
+// A dispatch for the answers about the landmarks near a pin. They go to the side of the
+// event the pin is on by then, as an end pin becomes the start when that one is removed.
+// Once the pin is moved or gone they are dropped
+export function getLandmarkDispatch(point, dispatch) {
+  const { lookup } = point;
+  return (action) => {
+    if (point.lookup === lookup) { dispatch({ ...action, subkey: point.action.split(' ')[1] }); }
+  };
+}
+
 export function clearPins(map) {
+  stopLookup(map.start);
+  stopLookup(map.end);
   map.pins.getSource().removeFeature(map.start);
   map.pins.getSource().removeFeature(map.end);
   map.pins.getSource().remove('start nearby intersections');
@@ -77,6 +100,18 @@ function transform_prop_value(value) {
 }
 
 
+// The provincial road service often takes over ten seconds
+const LOOKUP_TIMEOUT = 45 * 1000;
+
+function withTimeout(promise) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Road lookup timed out')), LOOKUP_TIMEOUT);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+
 /* Handler for any event that triggers updating the point and related info
   * (such as dragging the pin to a new location):
   *   1. reset the form data for the point
@@ -84,48 +119,69 @@ function transform_prop_value(value) {
   *   3. move the pin to the closest geometric feature
   *   4. get the nearby references and add them to the form data
   *
+  * If a lookup fails, the point gets the name 'error', so the event can't be
+  * published, and `lookupFailed`, so the form offers to try again. That uses
+  * `lookupZoom`, as the zoom decides which roads count: pass it as `e.zoom`.
+  *
   * `snapped` optional: pass when caller already computed it (e.g. guarded drag).
   */
 export async function applyPinLocationUpdate(e, point, dispatch, snapped, search) {
   point.set('dra', null);
   const snappedCoord = snapped ?? getSnapped(e.coordinate, e.pixel, e.map);
-  const [ lng, lat ] = g2ll(snappedCoord);
-  const timezone = await get(`${API_HOST}/api/timezone`, { lat, lng });
+  const coords = g2ll(snappedCoord);
+  const [ lng, lat ] = coords;
+  const zoom = e.zoom ?? e.map.getView().getZoom();
+
+  // Answers for an earlier position of the pin are ignored
+  const lookup = {};
+  point.lookup = lookup;
 
   let location = {
     name: 'pending',
     pending: true,
+    lookupFailed: undefined,
     nearbyPending: false,
     nearbyError: '',
-    coords: g2ll(snappedCoord),
+    coords,
     candidates: [],
-    ...timezone,
   };
 
-  dispatch({ type: point.action, value: location, });
+  // Holds publishing from the moment the pin moves
+  dispatch({ type: point.action, value: { ...location } });
 
-  point.getGeometry().setCoordinates(snappedCoord);
-  const { properties, closest } = await getDRA(snappedCoord, point, e.map);
+  let properties, closest;
+  try {
+    const timezone = await withTimeout(get(`${API_HOST}/api/timezone`, { lat, lng }));
+    if (point.lookup !== lookup) { return; }
+    Object.assign(location, timezone);
+
+    dispatch({ type: point.action, value: { ...location } });
+
+    point.getGeometry().setCoordinates(snappedCoord);
+    ({ properties, closest } = await withTimeout(getDRA(snappedCoord, point, e.map, zoom)));
+    if (point.lookup !== lookup) { return; }
+  } catch (error) {
+    console.error(error);
+    if (point.lookup === lookup) {
+      dispatch({
+        type: point.action,
+        value: { ...location, name: 'error', pending: false, lookupFailed: true, lookupZoom: zoom },
+      });
+    }
+    return;
+  }
+
   point.set('dra', properties);
 
   updateRoute(e.map);
 
-  let aliases = [
-    properties?.ROAD_NAME_FULL,
-    properties?.ROAD_NAME_ALIAS1,
-    properties?.ROAD_NAME_ALIAS2,
-    properties?.ROAD_NAME_ALIAS3,
-    properties?.ROAD_NAME_ALIAS4,
-  ].filter(Boolean);
-
   // Prioritize Highway name with number
-  const name = getRoadName(properties) || 'error';
+  const name = transform_road_abbreviations(getRoadName(properties)) || 'error';
 
-  aliases = aliases.filter((alias) => alias !== name);
+  const aliases = [...new Set(getRoadNames(properties))].filter((alias) => !repeatsRoad(alias, name));
 
   Object.assign(location, {
     ... properties,
-    ... timezone,
     name,
     alias: aliases[0],
     aliases,
@@ -146,14 +202,16 @@ export async function applyPinLocationUpdate(e, point, dispatch, snapped, search
   }
 
   if (properties) {
-    getNearby(point.action, location, dispatch);
+    const landmarkDispatch = getLandmarkDispatch(point, dispatch);
+    // A source that fails is among its answers
+    void getNearby(point.action, location, landmarkDispatch);
     if (search) {
-      getNearby(point.action, location, dispatch, search);
+      void getNearby(point.action, location, landmarkDispatch, search);
     }
   }
 }
 
-export function canSetStartAtCoordinate(map, coordinate, authContext) {
+function canSetStartAtCoordinate(map, coordinate, authContext) {
   if (authContext?.is_approver) { return true; }
 
   const areaIds = new Set((authContext?.service_areas || []).map((id) => String(id)));
@@ -192,6 +250,10 @@ export const guardedEndHandler = async (e, point, dispatch, authContext, setAler
 };
 
 
+const getPinPositions = (map) => (
+  [map.start, map.end].map((pin) => String(pin?.getGeometry().getCoordinates())).join(' ')
+);
+
 /* Given an always present (possibly empty) route feature on the map: if
  * there's a start and end point, ask for a route, and if a route is received,
  * update the feature's geometry.  Otherwise, blank the geometry to hide the
@@ -199,6 +261,7 @@ export const guardedEndHandler = async (e, point, dispatch, authContext, setAler
  */
 export const updateRoute = async (map) => {
   let route = [], tlids = [], route2 = [], route3 = [];
+  const positions = getPinPositions(map);
 
   if (map.start && map.end && map.start.get('dra') && map.end.get('dra')) {
     const startCoordinates = g2ll(map.start.getGeometry().getCoordinates());
@@ -219,6 +282,9 @@ export const updateRoute = async (map) => {
     if (results3.route) {
       route3 = results3.route.map((pair) => ll2g(pair));
     }
+
+    // The pins were moved or removed in the meantime
+    if (getPinPositions(map) !== positions) { return; }
   }
 
   map.route.set('tlids', tlids);
@@ -329,7 +395,6 @@ export default function PinsLayer({ event, dispatch }) {
         map.start.set('dra', evt.location.start)
         map.pins.getSource().addFeature(map.start);
       }
-      map.start.set('isPreview', !!event.preview);
     } else if (map.start) { // no start location but start pin exists
       // map.pins.getSource().removeFeature(map.start);
       // console.log('removing');
@@ -362,6 +427,12 @@ export default function PinsLayer({ event, dispatch }) {
       map.end = null;
     }
 
+    // The history view shows the pins too, but only the form changes the event
+    [map.start, map.end].forEach((pin) => {
+      pin?.set('canDrag', event.showForm);
+      pin?.set('isPreview', !!event.preview);
+    });
+
     if (!event.showForm) {
         map.route.getGeometry().setCoordinates([]);
     }
@@ -371,33 +442,36 @@ export default function PinsLayer({ event, dispatch }) {
 
   /* Remove a pin from the map and update the event.  If the pin removed is the
    * start pin and there's an end pin, make the end pin the new start pin.
+   * Without another pin the event is nowhere, so its form closes, as with Cancel.
    */
   const removePin = (feature, map) => {
+    if (feature === map.start && !map.end) {
+      clearPins(map);
+      dispatch({ type: 'reset form', cancel: true });
+      return;
+    }
+
     const source = map.pins.getSource();
+    stopLookup(feature);
     if (feature === map.start) {
       source.removeFeature(map.start);
       source.remove('start nearby intersections')
-      map.start = null;
 
-      if (map.end) {
-        map.end.changeStyle('start');
-        map.end.action = 'set start';
-        map.start = map.end;
-        map.end = null;
-        source.forEachFeature((feature) => {
-          if (feature.get('name') === 'end nearby intersections') {
-            feature.set('name', 'start nearby intersections');
-          }
-        });
-        dispatch({
-          type: 'swap location',
-          source: 'end',
-          value: eventRef.current.location.end,
-          target: 'start'
-        });
-      } else {
-        dispatch({ type: 'remove location', key: 'start' });
-      }
+      map.end.changeStyle('start');
+      map.end.action = 'set start';
+      map.start = map.end;
+      map.end = null;
+      source.forEachFeature((feature) => {
+        if (feature.get('name') === 'end nearby intersections') {
+          feature.set('name', 'start nearby intersections');
+        }
+      });
+      dispatch({
+        type: 'swap location',
+        source: 'end',
+        value: eventRef.current.location.end,
+        target: 'start'
+      });
     } else if (feature === map.end) {
       source.removeFeature(map.end);
       source.remove('end nearby intersections')
@@ -414,8 +488,8 @@ export default function PinsLayer({ event, dispatch }) {
       layerFilter: (layer) => layer.listenForClicks,
     })[0];
 
-    menuRef.current.style.left = (e.pixel[0] - 2) + 'px';
-    menuRef.current.style.top = (e.pixel[1] - 2)+ 'px';
+    menuRef.current.style.left = (e.pixel[0] + 4) + 'px';
+    menuRef.current.style.top = (e.pixel[1] + 4) + 'px';
     menuRef.current.style.visibility = undefined;
 
     if (feature) {
@@ -428,14 +502,16 @@ export default function PinsLayer({ event, dispatch }) {
       if (feature === e.map.start || feature === e.map.end) {
         e.stopPropagation();
         setContextMenu([
-          {
+          // Not in the history view: without a start point there is nothing left to show
+          ...(eventRef.current.showForm ? [{
             label: 'Remove pin',
+            icon: faTrashCan,
             action: (e) => {
               e.stopPropagation();
               removePin(feature, map);
               setContextMenu([]);
             }
-          },
+          }] : []),
           {
             label: 'Dump pin to console',
             action: (e) => {
@@ -464,6 +540,7 @@ export default function PinsLayer({ event, dispatch }) {
         if (!eventRef.current.location.end?.name && eventRef.current.showForm) {
           items.push({
             label: 'Add end point',
+            icon: faCirclePlus,
             action: () => {
               setContextMenu([]);
               map.end = new PinFeature({
@@ -474,7 +551,7 @@ export default function PinsLayer({ event, dispatch }) {
                 canDrag: true,
               });
               map.pins.getSource().addFeature(map.end);
-              map.getView().animate({ center: coordinate, duration: 250, easing: linear });
+              map.getView().animate({ center: coordinate, duration: getMotion(250), easing: linear });
               applyPinLocationUpdate({ coordinate, pixel, map, }, map.end, dispatch);
             }
           });
@@ -483,7 +560,8 @@ export default function PinsLayer({ event, dispatch }) {
       if (point) {
           if (point.nearby.filter((nearby) => nearby.id === id).length === 0) {
             items.push({
-              label: 'Add to reference locations',
+              label: 'Add nearby landmark',
+              icon: faCirclePlus,
               action: (e) => {
                 e.stopPropagation();
                 dispatch({ type: 'add nearby', key: feature.get('subkey'), candidate: feature.get('raw')});
@@ -492,7 +570,8 @@ export default function PinsLayer({ event, dispatch }) {
             });
           } else {
             items.push({
-              label: 'Remove from reference locations',
+              label: 'Remove nearby landmark',
+              icon: faCircleMinus,
               action: (e) => {
                 e.stopPropagation();
                 dispatch({ type: 'remove nearby', key: feature.get('subkey'), id});
@@ -527,6 +606,6 @@ export default function PinsLayer({ event, dispatch }) {
   };
 
   return (
-    <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} />
+    <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={setContextMenu} narrow />
   );
 }
