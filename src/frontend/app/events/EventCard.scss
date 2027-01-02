@@ -33,12 +33,6 @@
     align-items: center;
     gap: 12px;
     min-height: 30px;
-
-    // The room of the edit button on a card without one. It gives way before the text wraps
-    &:has(> .event-card-pill:last-child)::after {
-      content: '';
-      flex: 0 9999 30px;
-    }
   }
 
   &-status {
@@ -91,6 +85,11 @@
     font-weight: 700;
     line-height: 18px;
     white-space: nowrap;
+
+    // On the Active tab a card without an edit button keeps its room, so the pills line up
+    .event-card-status:not(.event-card-status--request) + &:last-child {
+      margin-right: 42px;
+    }
 
     svg {
       display: block;
