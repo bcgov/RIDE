@@ -314,9 +314,10 @@ With the defaults you get:
   are new)
 - 30 road conditions and 10 chain-ups, saved the same way their pages save
   them
-- 5 avalanche areas on highways in the organizations' areas, set up by the
-  sample superuser the way Map settings saves them, one of them locked by an
-  active avalanche incident
+- 10 avalanche areas on highways in the organizations' areas, set up by the
+  sample superuser the way Map settings saves them. Seven have an active
+  incident or planned event, which locks them, and the other three can be
+  changed. A few avalanche events are outside the areas
 
 Sample usernames start with `sample_` and have `@example.com` addresses. They
 have no password, so nobody can sign in as them. Your own user (`--user`, which
@@ -333,7 +334,7 @@ published.
 | `-n`, `--count` | Number of events (default 100) |
 | `--pending` | Number of events awaiting approval (default 10% of the count) |
 | `--segments` | Number of random highway segments to add first (default 20, 0 for none). They are winding roads of a few km inside service areas, listed in those areas and their districts, in runs along highways with increasing mileposts. A highway is reused by name, or made with an id from 900000; sample segments also get ids from 900000. With two or more, one follows another highway's segment for a few km and then turns off, so avalanche areas can go on a road two highways share. It copies a Ministry segment when one fits, so that stretch is on a real road on the map, and the command prints where it is; the rest don't follow the basemap's roads |
-| `--road-conditions`, `--chain-ups`, `--avalanche-areas` | How many of each (default 30, 10 and 5). Without sample organizations, avalanche areas need a superuser `--user` |
+| `--road-conditions`, `--chain-ups`, `--avalanche-areas` | How many of each (default 30, 10 and 10). Without sample organizations, avalanche areas need a superuser `--user` |
 | `--organizations` | Number of sample organizations, besides TMCBC Operators (default 6). With 0, events can go anywhere and are created by `--user` and `--submitter` |
 | `--user-orgs` | How many sample organizations' areas `--user` creates events in (default 2) |
 | `--user`, `--submitter` | Who joins TMCBC Operators, and, with `--organizations 0`, the non-approver who submits the pending events |
