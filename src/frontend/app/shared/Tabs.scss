@@ -51,6 +51,12 @@
       }
     }
 
+    // In whole pixels, where the browser can: on a part of one, a count after it would be drawn
+    // beside the middle of its circle
+    .tab-label {
+      width: #{'calc-size(max-content, round(up, size, 1px))'};
+    }
+
     // Reserves the bold width, so the tabs stay put as the open one turns bold
     .tab-label::after {
       content: attr(data-label);
@@ -72,6 +78,16 @@
       line-height: 14px;
       text-align: center;
       color: $White;
+
+      // Two digits also fit in a circle. Its height is odd, as that of the digits is, which puts
+      // them in the middle
+      &--wide {
+        min-width: 17px;
+        height: 17px;
+        padding: 0 2px;
+        border-radius: 9px;
+        line-height: 17px;
+      }
     }
   }
 

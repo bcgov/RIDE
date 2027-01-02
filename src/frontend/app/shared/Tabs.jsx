@@ -94,7 +94,7 @@ export default function Tabs(props) {
                     ? <span className='tab-label' data-label={tabLabel}>{tabLabel}</span>
                     : tabLabel
                   }
-                  {!!count && <span className='tab-count'>{count}</span>}
+                  {!!count && <span className={`tab-count ${count > 9 ? 'tab-count--wide' : ''}`}>{count}</span>}
                 </button>
               );
             })}
