@@ -7,7 +7,6 @@ import {
   faArrowsRotate, faCirclePlus, faClock, faPencil, faRoadCircleCheck, faTrashCan, faWavePulse
 } from '@fortawesome/pro-regular-svg-icons';
 
-import { Feature } from 'ol';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
@@ -17,10 +16,9 @@ import { Icon, Style } from 'ol/style';
 
 import { AlertContext, AuthContext, MapContext } from '../../../contexts.js';
 
-import { g2ll, getDRA, getMotion, ll2g, selectFeature } from '../helpers.js';
-import { clickedPointStyle, lineStyle2 } from '../styles.js';
-import RoadDataPanel, { nearestLines, truncation } from '../RoadDataPanel.jsx';
-import { getArea, getMunicipalityName, getReferences, getRFI, getTimezone } from '../roadData.js';
+import { g2ll, getMotion, ll2g, selectFeature } from '../helpers.js';
+import RoadDataPanel from '../RoadDataPanel.jsx';
+import useRoadData from '../useRoadData.js';
 import RideFeature, { PinFeature } from '../feature.js';
 import ContextMenu from '../../../events/ContextMenu.jsx';
 import ConfirmDialog from '../../shared/ConfirmDialog.jsx';
@@ -28,19 +26,11 @@ import { getInitialEvent } from '../../../events/forms/index.jsx';
 
 import { API_HOST, CLEARING_TIMEOUT, EVENT_POLLING_REFRESH } from '../../../env.js';
 import { getIconAndStroke } from '../../../events/icons/index.js';
-import { get, getPendingNextUpdate, patch } from '../../../shared/helpers.js';
-import { applyPinLocationUpdate, canSetStartAtCoordinate } from './Pins';
+import { getPendingNextUpdate, patch } from '../../../shared/helpers.js';
+import { applyPinLocationUpdate } from './Pins';
 
 import { eventSaved, parseEventTimes, refreshEvents } from '../../../slices/events.js';
 import { selectAllServiceAreaBoundaries } from '../../../slices/serviceAreaBoundaries.js';
-
-
-// Road lines near a map coordinate. GBA is called through the webapp, which
-// holds the API key server-side and searches a radius around the point.
-async function getITN(coordinate) {
-  const [lon, lat] = g2ll(coordinate);
-  return get(`${API_HOST}/api/itn`, { lon, lat, count: 1000 }); // the endpoint's maximum
-}
 
 
 // Where an event starts, with its line and the middle of that if it has one
@@ -209,8 +199,7 @@ export default function EventsLayer({ event, dispatch }) {
   eventRef.current = event;
   const [ clearing, setClearing ] = useState(); // kept after closing, so the dialog text holds
   const [ clearOpen, setClearOpen ] = useState(false);
-  const [ roadData, setRoadData ] = useState(null);
-  const roadDataRequestRef = useRef(); // ignores responses to an earlier lookup
+  const { roadData, showRoadData, closeRoadData } = useRoadData(map);
 
   const status = useSelector(state => state.events.status);
   const storeDispatch = useDispatch()
@@ -224,73 +213,6 @@ export default function EventsLayer({ event, dispatch }) {
   authRef.current = authContext;
 
   globalThis.event = event;
-
-  /* "Get data": the DRA segment RIDE picks at a point, with ITN and the
-   * Ministry road inventory for comparison, the area the point is in, and the
-   * landmarks and crossroads RIDE describes locations from
-   */
-  const showRoadData = (coordinate, targetMap) => {
-    const coords = g2ll(coordinate);
-    const request = {};
-    roadDataRequestRef.current = request;
-    const update = (values) => {
-      if (roadDataRequestRef.current === request) { setRoadData((data) => ({ ...data, ...values })); }
-    };
-    setRoadData({
-      coords,
-      area: getArea(coordinate, targetMap, authRef.current, canSetStartAtCoordinate),
-    });
-
-    const pending = getDRA(coordinate, null, targetMap); // clears the previous highlight
-
-    // mark where the user clicked; distances in the panel are measured from here
-    const debugSource = targetMap.get('debug').getSource();
-    debugSource.remove('dra click');
-    const marker = new Feature({ geometry: new Point(coordinate), name: 'dra click' });
-    marker.setStyle(clickedPointStyle);
-    debugSource.addFeature(marker);
-
-    pending
-      .then((dra) => {
-        update({ dra });
-        const picked = dra.candidates?.[0];
-        if (picked && roadDataRequestRef.current === request) {
-          picked.debugLine.setStyle(lineStyle2);
-          targetMap.get('debug').getSource().addFeature(picked.debugLine);
-        }
-      })
-      .catch((error) => update({ draError: error.message || 'unknown error' }));
-
-    getITN(coordinate)
-      .then((data) => {
-        console.log('ITN data', data); // every line GBA returned, with all fields
-        update({ itn: nearestLines(data?.features, coords, 1000), itnTruncated: truncation(data) });
-      })
-      .catch((error) => update({ itnError: error.message || 'unknown error' }));
-
-    getRFI(coords)
-      .then((data) => update({ rfi: nearestLines(data?.features, coords, 1000), rfiTruncated: truncation(data) }))
-      .catch((error) => update({ rfiError: error.message || 'unknown error' }));
-
-    getMunicipalityName(coords)
-      .then((municipality) => update({ municipality: municipality || 'none' }))
-      .catch((error) => update({ municipality: `lookup failed: ${error.message || 'unknown error'}` }));
-
-    getTimezone(coords)
-      .then((timezone) => update({ timezone: timezone || 'none' }))
-      .catch((error) => update({ timezone: `lookup failed: ${error.message || 'unknown error'}` }));
-
-    getReferences(coords)
-      .then((references) => update({ references }))
-      .catch((error) => update({ referencesError: error.message || 'unknown error' }));
-  };
-
-  const closeRoadData = () => {
-    roadDataRequestRef.current = null;
-    setRoadData(null);
-    map?.get('debug').getSource().remove('dra lines');
-    map?.get('debug').getSource().remove('dra click');
-  };
 
   const contextHandler = (e) => {
     e.preventDefault();
@@ -324,7 +246,7 @@ export default function EventsLayer({ event, dispatch }) {
       debugging: true,
       action: () => {
         setContextMenu([]);
-        showRoadData(coordinate, e.map);
+        showRoadData(coordinate);
       }
     };
 

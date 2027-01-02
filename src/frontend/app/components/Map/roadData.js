@@ -37,6 +37,13 @@ export function openmapsRecordUrl(typeNames, cql) {
   return `${OPENMAPS_WFS}?${wfsParams(typeNames, cql)}`;
 }
 
+// Road lines near coords ([lon, lat]). GBA is called through the webapp, which
+// holds the API key server-side and searches a radius around the point
+export async function getITN(coords) {
+  const [lon, lat] = coords;
+  return get(`${API_HOST}/api/itn`, { lon, lat, count: 1000 }); // the endpoint's maximum
+}
+
 // Ministry road inventory lines within radius metres of coords ([lon, lat])
 export function getRFI(coords, radius = 1000) {
   const [x, y] = ll2bc(coords);
@@ -106,25 +113,26 @@ export async function getReferences(coords, count = 10) {
   return references;
 }
 
-/* The service area and district boundaries the map coordinate is in, and
- * whether the user may start an event there, by the check used when dragging
- * the start pin (canSetStart).
+/* The service areas and districts that coords ([lon, lat]) are in, and whether
+ * the user may start an event there: in one of their own service areas, or
+ * anywhere as an approver.  boundaries: { serviceAreas, districts }, as they are
+ * in the store.
  */
-export function getArea(coordinate, map, authContext, canSetStart) {
-  const features = map?.get('boundaries')?.getSource().getFeatures() || [];
-  const containing = (type) => features
-    .filter((f) => f.get('type') === type && f.getGeometry()?.intersectsCoordinate(coordinate))
-    .map((f) => ({ id: f.get('id'), name: f.get('name'), sortingOrder: f.get('sortingOrder') }));
+export function getArea(coords, boundaries, authContext) {
+  const containing = (type) => Object.values(boundaries[type] || {})
+    .filter(({ geometry }) => geometry && turf.booleanPointInPolygon(coords, geometry))
+    .map(({ id, name, sortingOrder }) => ({ id, name, sortingOrder }));
 
+  const boundariesLoaded = Object.keys(boundaries.serviceAreas || {}).length > 0;
   const serviceAreas = containing('serviceAreas');
   const yours = new Set((authContext?.service_areas || []).map(String));
 
   let canStart;
   if (authContext?.is_approver) {
     canStart = 'yes, as an approver';
-  } else if (!features.length) {
+  } else if (!boundariesLoaded) {
     canStart = 'unknown, as the boundaries have not loaded';
-  } else if (canSetStart(map, coordinate, authContext)) {
+  } else if (serviceAreas.some(({ id }) => yours.has(String(id)))) {
     canStart = 'yes, it is in one of your service areas';
   } else if (!yours.size) {
     canStart = 'no, you have no service areas';
@@ -132,10 +140,5 @@ export function getArea(coordinate, map, authContext, canSetStart) {
     canStart = 'no, it is not in any of your service areas';
   }
 
-  return {
-    serviceAreas,
-    districts: containing('districts'),
-    canStart,
-    boundariesLoaded: features.length > 0,
-  };
+  return { serviceAreas, districts: containing('districts'), canStart, boundariesLoaded };
 }

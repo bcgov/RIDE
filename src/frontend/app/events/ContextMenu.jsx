@@ -94,6 +94,11 @@ export default function ContextMenu({ ref, options, setContextMenu, narrow }) {
     };
   }, [ref, open, map, setContextMenu]);
 
+  // rows that debug mode hides don't wait on the map until it is switched on
+  useEffect(() => {
+    if (!open && options.length > 0) { setContextMenu([]); }
+  }, [open, options, setContextMenu]);
+
   // The menu takes focus while it is open, so the arrow keys work straight away.
   // It goes back only if it is still in the menu: an item may have moved it on
   useEffect(() => {

@@ -10,6 +10,17 @@
   .map-container {
     position: relative;
     min-width: 0;
+
+    // Get data of debug mode opens in the place of the filters
+    &:has(.road-data-panel) :is(.map-filters, .map-filters-open) {
+      visibility: hidden;
+    }
+  }
+
+  .road-data-panel {
+    --layers-top: 12px;
+    right: 12px;
+    max-width: calc(100% - 24px);
   }
 
   > .ride-slide--beside ~ .map-container {

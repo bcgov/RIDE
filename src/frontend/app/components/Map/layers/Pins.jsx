@@ -211,7 +211,7 @@ export async function applyPinLocationUpdate(e, point, dispatch, snapped, search
   }
 }
 
-export function canSetStartAtCoordinate(map, coordinate, authContext) {
+function canSetStartAtCoordinate(map, coordinate, authContext) {
   if (authContext?.is_approver) { return true; }
 
   const areaIds = new Set((authContext?.service_areas || []).map((id) => String(id)));

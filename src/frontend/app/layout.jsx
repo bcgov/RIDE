@@ -181,7 +181,7 @@ export default function Layout() {
   const isSignInPage = pathname === '/' && authContext.loginStateKnown && !authContext.username;
 
   // Debug mode is for superusers, as is the Admin menu, but anyone who has it on can turn it off.
-  // It can be switched on any page, and changes the map on Events
+  // It can be switched on any page, and adds debugging tools to the maps
   const showDebug = !!authContext.username
     && (debuggingIsOn || (SHOW_DEBUG_CONTROL && !!authContext.is_superuser));
 

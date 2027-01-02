@@ -14,7 +14,7 @@ const ABOVE = MARKER + 3; // and to its bottom, or its top when it is below
 const EDGE = 8; // kept clear of the map's edge
 
 // What can lie over the map and hide a card. The Filters panel doesn't once it closes
-const COVERS = '.context-menu.open, .map-filters-open, .map-filters:not([data-closed])';
+const COVERS = '.context-menu.open, .road-data-panel, .map-filters-open, .map-filters:not([data-closed])';
 // and the page's message, which is over the map too
 const MESSAGES = '.alerts > .alert:not(.hidden)';
 

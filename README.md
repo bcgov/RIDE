@@ -453,7 +453,7 @@ image is built once and configured per environment.
 | `BASE_MAP_URL`, `MAP_STYLE_URL` | Vector tiles and style for the map |
 | `DMS_API_URL` | DriveBC DMS endpoint. Deployed, nginx proxies it on the same origin at `/drivebc-api/dms/` |
 | `DEBUG`, `ALLOW_LOCAL_ACCOUNTS` | Show the local login button on the sign-in page when both are `True` |
-| `SHOW_DEBUG_CONTROL` | `True` gives superusers a "Debug mode" switch in the Admin menu. It adds debugging tools to the map on Events |
+| `SHOW_DEBUG_CONTROL` | `True` gives superusers a "Debug mode" switch in the Admin menu. It adds debugging tools to the maps on Events and in Map settings |
 | `EVENT_POLLING_REFRESH` | How often the event list polls |
 | `CLEARING_TIMEOUT` | Milliseconds before a cleared event drops off the list. Default 900000 (15 minutes) |
 | `ENVIRONMENT` | Header badge for `dev`, `test` and `uat`. On localhost it says `local` |

@@ -19,11 +19,13 @@ import VectorSource from 'ol/source/Vector';
 
 // Internal imports
 import Map from '../components/Map';
+import RoadDataPanel from '../components/Map/RoadDataPanel';
 import { SetupAvalancheAreasLayer, SetupChainUpsLayer, SetupSegmentsLayer } from '../components/Map/layers';
 import { chainupFeature } from '../components/Map/layers/SetupChainUps';
 import { AlertContext, AuthContext, MapContext } from '../contexts';
 import { Drag, selectFeature } from '../components/Map/helpers.js';
 import RideFeature from '../components/Map/feature.js';
+import useRoadData from '../components/Map/useRoadData';
 import useSteadyMap from '../components/Map/useSteadyMap';
 import ContextMenu from '../events/ContextMenu';
 import EditChainUp, { areaLabel, DIRECTIONS, roadLabel, useChainUpPin } from './EditChainUp';
@@ -123,6 +125,13 @@ export default function Home() {
   const pinFeature = editing || creating?.feature || null;
   const pin = useChainUpPin(map, callout, pinFeature);
 
+  // of debug mode
+  const { roadData, showRoadData, closeRoadData } = useRoadData(map);
+  const roadDataRef = useRef();
+  roadDataRef.current = roadData;
+  const editorStateRef = useRef();
+  editorStateRef.current = { type: selectedLayer, editing, creating, pin };
+
   const { onOpened } = useSteadyMap(map, busy, () => pinFeature.getGeometry().getCoordinates());
 
   // highlights the feature and points the callout at it; null clears both
@@ -197,7 +206,28 @@ export default function Home() {
       endHandler: (e, feature) => feature.dragEnd?.(feature.getGeometry().getCoordinates()),
     }));
 
-    const openChainupMenu = (e) => {
+    // in debug mode, under the rows of every menu, and a menu of their own where there is none
+    const getDebugItems = (e) => {
+      const feature = e.map.getFeaturesAtPixel(e.pixel, {
+        layerFilter: (layer) => layer === e.map.get('chainups') || layer === e.map.get('draft'),
+      })[0];
+      const item = (label, action) => ({
+        label,
+        debugging: true,
+        action: () => {
+          action();
+          closeContextMenu();
+        },
+      });
+
+      return [
+        item('Get data', () => showRoadData(e.coordinate)),
+        feature && item('Dump feature to console', () => console.log(feature.getProperties())),
+        item('Dump editor to console', () => console.log(editorStateRef.current)),
+      ].filter(Boolean);
+    };
+
+    const getChainupItems = (e) => {
       const feature = e.map.getFeaturesAtPixel(e.pixel, {
         layerFilter: (layer) => layer === e.map.get('chainups'),
       })[0];
@@ -212,15 +242,14 @@ export default function Home() {
         e.map.get('draft').getSource().addFeature(draft);
         select(e.map, null);
         setCreating({ feature: draft, panel: false });
-        setContextMenu([{
+        return [{
           label: 'Create chain-up',
           icon: faCirclePlus,
           action: () => {
             setContextMenu([]);
             setCreating({ feature: draft, panel: true });
           },
-        }]);
-        return;
+        }];
       }
       const unlessActive = (fn) => () => {
         setContextMenu([]);
@@ -231,7 +260,7 @@ export default function Home() {
         fn();
       };
 
-      setContextMenu([{
+      return [{
         label: 'Edit chain-up',
         icon: faPencil,
         action: unlessActive(() => {
@@ -242,7 +271,7 @@ export default function Home() {
         label: 'Delete chain-up',
         icon: faTrashCan,
         action: unlessActive(() => setDeleting(feature)),
-      }]);
+      }];
     };
 
     map.on('contextmenu', (e) => {
@@ -251,11 +280,9 @@ export default function Home() {
       menuRef.current.style.left = (e.pixel[0] + 4) + 'px';
       menuRef.current.style.top = (e.pixel[1] + 4) + 'px';
 
-      if (layerRef.current === 'chainups' && !busyRef.current) {
-        openChainupMenu(e);
-      } else {
-        setContextMenu([]);
-      }
+      const debugItems = getDebugItems(e);  // before the items below put a pin there
+      const items = layerRef.current === 'chainups' && !busyRef.current ? getChainupItems(e) : [];
+      setContextMenu([...items, ...debugItems]);
     });
 
     return () => {
@@ -369,6 +396,9 @@ export default function Home() {
     return () => observer.disconnect();
   }, [map]);
 
+  // and for the popup of Get data as it grows with what is found, and goes back once that closes
+  useEffect(() => { map?.dispatchEvent('change:covers'); }, [map, roadData]);
+
   // an editor places its own
   const editorOpen = !!pinFeature;
   useEffect(() => {
@@ -377,18 +407,24 @@ export default function Home() {
   }, [map, callout, selected, editorOpen]);
 
   // Escape closes one thing at a time: the right-click menu and dialogs take it first, then the
-  // filters and the callout. The panel closes by its own buttons only
+  // popup of Get data, which hides the filters, then those and the callout. The panel closes by
+  // its own buttons only
   useEffect(() => {
     if (!callout) { return; }
 
     const keydown = (e) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || busyRef.current || document.querySelector('dialog[open]')) { return; }
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) { return; }
+      if (roadDataRef.current) {
+        closeRoadData();
+        return;
+      }
+      if (busyRef.current) { return; }
       if (!filtersRef.current.escape()) { hideCallout(callout); }
     };
 
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, [callout]);
+  }, [callout, closeRoadData]);
 
   // selected area plus its sub-areas
   const areaIds = useMemo(() => selectedArea === 'All service areas' ? null : new Set(
@@ -476,6 +512,7 @@ export default function Home() {
           <SetupSegmentsLayer visible={selectedLayer === 'segments'} />
           <SetupAvalancheAreasLayer visible={selectedLayer === 'avalanche'} />
           <ContextMenu ref={menuRef} options={contextMenu} setContextMenu={closeContextMenu} />
+          <RoadDataPanel data={roadData} map={map} onClose={closeRoadData} />
           <Filters
             ref={filtersRef}
             sections={filterSections}
