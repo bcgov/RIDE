@@ -180,9 +180,9 @@ export default function Layout() {
   // The sign-in page has its own logo and no header
   const isSignInPage = pathname === '/' && authContext.loginStateKnown && !authContext.username;
 
-  // Debug mode only changes the map on Events. It is for superusers, as is the Admin menu, but
-  // anyone who has it on can turn it off
-  const showDebug = pathname.startsWith('/events')
+  // Debug mode is for superusers, as is the Admin menu, but anyone who has it on can turn it off.
+  // It can be switched on any page, and changes the map on Events
+  const showDebug = !!authContext.username
     && (debuggingIsOn || (SHOW_DEBUG_CONTROL && !!authContext.is_superuser));
 
   /* Rendering */
