@@ -12,8 +12,8 @@ import './HeaderMenu.scss';
 import './Switch.scss';
 
 // An entry that switches something on and off. `rest` comes from Headless, whose role has no
-// on and off for screen readers
-function SwitchItem({ icon, label, checked, onChange, onClick, ...rest }) {
+// on and off for screen readers, and whose onClick closes the menu
+function SwitchItem({ icon, label, checked, onChange, ...rest }) {
   return (
     <button
       {...rest}
@@ -21,10 +21,8 @@ function SwitchItem({ icon, label, checked, onChange, onClick, ...rest }) {
       role="menuitemcheckbox"
       aria-checked={checked}
       className="header-menu-item"
-      onClick={(e) => {
-        onClick?.(e);
-        onChange(!checked);
-      }}>
+      onMouseDown={(e) => e.preventDefault()}  // the focus stays on the menu, for its keys
+      onClick={() => onChange(!checked)}>
       {icon && <FontAwesomeIcon icon={icon} aria-hidden="true" />}
       {label}
 
@@ -39,7 +37,7 @@ function SwitchItem({ icon, label, checked, onChange, onClick, ...rest }) {
 // Props:
 //   icon, label: of the button
 //   items: [{ to, label, icon }]; the icon is optional. A switch has `checked` and `onChange`,
-//     called with the new value, in place of `to`
+//     called with the new value, in place of `to`. The menu stays open when it is used
 //   markCurrent: marks the link to the page that is shown
 //   className: its dropdown opens against the right edge of the nearest positioned element
 // https://headlessui.com/react/menu
@@ -53,6 +51,18 @@ export default function HeaderMenu(props) {
   // States
   // Headless marks the entry under the pointer and the one reached with the keys alike
   const [byKeyboard, setByKeyboard] = useState(false);
+
+  /* Handlers */
+  // Enter and Space on a switch. Headless closes the menu on them, unless the event is prevented
+  const switchOnKey = (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') { return; }
+
+    const current = document.getElementById(e.currentTarget.getAttribute('aria-activedescendant'));
+    if (current?.getAttribute('role') !== 'menuitemcheckbox') { return; }
+
+    e.preventDefault();
+    if (!e.repeat) { current.click(); }
+  };
 
   /* Rendering */
   // Main Component
@@ -70,7 +80,7 @@ export default function HeaderMenu(props) {
       </MenuButton>
 
       {/* Not modal, so a click on another header control closes the menu and still lands */}
-      <MenuItems transition modal={false} className="header-menu-dropdown">
+      <MenuItems transition modal={false} className="header-menu-dropdown" onKeyDown={switchOnKey}>
         {items.map((item) => (
           <MenuItem key={item.label}>
             {item.onChange
