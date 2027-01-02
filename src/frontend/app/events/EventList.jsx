@@ -1,3 +1,6 @@
+// React
+import { use } from 'react';
+
 // Navigation
 import { useNavigate } from 'react-router';
 
@@ -5,9 +8,11 @@ import { useNavigate } from 'react-router';
 import { useSelector } from 'react-redux';
 
 // Internal imports
+import { AuthContext } from '../contexts';
 import { selectFeature } from '../components/Map/helpers';
 import Spinner from '../components/shared/spinner';
 import TruncatedText from '../components/shared/TruncatedText';
+import { editsOnAvalanchePage } from '../shared/data/avalanche';
 import { selectEventsLoaded } from '../slices/events';
 import EventCard from './EventCard';
 import EventFilters from './EventFilters';
@@ -32,6 +37,9 @@ export default function EventList(props) {
   const { events, filtersKey, emptyText, getCard, openIds, dispatch, goToFunc, map, onOpened, onClose } = props;
 
   /* Hooks */
+  // Contexts
+  const { authContext } = use(AuthContext);
+
   // Navigation
   const navigate = useNavigate();
 
@@ -52,6 +60,11 @@ export default function EventList(props) {
   const edit = (event) => {
     if (event.type === 'CHAIN_UP') {
       navigate('/chainups/');
+      return;
+    }
+
+    if (editsOnAvalanchePage(event, authContext)) {
+      navigate('/avalanche/', { state: { openId: event.id } });
       return;
     }
 

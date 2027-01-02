@@ -23,6 +23,22 @@ function convertToTimezone(time, from, to) {
   );
 }
 
+// The times as entered, moved to the time zone of a new start
+function moveTimes(timing, from, to) {
+  // Updates that don't carry a timezone (e.g., refreshing nearby suggestions)
+  // would otherwise produce invalid dates.
+  if (!to || to === from) { return timing; }
+
+  const moved = { ...timing };
+  if (moved.nextUpdate && !moved.nextUpdateIsDefault) {
+    // only shift times when the user has entered a time explicitly
+    moved.nextUpdate = convertToTimezone(moved.nextUpdate, from, to);
+  }
+  if (moved.startTime) { moved.startTime = convertToTimezone(moved.startTime, from, to); }
+  if (moved.endTime) { moved.endTime = convertToTimezone(moved.endTime, from, to); }
+  return moved;
+}
+
 export default function eventReducer(event, action) {
   switch (action.type) {
     case 'update event': {
@@ -87,28 +103,38 @@ export default function eventReducer(event, action) {
     }
 
     case 'set start': {
-      const timing = { ...event.timing };
-      const oldTimezone = event.location.start.timezone;
-      const timezone = action.value.timezone;
-      // Only shift times when the timezone actually changes.  Updates that
-      // don't carry a timezone (e.g., refreshing nearby suggestions) would
-      // otherwise produce invalid dates.
-      if (timezone && timezone !== oldTimezone) {
-        if (timing.nextUpdate && !timing.nextUpdateIsDefault) {
-          // only shift times when the user has entered a time explicitly
-          timing.nextUpdate = convertToTimezone(timing.nextUpdate, oldTimezone, timezone)
-        }
-        if (timing.startTime) {
-          timing.startTime = convertToTimezone(timing.startTime, oldTimezone, timezone)
-        }
-        if (timing.endTime) {
-          timing.endTime = convertToTimezone(timing.endTime, oldTimezone, timezone)
-        }
-      }
+      const timing = moveTimes(event.timing, event.location.start.timezone, action.value.timezone);
       // don't mutate the old state: StrictMode runs reducers twice, and the
       // second run would see the new timezone and skip the conversion
       const start = { ...event.location.start, ...action.value };
       return {...event, timing, location: { ...event.location, start } };
+    }
+
+    // An event in an avalanche area. action.value holds the selects (highway, alias, and the
+    // ids of the area, start and end), action.start and action.end the locations of the
+    // points, or null while a point isn't chosen
+    case 'set avalanche': {
+      const { avalanche, start: oldStart } = event.location;
+      const moved = action.value.start !== avalanche.start || action.value.end !== avalanche.end;
+
+      // Without a new time zone the old one stays, so the times entered in it still read the same
+      const start = { ...(action.start || structuredClone(LOCATION_BLANK)) };
+      start.timezone ||= oldStart.timezone;
+
+      return {
+        ...event,
+        timing: moveTimes(event.timing, oldStart.timezone, start.timezone),
+        location: {
+          ...event.location,
+          avalanche: { ...avalanche, ...action.value },
+          start,
+          end: action.end || structuredClone(LOCATION_BLANK),
+        },
+        // the saved line is between the old points; the server draws the new one
+        geometry: moved ? undefined : event.geometry,
+        // nothing to preview without a start
+        showPreview: !!start.name && event.showPreview,
+      };
     }
 
     case 'set end': {

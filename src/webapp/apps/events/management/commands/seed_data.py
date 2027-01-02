@@ -4,6 +4,7 @@ import math
 import random
 import uuid
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from allauth.socialaccount.models import SocialAccount
 from django.conf import settings
@@ -37,6 +38,7 @@ from apps.segments.serializers import (
     has_active_events,
     turns_back,
 )
+from apps.shared import tz_finder
 from apps.users.models import Request
 from config.adapter import get_oidc_claims
 
@@ -107,6 +109,12 @@ AVALANCHE_POINT_NAMES = ['Upper gate', 'Lower gate', 'Pullout', 'Brake check', '
                          'Km 12 marker', 'Bridge', 'Rest area', 'Culvert', 'Sign post', 'Gravel pit']
 AVALANCHE_POINT_NOTES = ['Gate on the shoulder', 'Room to turn a plow', 'Sign on the uphill side',
                          'Just past the bridge', 'Wide shoulder for parking']
+
+# Share of the avalanche areas with an active event, which can't be changed in
+# Map settings, and of the other events along a road that are avalanche events
+# outside the areas, as added on the Events map
+AVALANCHE_EVENT_SHARE = 0.7
+AD_HOC_AVALANCHE_SHARE = 0.1
 
 # Sample segments and routes have ids from here, past any Ministry ones, so
 # --clear can tell them apart.  Segments are runs of winding roads this many
@@ -346,9 +354,10 @@ class Command(BaseCommand):
                                  'Conditions page saves them (default 30)')
         parser.add_argument('--chain-ups', type=int, default=10,
                             help='Number of chain-ups switched on, as the Chain-ups page does (default 10)')
-        parser.add_argument('--avalanche-areas', type=int, default=5,
-                            help='Number of avalanche areas, set up as Map settings saves them (default 5).  '
-                                 'With two or more, an active avalanche incident locks one of them.')
+        parser.add_argument('--avalanche-areas', type=int, default=10,
+                            help='Number of avalanche areas, set up as Map settings saves them (default 10).  '
+                                 'With two or more, most have an active incident or planned event, which '
+                                 'locks them, and at least one has none.')
         parser.add_argument('--organizations', type=int, default=6,
                             help='Number of sample organizations to create (default 6).  Each gets '
                                  'neighbouring service areas no other organization has, an approver '
@@ -1235,8 +1244,9 @@ class Command(BaseCommand):
         Avalanche areas on highways, each on its own segment, set up by a
         superuser as Map settings saves them: the outsider, in the
         organizations' areas and spread across them, or the user anywhere
-        without organizations.  With two or more, an active avalanche
-        incident locks one, as an approver of its organization reports it.
+        without organizations.  With two or more, most have an active event,
+        created by an approver of their organization, and at least one has
+        none, so it can be changed.
         '''
 
         if not count:
@@ -1253,7 +1263,7 @@ class Command(BaseCommand):
             random.shuffle(queue)
         random.shuffle(queues)
 
-        # away from existing areas and active avalanche events, so only the one locked here is
+        # away from existing areas and active avalanche events, so only the ones with an event here are locked
         existing = AvalancheArea.current.all()
         taken = {
             'names': {area.name for area in existing},
@@ -1279,11 +1289,16 @@ class Command(BaseCommand):
                     made.append((avalanche_area, segment, entry))
                     break
 
-        locked = len(made) > 1
-        if locked:
-            avalanche_area, segment, entry = random.choice(made)
-            self.lock_avalanche_area(avalanche_area, segment, [area for area, _, _ in made], impacts,
-                                     random.choice(entry['approvers']) if entry else creator)
+        in_use = random.sample(made, min(round(len(made) * AVALANCHE_EVENT_SHARE), len(made) - 1)) if made else []
+        for index, (avalanche_area, segment, entry) in enumerate(in_use):
+            self.create_avalanche_event(index, avalanche_area, segment, impacts,
+                                        random.choice(entry['approvers']) if entry else creator)
+
+        events = get_active_avalanche_events()
+        locked = {area.id for area, _, _ in made if has_active_events(area, events)}
+        if locked != {area.id for area, _, _ in in_use}:
+            raise CommandError(f'Avalanche areas {sorted(locked)} are locked; expected only the ones given an event: '
+                               f'{sorted(area.id for area, _, _ in in_use)}')
 
         if len(made) < count:
             self.stdout.write(self.style.WARNING(f'Only found room for {len(made)} avalanche areas'))
@@ -1291,7 +1306,7 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f'Created {len(made)} avalanche areas'
             f'{f" in {organization_count} organizations" if organizations else ""}'
-            f'{", one locked by an active avalanche incident" if locked else ""}'))
+            f'{f", {len(in_use)} of them with an active event" if in_use else ""}'))
 
     def avalanche_area_data(self, segment, line, area, taken):
         '''
@@ -1376,30 +1391,52 @@ class Command(BaseCommand):
                           f'{avalanche_area.name}, {avalanche_area.road_name}')
         return avalanche_area
 
-    def lock_avalanche_area(self, avalanche_area, segment, avalanche_areas, impacts, creator):
-        ''' Report an active avalanche incident along the area, so it can't be changed '''
+    def create_avalanche_event(self, index, avalanche_area, segment, impacts, creator):
+        '''
+        An active event between two points of the area, as the Avalanche page
+        saves it: incidents and planned events in turn
+        '''
 
         location = stretch_location(segment, avalanche_area.geometry)
-        data = self.random_event(location, impacts, major=True, event_type='Incident', category='Avalanche')
-        event = self.save_event(0, data, creator)
+        data = self.random_event(location, impacts, event_type=['Incident', 'Planned event'][index % 2],
+                                 category='Avalanche')
+        data['status'] = 'Active'
+        data.pop('last_inactivated', None)
 
-        events = get_active_avalanche_events()
-        locked = [area for area in avalanche_areas if has_active_events(area, events)]
-        if not event.approved or locked != [avalanche_area]:
-            raise CommandError(f'{event.id} was created {"approved" if event.approved else "pending"} and locks '
-                               f'{", ".join(area.name for area in locked) or "no avalanche areas"}; expected '
-                               f'approved, locking only {avalanche_area.name}')
+        # the server builds the location and line from the area's points
+        points = avalanche_area.points
+        first, last = sorted(random.sample(range(len(points)), 2))
+        data['location']['avalanche'] = {
+            'area': avalanche_area.id, 'start': points[first]['id'], 'end': points[last]['id'],
+        }
+
+        # planned events in an area take whole days, in its time zone
+        if data['type'] == 'Planned event':
+            lng, lat = points[first]['location']['coords'][:2]
+            zone = ZoneInfo(tz_finder.timezone_at(lng=lng, lat=lat))
+            for field, time in (('startTime', {'hour': 0, 'minute': 0}), ('endTime', {'hour': 23, 'minute': 59})):
+                if data['timing'][field]:
+                    day = datetime.fromisoformat(data['timing'][field]).astimezone(zone)
+                    data['timing'][field] = iso(day.replace(**time).astimezone(timezone.utc))
+
+        event = self.save_event(index, data, creator, name=avalanche_area.name)
+        if not event.approved:
+            raise CommandError(f'{event.id} was created pending; expected approved')
 
     def random_event(self, location, impacts, major=False, event_type=None, category=None):
         '''
         Return event data for the location, of a random type and category
         unless given.  Major events are active and may be closures, so need
-        an approver.
+        an approver.  A few events with an end point are avalanche events; most
+        of those are in avalanche areas (see create_avalanche_event).
         '''
 
-        event_type = event_type or random.choice(list(SITUATIONS))
-        category = category or random.choice(list(SITUATIONS[event_type]))
         start, end, geometry = location
+        event_type = event_type or random.choice(list(SITUATIONS))
+        # with a reference location for both ends, as the Avalanche page lists them by those
+        if category is None and end and end['nearby'] and random.random() < AD_HOC_AVALANCHE_SHARE:
+            category = 'Avalanche'
+        category = category or random.choice([name for name in SITUATIONS[event_type] if name != 'Avalanche'])
         now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
         status = 'Active' if major or random.random() < 0.9 else 'Inactive'
 

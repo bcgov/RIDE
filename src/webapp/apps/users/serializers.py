@@ -9,10 +9,10 @@ from apps.events.enums import (
     NOTIFICATION_STATUSES,
 )
 from apps.organizations.models import ServiceArea
+from apps.users.helpers import get_social_account, get_social_username
 from apps.users.models import EmailSubscription, RIDEUser, Request
 from apps.users.permissions import is_verified_user
 from django.contrib.auth.models import Group
-from config.adapter import get_oidc_claims
 
 
 class RIDEUserSerializer(serializers.ModelSerializer):
@@ -37,11 +37,6 @@ class RIDEUserSerializer(serializers.ModelSerializer):
             data['is_staff'] = data['is_superuser']
         return super().to_internal_value(data)
 
-    def _get_social_account(self, obj):
-        # prefetch_related makes .all() use the cache, .first() does not
-        accounts = obj.socialaccount_set.all()
-        return accounts[0] if accounts else None
-
     def get_email_subscription(self, obj):
         ''' DBC22-7325: the user's notification settings, read only '''
 
@@ -51,16 +46,10 @@ class RIDEUserSerializer(serializers.ModelSerializer):
             return {'id': None, **get_notifications_off()}
 
     def get_social_username(self, obj):
-        social_account = self._get_social_account(obj)
-        if not social_account:
-            return ''
-        claims = get_oidc_claims(social_account)
-        return claims.get('bceid_username') \
-            if social_account.provider == 'bceid' \
-            else claims.get('idir_username')
+        return get_social_username(obj)
 
     def get_social_provider(self, obj):
-        social_account = self._get_social_account(obj)
+        social_account = get_social_account(obj)
         if not social_account:
             return None
         return social_account.provider

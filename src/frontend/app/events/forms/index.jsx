@@ -11,6 +11,7 @@ import {
 import { set } from '../../slices';
 import { eventSaved } from '../../slices/events';
 
+import AvalancheLocation from './AvalancheLocation';
 import Conditions from './Conditions';
 import Details from './Details';
 import Delays from './Delays';
@@ -52,6 +53,8 @@ import './forms.scss';
 const ONE_HOUR = 1000 * 60 * 60;
 const TOAST_DURATION = 3500;
 const LINK_MAX_LENGTH = 200;
+// The server's errors for an event in an avalanche area, shown on its Location card
+export const AVALANCHE_ERRORS = ['avalanche_area', 'avalanche_start', 'avalanche_end'];
 export const INVALID_ADDITIONAL_CHARACTERS = /[<>[\]{}\\|~`!@#$%^&*()_+=]/;
 
 export function getLater(severity) {
@@ -157,7 +160,7 @@ function getLabel(eventType) {
 }
 
 
-function getVisibilityLayer(event) {
+export function getVisibilityLayer(event) {
   if (event.is_closure) {
     return 'closures';
 
@@ -206,6 +209,11 @@ const ERROR_VALUES = {
   inEffect: (event) => [event.timing.startTime, event.timing.endTime],
   additional: (event) => event.additional,
   external: (event) => event.external?.url,
+  avalanche_highway: (event) => event.location.avalanche?.highway,
+  avalanche_area: (event) => event.location.avalanche?.area,
+  avalanche_start: (event) => event.location.avalanche?.start,
+  // with an end point the error is about both, as they must differ and can't overlap an event
+  avalanche_end: ({ location: { avalanche } }) => avalanche?.end && [avalanche.start, avalanche.end],
 };
 
 export function getErrorValues(event) {
@@ -299,14 +307,28 @@ function PreviewToggle({ pressed, disabled, onClick }) {
   );
 }
 
+// Create or edit an event, on the Events map or on a page without a map.
+// Props:
+//   event, eventDispatch: the event and its reducer's dispatch
+//   cancel: closes the form
+//   setAlertContext: shows a toast
+//   computed: the server's { description, ivr } for the event, null until known. Without it
+//     the length of the IVR isn't checked
+//   map, visibleLayers, serviceAreaBoundaries, goToFunc: of the Events map. Only an event in
+//     an avalanche area can do without a map
+//   onSaved: for such a page, called with the saved event, the label of the button used and
+//     whether the form is still open. The page then closes the form and shows the toast
+//   onCleared: for such a page, called with the cleared event and whether the form is still
+//     open, once the Clear dialog has closed and the toast is up. The page closes the form
 export class EventForm extends Component {
   static contextType = AuthContext;
 
   // The edit bar shows the saved highway, so it is read again only when another
-  // event or version loads, not as the pins move
+  // event loads, not as the pins move. An open one can get a new version, as when it
+  // is reconfirmed on the Avalanche page, and keeps what is being edited
   static getDerivedStateFromProps(props, state) {
     const { event } = props;
-    const savedKey = event.id ? `${event.id} v${event.version}` : null;
+    const savedKey = event.id || null;
     if (savedKey === state.savedKey) { return null; }
 
     const { name, lookupFailed } = event.location?.start || {};
@@ -421,7 +443,30 @@ export class EventForm extends Component {
     const isBulkRoadCondition = form.from_bulk &&
       (form.type === 'ROAD_CONDITION' || form.type === 'Road condition');
 
-    if (!isBulkRoadCondition) {
+    // An event in an avalanche area sends the area and its two points; the server
+    // builds the location, line and tlids from them
+    if (form.location.avalanche) {
+      const { highway, area, start, end } = form.location.avalanche;
+      if (!highway && !area) { err.avalanche_highway = 'Select a highway'; }
+      if (!area) { err.avalanche_area = 'Select an avalanche area'; }
+      if (!start) { err.avalanche_start = 'Select a start point'; }
+      if (!end) {
+        err.avalanche_end = 'Select an end point';
+      } else if (start === end) {
+        err.avalanche_end = 'Start and end points must be different';
+      }
+
+      // the highway and alias are the form's own; the alias goes on the start
+      form.location.avalanche = { area, start, end };
+      // a placeholder until the server builds the line
+      if (!form.geometry && form.location.start.coords) {
+        form.geometry = {
+          type: "GeometryCollection",
+          geometries: [{ type: "Point", coordinates: form.location.start.coords }],
+        };
+      }
+
+    } else if (!isBulkRoadCondition) {
       form.tlids = new Set();
 
       const geometries = [{
@@ -613,12 +658,25 @@ export class EventForm extends Component {
       }).then(response => response.json().then(data => ({ ok: response.ok, data })))
         .then(({ ok, data }) => {
           if (!ok) {
+            const areaErrors = AVALANCHE_ERRORS.filter((key) => data?.[key])
+              .map((key) => [key, [data[key]].flat().join(' ')]);
+            if (areaErrors.length && this.isOpen()) {
+              this.setState({ errors: Object.fromEntries(areaErrors), errorValues: getErrorValues(event) });
+              return;
+            }
+
             const prefix = data?.open511 ? 'Sync to Open511 failed: ' : '';
-            const messages = data?.open511 || data?.schedules || [data?.detail || 'Could not save event'];
+            const messages = data?.open511 || data?.schedules ||
+              (areaErrors.length ? areaErrors.map(([, text]) => text) : [data?.detail || 'Could not save event']);
             console.error(data);
             setAlertContext?.({ message: `${prefix}${messages.join('\n')}` });
             // A link that only the server finds fault with
             if (data?.link) { this.setState({ errors: { external: 'Must be a valid link' } }); }
+            return;
+          }
+
+          if (this.props.onSaved) {
+            this.props.onSaved(data, submitLabel, this.isOpen());
             return;
           }
 
@@ -700,6 +758,13 @@ export class EventForm extends Component {
       dialogClosed,
 
     ]).then(([updatedEvent]) => {
+      const { onCleared } = this.props;
+      if (onCleared) {
+        this.props.setAlertContext({ type: 'success', message: 'Event cleared' });
+        onCleared(updatedEvent, this.isOpen());
+        return;
+      }
+
       this.props.dispatch(eventSaved(updatedEvent));
       if (this.isOpen()) {
         clearPins(this.props.map);
@@ -730,6 +795,10 @@ export class EventForm extends Component {
 
     const { authContext } = this.context;
 
+    // Located by the points of an avalanche area, not by pins
+    const isAreaEvent = !!event.location.avalanche;
+    const hasLocation = isAreaEvent || !!event.location.start.name;
+
     const needsApproval = (event?.is_closure || event?.details?.severity === 'Major') && !authContext?.is_approver;
 
     const canEditStartPoint = canEditStart(event, authContext, serviceAreaBoundaries);
@@ -737,7 +806,7 @@ export class EventForm extends Component {
     const pendingNextUpdate = getPendingNextUpdate(event);
 
     // when creating (but not when editing), user may switch types of event
-    const switchType = !event.id && CHANGE_TYPE_FORMS.includes(event.type);
+    const switchType = !event.id && !isAreaEvent && CHANGE_TYPE_FORMS.includes(event.type);
 
     const submitLabel = this.getLabel();
 
@@ -756,7 +825,7 @@ export class EventForm extends Component {
     if (event.showHistory || !canEditStartPoint) {
       footer = cancelButton;
 
-    } else if (event.location.start.name) {
+    } else if (hasLocation) {
       footer = <>
         <MainActions
           event={event}
@@ -805,6 +874,7 @@ export class EventForm extends Component {
       </>;
     }
 
+    const typeLabel = isAreaEvent ? `avalanche ${getLabel(event.type)}` : getLabel(event.type);
     const title = <>
       { event.id ? 'Edit' : 'Create' }&nbsp;
       { switchType
@@ -820,7 +890,7 @@ export class EventForm extends Component {
             </select>
             <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" />
           </span>
-        : getLabel(event.type)
+        : typeLabel
       }
     </>;
 
@@ -836,7 +906,7 @@ export class EventForm extends Component {
           // the same text typed again is a new problem
           if (e.target.closest('.ride-datetime-field')) { this.lastDateProblem = ''; }
         }}
-        onClose={event.id ? cancel : undefined}
+        onClose={event.id || isAreaEvent ? cancel : undefined}
         barLabel={savedHighway}
         barStatus={status && <StatusPill status={status} />}
         title={title}
@@ -867,12 +937,23 @@ export class EventForm extends Component {
               default={!event.showHistory}>
 
               <div className="event-form-body">
-                { event.location.start.name && <>
+                { hasLocation && <>
                   <FormGroup title="Basic information">
-                    <Location errors={errors} event={event} dispatch={eventDispatch} goToFunc={goToFunc} map={this.props.map} />
+                    { isAreaEvent
+                      ? <AvalancheLocation
+                          errors={errors}
+                          event={event}
+                          dispatch={eventDispatch}
+                          readOnly={!authContext?.is_approver} />
+                      : <Location errors={errors} event={event} dispatch={eventDispatch} goToFunc={goToFunc} map={this.props.map} />
+                    }
 
                     { DETAILS_FORMS.includes(event.type) &&
-                      <Details errors={errors} event={event} dispatch={eventDispatch} />
+                      <Details
+                        errors={errors}
+                        event={event}
+                        dispatch={eventDispatch}
+                        lockedCategory={isAreaEvent ? 'Avalanche' : undefined} />
                     }
 
                     { IMPACTS_FORMS.includes(event.type) &&

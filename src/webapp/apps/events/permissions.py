@@ -1,7 +1,9 @@
 from django.contrib.gis.geos import Point
 from rest_framework import permissions
 
+from apps.events.avalanche import area_point
 from apps.organizations.models import ServiceArea
+from apps.segments.models import AvalancheArea
 
 
 def get_user_service_areas(user):
@@ -28,13 +30,49 @@ def coords_from_start(start):
         return None
 
 
+def avalanche_start_coords(request_data, instance=None):
+    """
+    DBC22-7472: the start point's coordinates for an event linked to an
+    avalanche area, as the serializer builds its location: `location.avalanche`
+    from the client payload, with keys not sent taken from the saved `instance`.
+    None when the event isn't linked or the area or point is gone, or when it
+    won't be active, as the serializer then doesn't build it from the area.
+    """
+
+    if not isinstance(request_data, dict):
+        return None
+
+    status = request_data.get('status') or getattr(instance, 'status', None) or 'Active'
+    if status != 'Active':
+        return None
+
+    location = request_data.get('location')
+    sent = location.get('avalanche') if isinstance(location, dict) else None
+    sent = sent if isinstance(sent, dict) else {}
+
+    area_id = sent['area'] if 'area' in sent else getattr(instance, 'avalanche_area', None)
+    start_id = sent['start'] if 'start' in sent else getattr(instance, 'avalanche_start', None)
+    if not area_id or not start_id:
+        return None
+
+    area = AvalancheArea.current.filter(id=str(area_id)).first()
+    point = area_point(area, start_id) if area is not None else None
+    return coords_from_start((point or {}).get('location'))
+
+
 def extract_event_start_coords(request_data, instance=None):
     """
     Read start coordinates from inbound JSON (before or after KeyMoveSerializer).
 
-    Accepts either `start` or `location.start` from the client payload. If missing
-    (e.g. partial update) and `instance` is provided, uses saved `instance.start`.
+    An event linked to an avalanche area starts at the area's start point.
+    Otherwise accepts either `start` or `location.start` from the client
+    payload. If missing (e.g. partial update) and `instance` is provided, uses
+    saved `instance.start`.
     """
+
+    coords = avalanche_start_coords(request_data, instance)
+    if coords is not None:
+        return coords
 
     if isinstance(request_data, dict):
         start = request_data.get('start')

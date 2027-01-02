@@ -48,7 +48,8 @@ export function getLandmarkDispatch(point, dispatch) {
   };
 }
 
-export function clearPins(map) {
+// Takes the pins and the route between them off the map
+function removePins(map) {
   stopLookup(map.start);
   stopLookup(map.end);
   map.pins.getSource().removeFeature(map.start);
@@ -57,6 +58,10 @@ export function clearPins(map) {
   map.pins.getSource().remove('end nearby intersections');
   map.route.getGeometry().setCoordinates([]);
   map.start = map.end = null;
+}
+
+export function clearPins(map) {
+  removePins(map);
   selectFeature(map, null);
 }
 
@@ -390,6 +395,13 @@ export default function PinsLayer({ event, dispatch }) {
     if (!map || event?.from_bulk) { return; }
 
     const evt = event.preview || event;
+
+    // The points of an avalanche area can't be dragged, so they have no pins
+    if (evt.location.avalanche) {
+      removePins(map);
+      void updateRoute(map); // without pins it only clears the route
+      return;
+    }
 
     if (evt.location.start?.name && (event.showForm || event.showHistory)) { // start location but no pin
       const coords = ll2g(evt.location.start.coords);

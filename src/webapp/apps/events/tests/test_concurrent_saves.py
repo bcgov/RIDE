@@ -94,7 +94,7 @@ class TestConcurrentRequests(ConcurrentTestCase):
     def send(self, method, path, data, client=None):
         return getattr(client or self.client, method)(f'/api/{path}', data, content_type='application/json')
 
-    def overlap(self, first, second):
+    def overlap(self, first, second, statuses=(2, 2)):
         ''' Send the second request before the first one is committed '''
 
         responses = []
@@ -112,7 +112,7 @@ class TestConcurrentRequests(ConcurrentTestCase):
             self.wait_until_blocked()
         thread.join(10)
 
-        self.assertEqual([r.status_code // 100 for r in responses], [2, 2])
+        self.assertEqual([r.status_code // 100 for r in responses], list(statuses))
 
     def toggle(self, **active):
         data = {'chainupPks': [str(self.chainup.uuid)], 'eventData': self.event_data, **active}
@@ -183,6 +183,18 @@ class TestConcurrentRequests(ConcurrentTestCase):
             ('patch', path, {'timing': {'nextUpdate': '2050-01-02T00:00:00Z'}}),
         )
         self.assert_events('Inactive')
+
+    def test_avalanche_reconfirm_does_not_undo_clear(self):
+        clear = ('patch', 'events/RIDE-1', {'status': 'Inactive'})
+        reconfirm = ('post', 'avalanche-events/RIDE-1/reconfirm', {})
+        for first, second, statuses in ((clear, reconfirm, (2, 4)), (reconfirm, clear, (2, 2))):
+            Event.objects.all().delete()
+            Event.objects.create(
+                id='RIDE-1', user=self.user, event_type=EventType.INCIDENT, category='Avalanche',
+                severity='Minor', approved=True, start={'name': 'Highway 1', 'coords': [-122.0, 50.0]},
+            )
+            self.overlap(first, second, statuses)
+            self.assert_events('Inactive')
 
     def test_saving_duplicated_event(self):
         for path, status in (('confirm', 'Active'), ('clear', 'Inactive')):

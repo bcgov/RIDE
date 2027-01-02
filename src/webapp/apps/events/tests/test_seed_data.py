@@ -1,13 +1,15 @@
 import json
 import random
 from io import StringIO
+from unittest.mock import Mock, patch
+from zoneinfo import ZoneInfo
 
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import LineString
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from apps.events.management.commands.seed_data import (
     OPERATORS_ORGANIZATION,
@@ -16,6 +18,7 @@ from apps.events.management.commands.seed_data import (
     Command,
     sample_segments,
 )
+from apps.events.models import Event
 from apps.organizations.models import Organization, ServiceArea
 from apps.segments.models import AvalancheArea, Route, Segment, nearby_routes, nearby_segments
 from apps.segments.serializers import AvalancheAreaSerializer, has_active_events
@@ -162,6 +165,12 @@ class TestAvalancheAreas(TestCase):
         self.user = get_user_model().objects.create_superuser(username='admin')
         self.command = Command(stdout=StringIO(), stderr=StringIO())
 
+        # the tlids of events in an area come from the route planner
+        route = Mock(ok=True, **{'json.return_value': {'tlids': [7]}})
+        patcher = patch('apps.events.avalanche.requests.get', return_value=route)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def create(self, count, organizations=(), outsider=None):
         self.command.create_avalanche_areas(list(organizations), outsider, self.user,
                                             self.command.get_segments(), [], count)
@@ -177,12 +186,37 @@ class TestAvalancheAreas(TestCase):
             self.assertTrue(area.user.is_approver)
             self.assertTrue(area.road_name.startswith('Highway '))
 
+    def assert_locked_by_linked_events(self, areas, count):
+        ''' That many areas have an active event, each linked to two of its points, in order, and the rest none '''
+
+        events = list(Event.objects.filter(avalanche_area__isnull=False))
+        locked = {area.id: area for area in areas if has_active_events(area)}
+        self.assertEqual(len(events), count)
+        self.assertEqual(sorted(event.avalanche_area for event in events), sorted(locked))
+
+        for event in events:
+            ids = [point['id'] for point in locked[event.avalanche_area].points]
+            self.assertLess(ids.index(event.avalanche_start), ids.index(event.avalanche_end))
+            self.assertEqual([member.geom_type for member in event.geometry], ['Point', 'Point', 'LineString'])
+            self.assertEqual((event.category, event.status, event.approved), ('Avalanche', 'Active', True))
+        return events
+
     def test_areas_anywhere_by_user_without_organizations(self):
         areas = self.create(3)
 
         self.assertEqual(len(areas), 3)
         self.assert_valid(areas, self.user)
-        self.assertEqual(sum(has_active_events(area) for area in areas), 1)
+        self.assert_locked_by_linked_events(areas, 2)
+
+    def test_incidents_and_whole_day_planned_events(self):
+        events = self.assert_locked_by_linked_events(self.create(3), 2)
+
+        self.assertEqual({event.event_type for event in events}, {'Incident', 'Planned event'})
+        planned = next(event for event in events if event.event_type == 'Planned event')
+        zone = ZoneInfo(planned.start['timezone'])
+        self.assertEqual(planned.start_time.astimezone(zone).strftime('%H:%M'), '00:00')
+        if planned.end_time:  # some go until further notice
+            self.assertEqual(planned.end_time.astimezone(zone).strftime('%H:%M'), '23:59')
 
     def test_areas_in_organizations_by_outsider(self):
         organizations, outsider = self.command.create_organizations(2, self.user, 1)
@@ -193,7 +227,7 @@ class TestAvalancheAreas(TestCase):
         self.assert_valid(areas, outsider)
         held = {area.id for entry in organizations for area in entry['areas']}
         self.assertTrue(all(area.area_id in held for area in areas))
-        self.assertEqual(sum(has_active_events(area) for area in areas), 1)
+        self.assert_locked_by_linked_events(areas, 1)
 
     def test_one_area_is_not_locked(self):
         areas = self.create(1)
@@ -225,6 +259,16 @@ class TestAvalancheAreas(TestCase):
         with self.assertRaisesMessage(CommandError, "submitter is not a superuser, so can't set up avalanche areas"):
             call_command('seed_data', '--organizations', '0', '--chain-ups', '0', '--user', 'submitter',
                          stdout=StringIO())
+
+
+class TestRandomEvent(SimpleTestCase):
+    def categories(self, end):
+        location = ({'coords': [-121.4, 49.4]}, end, {})
+        return {Command().random_event(location, [])['details']['category'] for _ in range(300)}
+
+    def test_avalanche_events_have_an_end_point(self):
+        self.assertEqual(self.categories(end=None), {'Hazard', 'Special event', 'Construction', 'Maintenance'})
+        self.assertIn('Avalanche', self.categories(end={'coords': [-121.5, 49.5], 'nearby': [{}]}))
 
 
 class TestSegments(TestCase):
