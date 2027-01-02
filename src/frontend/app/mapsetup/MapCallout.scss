@@ -26,9 +26,59 @@
     cursor: text;
   }
 
+  &:has(> .status) {
+    padding-inline: 12px;
+  }
+
+  .status {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px 4px 10px;
+    border-radius: 8px;
+    background: $Grey-invert;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 16px;
+
+    svg {
+      flex: none;
+      width: 8px;
+      height: 10px;
+    }
+  }
+
+  .heading {
+    display: flex;
+    gap: 6px;
+  }
+
+  // Level with the first line of the title
+  .marker {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 14px;
+    height: 22px;
+  }
+
+  .name {
+    min-width: 0;
+  }
+
+  .title, .sub {
+    display: block;
+  }
+
   .title {
     padding-top: 1px;
     font-weight: 700;
+  }
+
+  .sub {
+    color: $Type-Secondary;
   }
 
   hr {
@@ -62,6 +112,13 @@
     font-weight: 700;
   }
 
+  .description {
+    max-width: none;
+    margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
   // Also resets the global list styles
   .lines {
     display: flex;
@@ -75,6 +132,44 @@
     li {
       font-size: inherit;
     }
+  }
+}
+
+.area-marker {
+  display: block;
+  width: 18px;
+  height: 5px;
+  margin: 0 2px;
+  border-radius: 2.5px;
+  background: $Area-purple;
+}
+
+.point-marker {
+  flex: none;
+
+  &.start {
+    width: 14px;
+    height: 14px;
+    color: $Start-green;
+  }
+
+  &.end {
+    width: 12px;
+    height: 16px;
+    color: $Error;
+  }
+
+  &.mid {
+    display: inline-grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: $BC-Blue;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    color: $White;
   }
 }
 
