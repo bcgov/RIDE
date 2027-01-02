@@ -1400,12 +1400,13 @@ class Command(BaseCommand):
         '''
         Return event data for the location, of a random type and category
         unless given.  Major events are active and may be closures, so need
-        an approver.
+        an approver.  Avalanche events have an end point, as on the Avalanche
+        page, so an event at a single point is in another category.
         '''
 
-        event_type = event_type or random.choice(list(SITUATIONS))
-        category = category or random.choice(list(SITUATIONS[event_type]))
         start, end, geometry = location
+        event_type = event_type or random.choice(list(SITUATIONS))
+        category = category or random.choice([name for name in SITUATIONS[event_type] if end or name != 'Avalanche'])
         now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
         status = 'Active' if major or random.random() < 0.9 else 'Inactive'
 

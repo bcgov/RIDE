@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import LineString
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from apps.events.management.commands.seed_data import (
     OPERATORS_ORGANIZATION,
@@ -245,6 +245,16 @@ class TestAvalancheAreas(TestCase):
         with self.assertRaisesMessage(CommandError, "submitter is not a superuser, so can't set up avalanche areas"):
             call_command('seed_data', '--organizations', '0', '--chain-ups', '0', '--user', 'submitter',
                          stdout=StringIO())
+
+
+class TestRandomEvent(SimpleTestCase):
+    def categories(self, end):
+        location = ({'coords': [-121.4, 49.4]}, end, {})
+        return {Command().random_event(location, [])['details']['category'] for _ in range(300)}
+
+    def test_avalanche_events_have_an_end_point(self):
+        self.assertEqual(self.categories(end=None), {'Hazard', 'Special event', 'Construction', 'Maintenance'})
+        self.assertIn('Avalanche', self.categories(end={'coords': [-121.5, 49.5]}))
 
 
 class TestSegments(TestCase):
